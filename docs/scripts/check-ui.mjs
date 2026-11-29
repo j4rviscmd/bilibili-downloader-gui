@@ -69,15 +69,56 @@ const tagWithId = (html, id) =>
   [...html.matchAll(/<[a-z][\w-]*\b[^>]*>/gi)].find(
     (m) => attr(m[0], "id") === id,
   );
-const body = (html) =>
-  html.slice(html.search(/<body[^>]*>/i)).replace(/<!--[\s\S]*?-->/g, "");
+// Why indexOf scanners, not replace/split with tag regexes: CodeQL treats
+// comment/script/tag stripping regexes as incomplete HTML sanitization even
+// though these helpers only reshape this site's own build output.
+const dropComments = (html) => {
+  let out = "";
+  let i = 0;
+  for (;;) {
+    const start = html.indexOf("<!--", i);
+    if (start === -1) return out + html.slice(i);
+    out += html.slice(i, start);
+    const end = html.indexOf("-->", start + 4);
+    if (end === -1) return out;
+    i = end + 3;
+  }
+};
+const scanScripts = (html) => {
+  const out = [];
+  let i = 0;
+  for (;;) {
+    const open = html.indexOf("<script", i);
+    if (open === -1) return out;
+    const openEnd = html.indexOf(">", open);
+    const close = openEnd === -1 ? -1 : html.indexOf("</script>", openEnd);
+    if (close === -1) return out;
+    out.push({
+      open,
+      tag: html.slice(open, openEnd + 1),
+      content: html.slice(openEnd + 1, close),
+      end: close + 9,
+    });
+    i = close + 9;
+  }
+};
+const dropScriptBodies = (html) => {
+  let out = "";
+  let i = 0;
+  for (const s of scanScripts(html)) {
+    out += html.slice(i, s.open);
+    i = s.end;
+  }
+  return out + html.slice(i);
+};
+const body = (html) => dropComments(html.slice(html.search(/<body[^>]*>/i)));
 // Tags that are focusable by default, plus anything carrying a tabindex.
 const FOCUSABLE =
   /<(?:a|area)\b[^>]*\shref\s*=\s*"[^"]*"[^>]*>|<(?:button|input|select|textarea|summary|iframe|audio|video)\b[^>]*>|<[a-z][\w-]*\b[^>]*\stabindex\s*=\s*"[^"]*"[^>]*>/gi;
 const scriptsOf = (html) =>
-  [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].map((m) => ({
-    tag: `<script${m[1]}>`,
-    bytes: Buffer.byteLength(m[2]),
+  scanScripts(html).map((s) => ({
+    tag: s.tag,
+    bytes: Buffer.byteLength(s.content),
   }));
 
 // --- Section: i18n (imports src/i18n/ui.ts through Node's type stripping) ---
@@ -176,7 +217,13 @@ const pageChecks = [
               .slice(menu.index)
               .match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i)
           : null;
-      return !!summary && summary[1].replace(/<[^>]*>/g, "").trim() !== "";
+      // Trailing "<" lets the scan capture a text node that ends at the close
+      return (
+        !!summary &&
+        [...(summary[1] + "<").matchAll(/>([^<]+)</g)].some(
+          (m) => m[1].trim() !== "",
+        )
+      );
     },
   ],
   [
@@ -197,18 +244,16 @@ const pageChecks = [
       const head = html.slice(0, html.search(/<\/head>/i));
       const firstCss = head.search(/<link\b[^>]*rel="stylesheet"/i);
       // Quotes are dropped so the matcher survives minification either way
-      const code = (m) => m[2].replace(/["'`]/g, "");
-      const restore = [
-        ...head.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi),
-      ].find(
-        (m) =>
-          !hasAttr(m[1], "src") &&
-          !hasAttr(m[1], "type") &&
-          /classList\.add\(dark\)/.test(code(m)),
+      const code = (s) => s.content.replace(/["'`]/g, "");
+      const restore = scanScripts(head).find(
+        (s) =>
+          !hasAttr(s.tag.slice(7, -1), "src") &&
+          !hasAttr(s.tag.slice(7, -1), "type") &&
+          /classList\.add\(dark\)/.test(code(s)),
       );
       return (
         !!restore &&
-        restore.index < firstCss &&
+        restore.open < firstCss &&
         code(restore).includes("localStorage.getItem(theme)") &&
         code(restore).includes("localStorage.getItem(themePreset)") &&
         /dataset\.themePreset\s*=\s*preset/.test(code(restore))
@@ -598,9 +643,7 @@ if (translations) {
     );
   }
   // t() returns the raw key when the lookup misses in both the locale and en
-  const rendered = pages
-    .map(([, html]) => html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ""))
-    .join("\n");
+  const rendered = pages.map(([, html]) => dropScriptBodies(html)).join("\n");
   const leaked = locales
     .flatMap((loc) => [...keys[loc]])
     .filter((key) => key.length >= 6 && rendered.includes(key));
