@@ -1,140 +1,134 @@
 ---
 /**
- * Hero - Two-column hero with brand gradient and theme-aware screenshot.
- *
- * Left: eyebrow badge, headline, description, CTAs (download + GitHub with
- * live star count), trust badges. Right: app screenshot framed by a
- * bilibili-pink/blue gradient. Fully static — the only script is the
- * client-side star-count fetch.
+ * Hero - two-column hero: brand promise and OS download buttons on the left,
+ * the theme-tinted AppMockup with the preset picker on the right. Fully
+ * static — the only script is the client-side star-count fetch.
  */
 import Badge from "../ui/Badge.astro";
 import Button from "../ui/Button.astro";
-import { BadgeCheck, Captions, MonitorPlay, Search } from "lucide-react";
+import AppMockup from "../ui/AppMockup.astro";
+import ThemePresetPicker from "../ui/ThemePresetPicker.astro";
+import { ChevronsUpDown, Star } from "lucide-react";
 import { getLangFromUrl, useTranslations } from "../../i18n/ui";
+import { br, em } from "../../lib/text";
+import { RELEASE_FILES, releaseHref } from "../../lib/releases";
 
-const url = Astro.url;
-const lang = getLangFromUrl(url);
-const t = useTranslations(lang);
-const basePath = import.meta.env.BASE_URL;
-
-const trustItems = [
-  { Icon: BadgeCheck, label: t("hero.trust.free") },
-  { Icon: MonitorPlay, label: t("hero.trust.quality") },
-  { Icon: Captions, label: t("hero.trust.subtitle") },
-  { Icon: Search, label: t("hero.trust.search") },
-];
+const t = useTranslations(getLangFromUrl(Astro.url));
 ---
 
-<section class="relative overflow-hidden">
-  <!-- Decorative brand gradient blobs (purely visual) -->
-  <div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10">
-    <div
-      class="bg-brand/20 dark:bg-brand/15 absolute -top-24 -left-24 h-96 w-96 rounded-full blur-3xl"
-    >
-    </div>
-    <div
-      class="bg-brand-blue/15 dark:bg-brand-blue/10 absolute top-24 -right-24 h-96 w-96 rounded-full blur-3xl"
-    >
-    </div>
+<section class="relative">
+  <div aria-hidden="true" class="flex h-1">
+    <div class="bg-brand h-full flex-1"></div>
+    <div class="bg-brand-blue h-full flex-1"></div>
   </div>
 
   <div
-    class="container mx-auto grid items-center gap-12 px-4 py-16 md:py-24 lg:grid-cols-2"
+    class="container mx-auto grid gap-12 px-4 py-14 md:px-6 md:py-20 lg:grid-cols-2"
   >
     <div>
       <Badge variant="secondary">{t("hero.badge")}</Badge>
-      <h1 class="mt-5 text-4xl font-bold tracking-tight sm:text-5xl">
-        {t("hero.title")}
-      </h1>
-      <p class="text-muted-foreground mt-6 max-w-xl text-lg">
-        {t("hero.description")}
+      <h1 class="mt-5" set:html={br(t("hero.heading"))} />
+      <p class="lead mt-5" set:html={em(t("hero.lead"))} />
+      <p class="text-muted-foreground mt-4 text-sm">
+        {t("hero.platformsNote")}
       </p>
-      <div class="mt-8 flex w-full flex-wrap gap-4">
+
+      <div class="mt-6 flex flex-wrap gap-3">
+        <Button
+          href={releaseHref(RELEASE_FILES.windows)}
+          size="lg"
+          rel="noopener noreferrer"
+          class="min-h-11 flex-1 sm:flex-none"
+        >
+          <span class="sr-only">{t("hero.dlWindows")}</span>
+          <span aria-hidden="true">Windows</span>
+        </Button>
+        {
+          /* macOS has two architectures, so this goes to the download section */
+        }
         <Button
           href="#download"
+          variant="outline"
           size="lg"
-          onclick="event.preventDefault(); const target = document.getElementById('download'); target.classList.remove('highlight'); void target.offsetWidth; target.classList.add('highlight'); location.hash = '#download';"
+          class="min-h-11 flex-1 sm:flex-none"
         >
-          {t("hero.download")}
+          <span class="sr-only">{t("hero.dlMacos")}</span>
+          <span aria-hidden="true" class="inline-flex items-center gap-1.5">
+            macOS
+            <ChevronsUpDown className="h-4 w-4" aria-hidden="true" />
+          </span>
         </Button>
         <Button
-          href="https://github.com/j4rviscmd/bilibili-downloader-gui"
+          href={releaseHref(RELEASE_FILES.linux)}
           variant="outline"
           size="lg"
           rel="noopener noreferrer"
+          class="min-h-11 flex-1 sm:flex-none"
         >
-          GitHub
-          <span
-            class="text-muted-foreground ml-1 inline-flex h-5 items-center"
-            aria-label="GitHub stars"
-          >
-            <span aria-hidden="true">★</span>
-            <span data-github-stars class="tabular-nums">…</span>
-          </span>
+          <span class="sr-only">{t("hero.dlLinux")}</span>
+          <span aria-hidden="true">Linux</span>
         </Button>
       </div>
-      <ul class="mt-10 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {
-          trustItems.map(({ Icon, label }) => (
-            <li class="flex items-center gap-2.5 text-sm font-medium">
-              <span class="bg-primary/10 text-primary flex h-6 w-6 shrink-0 items-center justify-center rounded-md">
-                <Icon className="h-4 w-4" aria-hidden="true" />
-              </span>
-              {label}
-            </li>
-          ))
-        }
-      </ul>
+
+      <div class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <a
+          href="https://github.com/j4rviscmd/bilibili-downloader-gui"
+          rel="noopener noreferrer"
+          class="inline-flex min-h-11 items-center underline underline-offset-4"
+        >
+          {t("hero.github")}
+        </a>
+        {/* Hidden until the star count arrives */}
+        <span hidden class="inline-flex items-center gap-1 tabular-nums">
+          <span class="sr-only">{t("hero.githubStars")}</span>
+          <Star className="h-4 w-4" aria-hidden="true" />
+          <span data-github-stars></span>
+        </span>
+      </div>
     </div>
 
-    <div class="relative mx-auto w-full max-w-2xl">
-      <div
-        aria-hidden="true"
-        class="from-brand/30 to-brand-blue/30 absolute -inset-3 -z-10 rounded-3xl bg-gradient-to-br blur-xl dark:opacity-60"
-      >
-      </div>
-      <!--
-        Theme pair: each <img> carries loading="lazy", and the theme-hidden
-        one is display:none — a lazy image that never intersects is never
-        fetched, so only the active theme's screenshot downloads.
-      -->
-      <!-- Note: fetchpriority="high" next to loading="lazy" is deliberate —
-        this screenshot renders above the fold, so once lazy-loading permits
-        the fetch it must win bandwidth priority; don't remove either
-        attribute to "fix" the apparent contradiction -->
-      <img
-        src={`${basePath}/app-search-light.webp`}
-        alt={t("screenshots.searchAlt")}
-        width="1600"
-        height="869"
-        loading="lazy"
-        fetchpriority="high"
-        class="w-full rounded-xl border shadow-2xl dark:hidden"
-      />
-      <img
-        src={`${basePath}/app-search.webp`}
-        alt={t("screenshots.searchAlt")}
-        width="1600"
-        height="869"
-        loading="lazy"
-        fetchpriority="high"
-        class="hidden w-full rounded-xl border shadow-2xl dark:block"
-      />
+    <div class="flex flex-col gap-6">
+      <AppMockup />
+      <ThemePresetPicker />
+      <p class="text-muted-foreground text-sm">
+        {t("hero.mockNote")}{" "}
+        <a
+          href="#screens"
+          class="inline-block py-1 underline underline-offset-4"
+        >
+          {t("screens.title")}
+        </a>
+      </p>
     </div>
   </div>
 
   <script>
     // Why: fully static GitHub Pages build (docs/README.md) — fetching client-side
     // keeps the count current without redeploying the site
-    // Fetch the star count client-side; the placeholder stays if it fails.
+    // The count stays hidden unless the fetch succeeds.
     fetch("https://api.github.com/repos/j4rviscmd/bilibili-downloader-gui")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d?.stargazers_count != null)
-          document
-            .querySelectorAll("[data-github-stars]")
-            .forEach((el) => (el.textContent = String(d.stargazers_count)));
+        if (d?.stargazers_count == null) return;
+        document
+          .querySelectorAll<HTMLElement>("[data-github-stars]")
+          .forEach((el) => {
+            el.textContent = String(d.stargazers_count);
+            el.parentElement?.removeAttribute("hidden");
+          });
       })
       .catch(() => {});
   </script>
 </section>
+
+<style>
+  .lead {
+    font-size: 20px;
+    line-height: 1.6;
+  }
+  /* Progressive enhancement: phrase-based line breaks for Japanese
+     (Chromium 119+); ignored elsewhere */
+  :global(html[lang="ja"]) .lead {
+    word-break: auto-phrase;
+  }
+</style>

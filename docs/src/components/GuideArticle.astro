@@ -2,6 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { getCollection, render, type CollectionEntry } from "astro:content";
 import { useTranslations, type Lang } from "../i18n/ui";
+import { br, em } from "../lib/text";
 
 interface Props {
   entry: CollectionEntry<"guides">;
@@ -75,13 +76,16 @@ const breadcrumbLd = {
 >
   <article class="container mx-auto max-w-3xl px-4 py-10">
     <!-- Breadcrumb -->
-    <nav aria-label="Breadcrumb" class="text-muted-foreground mb-6 text-sm">
+    <nav
+      aria-label={t("guides.breadcrumb")}
+      class="text-muted-foreground mb-6 text-sm"
+    >
       <a href={home}>{t("hero.title")}</a>
       <span aria-hidden="true"> › </span>
       <span>{entry.data.title}</span>
     </nav>
 
-    <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">
+    <h1>
       {entry.data.title}
     </h1>
     <p class="text-muted-foreground mt-3 text-sm">
@@ -99,7 +103,7 @@ const breadcrumbLd = {
             {toc.map((h) => (
               <li>
                 <a
-                  class="underline-offset-4 hover:underline"
+                  class="flex min-h-11 items-center underline-offset-4 hover:underline"
                   href={`#${h.slug}`}
                 >
                   {h.text}
@@ -111,19 +115,29 @@ const breadcrumbLd = {
       )
     }
 
+    <!-- Note: every guide table that the table-scroll rehype plugin
+      (src/lib/rehype-tables.mjs) wraps points aria-labelledby at this id, so
+      removing or moving it strips the accessible name from every guide table
+      (check-ui.mjs asserts the id exists) -->
+    <span id="table-scroll-label" class="sr-only">
+      {t("guides.tableScroll")}
+    </span>
     <div class="guide-prose mt-8">
       <Content />
     </div>
 
     <!-- CTA -->
     <div class="bg-card mt-12 rounded-lg border p-6 text-center">
-      <h2 class="text-xl font-semibold">{t("hero.title")}</h2>
-      <p class="text-muted-foreground mt-2">{t("hero.description")}</p>
+      <h2 set:html={br(t("hero.heading"))} />
+      <p
+        class="text-muted-foreground lead mt-2"
+        set:html={em(t("hero.lead"))}
+      />
       <a
         href={`${home}#download`}
         class="bg-primary text-primary-foreground mt-4 inline-flex items-center rounded-md px-6 py-3 font-medium"
       >
-        {t("hero.download")}
+        {t("download.button")}
       </a>
     </div>
 
@@ -131,7 +145,7 @@ const breadcrumbLd = {
     {
       related.length > 0 && (
         <section class="mt-12">
-          <h2 class="mb-4 text-xl font-semibold">{t("guides.related")}</h2>
+          <h2 class="mb-4">{t("guides.related")}</h2>
           <ul class="grid gap-3 sm:grid-cols-2">
             {related.map((e) => (
               <li>

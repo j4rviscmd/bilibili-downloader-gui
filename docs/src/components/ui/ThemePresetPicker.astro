@@ -1,0 +1,122 @@
+---
+/**
+ * ThemePresetPicker - radio group of 8 theme presets. Picking one sets
+ * `data-theme-preset` on <html>; only AppMockup reads the preset variables,
+ * the rest of the site keeps its `--site-*` tokens. Swatch colors are parsed
+ * at build time from the generated theme-presets.css.
+ */
+import css from "../../styles/theme-presets.css?raw";
+import { THEME_PRESETS, parsePresetSwatches } from "../../lib/presets";
+import { getLangFromUrl, useTranslations } from "../../i18n/ui";
+
+const t = useTranslations(getLangFromUrl(Astro.url));
+const swatches = parsePresetSwatches(css);
+---
+
+<fieldset id="themes">
+  <legend class="text-sm font-bold">{t("theme.legend")}</legend>
+  <div class="mt-3 grid grid-cols-4 md:grid-cols-8">
+    {
+      THEME_PRESETS.map((id) => {
+        const { light, dark } = swatches[id];
+        return (
+          <label class="flex h-11 w-11 cursor-pointer items-center justify-center">
+            <input
+              type="radio"
+              name="theme-preset"
+              value={id}
+              class="sr-only"
+              checked={id === "bilibili"}
+            />
+            <span
+              class="swatch border-border border"
+              style={`--light:${light.background};--dark:${dark.background};--dot-light:${light.brand};--dot-dark:${dark.brand}`}
+            >
+              <span class="dot dot-light" />
+              <span class="dot dot-dark" />
+            </span>
+            <span class="sr-only">{id}</span>
+          </label>
+        );
+      })
+    }
+  </div>
+</fieldset>
+
+<script>
+  const root = document.documentElement;
+  const radios = document.querySelectorAll<HTMLInputElement>(
+    'input[name="theme-preset"]',
+  );
+
+  // The default preset is the absence of the attribute, so nothing is stored for it
+  const apply = (value: string) => {
+    try {
+      if (value === "bilibili") {
+        delete root.dataset.themePreset;
+        localStorage.removeItem("themePreset");
+      } else {
+        root.dataset.themePreset = value;
+        localStorage.setItem("themePreset", value);
+      }
+    } catch {
+      // Storage can be unavailable (private mode): the attribute is already set
+    }
+  };
+
+  radios.forEach((radio) =>
+    radio.addEventListener("change", () => apply(radio.value)),
+  );
+
+  try {
+    const stored = localStorage.getItem("themePreset");
+    const saved = [...radios].find((radio) => radio.value === stored);
+    if (saved) {
+      saved.checked = true;
+      apply(saved.value);
+    }
+  } catch {
+    // No storage access: keep the default
+  }
+</script>
+
+<style>
+  .swatch {
+    position: relative;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--dark);
+  }
+  .swatch::before {
+    content: "";
+    position: absolute;
+    inset: 0 50% 0 0;
+    background: var(--light);
+  }
+  .dot {
+    position: absolute;
+    top: calc(50% - 5px);
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+  .dot-light {
+    left: calc(25% - 5px);
+    background: var(--dot-light);
+  }
+  .dot-dark {
+    left: calc(75% - 5px);
+    background: var(--dot-dark);
+  }
+  input:checked + .swatch {
+    outline: 2px solid var(--site-ring);
+    outline-offset: 2px;
+  }
+  input:focus-visible + .swatch {
+    outline: 2px solid var(--site-foreground);
+    outline-offset: 4px;
+  }
+</style>

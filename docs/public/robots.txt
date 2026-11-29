@@ -1,4 +1,8 @@
 User-agent: *
 Allow: /
+# Why: that page is the generated, language-neutral diagram build artifact;
+# search hits should land on the localized wrapper pages instead
+# (docs/README.md, "Architecture wrapper pages")
+Disallow: /bilibili-downloader-gui/architecture/architecture.html
 
 Sitemap: https://j4rviscmd.github.io/bilibili-downloader-gui/sitemap-index.xml

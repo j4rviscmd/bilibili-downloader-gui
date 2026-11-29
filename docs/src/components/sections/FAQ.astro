@@ -17,9 +17,11 @@ interface Props {
   items: { title: string; content: string }[];
   /** Landing-page mode: adds a link to the full FAQ page */
   preview?: boolean;
+  /** Heading element for the title; h1 on the standalone FAQ page, which has no other h1 */
+  as?: "h1" | "h2";
 }
 
-const { items, preview = false } = Astro.props;
+const { items, preview = false, as: Heading = "h2" } = Astro.props;
 const url = Astro.url;
 const lang = getLangFromUrl(url);
 const t = useTranslations(lang);
@@ -27,10 +29,13 @@ const basePath = import.meta.env.BASE_URL;
 const faqHref = lang === "en" ? `${basePath}/faq/` : `${basePath}/${lang}/faq/`;
 ---
 
-<section class="container mx-auto px-4 py-16">
-  <h2 class="text-center text-3xl font-bold tracking-tight sm:text-4xl">
+<section class="container mx-auto px-4 py-14 md:py-20">
+  <Heading class="text-center">
+    <span
+      class="bg-brand mr-3 inline-block h-3 w-3 align-[0.2em]"
+      aria-hidden="true"></span>
     {t("nav.faq")}
-  </h2>
+  </Heading>
   <div class="mx-auto mt-10 max-w-2xl">
     <Accordion items={items} />
     {

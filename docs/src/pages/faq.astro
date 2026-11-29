@@ -27,6 +27,7 @@ const faqJsonLd = {
   extraJsonLd={[faqJsonLd]}
 >
   <FAQ
+    as="h1"
     items={faqItems.map((item) => ({
       title: item.question,
       content: item.answer,

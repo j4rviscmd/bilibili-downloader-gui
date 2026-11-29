@@ -16,7 +16,7 @@ items:
   - question: Is logging in required?
     answer: "No. Without login you can download in up to 480p. 1080p and above requires login, and subtitle downloads require logging in via Firefox."
   - question: Does it work on iPhone or Android?
-    answer: "No, this app is a desktop application for Windows and macOS. On phones, use the download feature of the official Bilibili app (with its limitations), or transfer videos saved on a PC."
+    answer: "No, this app is a desktop application for Windows, macOS and Linux (community-supported). On phones, use the download feature of the official Bilibili app (with its limitations), or transfer videos saved on a PC."
   - question: Is it safe to use? Are there any viruses?
     answer: "Yes. The app is open source and its entire source code is published on GitHub, so anyone can inspect it. No ads are bundled."
   - question: Can I save just the audio as MP3?

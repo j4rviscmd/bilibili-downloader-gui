@@ -26,8 +26,11 @@ const href = (id: string) =>
     : `${basePath}/${lang}/guides/${id.split("/").slice(1).join("/")}/`;
 ---
 
-<section id="guides" class="container mx-auto px-4 py-20">
-  <h2 class="text-center text-3xl font-bold tracking-tight sm:text-4xl">
+<section id="guides" class="container mx-auto px-4 py-14 md:py-20">
+  <h2 class="text-center">
+    <span
+      class="bg-brand mr-3 inline-block h-3 w-3 align-[0.2em]"
+      aria-hidden="true"></span>
     {t("guides.title")}
   </h2>
   <p class="text-muted-foreground mx-auto mt-4 max-w-2xl text-center text-lg">

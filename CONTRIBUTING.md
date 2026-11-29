@@ -198,8 +198,10 @@ The interactive architecture diagram published at
   (`node bin/archify.mjs finalize architecture docs/public/architecture/architecture.json docs/public/architecture/architecture.html --repo-root . --quality showcase --json`)
   — the command verifies every source citation against the pinned revision.
 - The HTML is a self-contained artifact; never hand-edit it.
-- The docs nav links to it via the `nav.architecture` i18n key
-  (`docs/src/i18n/ui.ts`, all six locales).
+- The docs nav links to wrapper pages that embed the generated file in an
+  iframe (`docs/src/pages/architecture.astro` and
+  `pages/[lang]/architecture.astro`; label from the `nav.architecture` i18n
+  key in `docs/src/i18n/ui.ts`, all six locales).
 
 ## Code Style
 

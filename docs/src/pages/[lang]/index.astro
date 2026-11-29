@@ -1,6 +1,8 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import Hero from "../../components/sections/Hero.astro";
+import TrustBand from "../../components/sections/TrustBand.astro";
+import UseCases from "../../components/sections/UseCases.astro";
 import AppScreenshots from "../../components/sections/AppScreenshots.astro";
 import Features from "../../components/sections/Features.astro";
 import Guides from "../../components/sections/Guides.astro";
@@ -34,6 +36,8 @@ const faqPreviewItems = (faqEntry[0]?.data.items || [])
   lang={lang as Lang}
 >
   <Hero />
+  <TrustBand />
+  <UseCases lang={lang as Lang} />
   <AppScreenshots />
   <Features />
   <Guides lang={lang as Lang} />

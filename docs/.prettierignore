@@ -9,3 +9,9 @@ dist/
 
 # Generated archify artifacts (never hand-edit; see CONTRIBUTING.md)
 public/architecture/
+
+# Generated theme presets (written raw by scripts/sync-theme-presets.mjs)
+src/styles/theme-presets.css
+
+# Generated download stats (written by scripts/fetch-stats.mjs)
+src/data/stats.generated.json
