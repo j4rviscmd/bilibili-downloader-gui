@@ -1,0 +1,200 @@
+---
+/**
+ * Header - Sticky site header: brand, main navigation, language switcher,
+ * GitHub link and theme toggle.
+ *
+ * From `md` up the three text links and the GitHub icon sit in the bar.
+ * Below `md` they collapse into `<details id="site-menu">`; the language
+ * select and the theme toggle stay in the bar in both layouts, so each id
+ * exists once per page (check-seo counts the six `option value`s).
+ */
+import { Github, Menu, X } from "lucide-react";
+import {
+  getLocalizedPath,
+  languages,
+  useTranslations,
+  type Lang,
+} from "../../i18n/ui";
+
+interface Props {
+  /** Current page language */
+  lang: Lang;
+}
+
+const lang = Astro.props.lang;
+const t = useTranslations(lang);
+const basePath = import.meta.env.BASE_URL;
+// Why: BASE_URL ends with "/" under Astro's default `trailingSlash`; dropping
+// it keeps a single slash when a path is appended
+const base = basePath.replace(/\/+$/, "");
+const repo = "https://github.com/j4rviscmd/bilibili-downloader-gui";
+
+// Same derivation as the hreflang links in BaseLayout: the page path without
+// the base path and the locale segment, so every locale URL can be rebuilt.
+const langPattern = /^\/(en|ja|zh|ko|es|fr)/;
+const pathWithoutLang =
+  Astro.url.pathname
+    .replace(new RegExp(`^${basePath}`), "")
+    .replace(langPattern, "") || "/";
+
+const local = (path: string) => `${base}${getLocalizedPath(path, lang)}`;
+const links = [
+  { href: local("/#guides"), label: t("nav.guides") },
+  { href: local("/faq"), label: t("nav.faq") },
+  // Why: the wrapper page frames the generated, language-neutral diagram
+  // (docs/public/architecture/architecture.html) with the site header
+  { href: local("/architecture/"), label: t("nav.architecture") },
+];
+
+// 44x44 hit area, 8px radius (design 4.3)
+const control =
+  "h-11 w-11 cursor-pointer items-center justify-center rounded-[8px] hover:bg-accent transition-colors duration-150 ease-out";
+const desktopLink =
+  "text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center whitespace-nowrap px-2 text-sm transition-colors duration-150 ease-out";
+const panelLink =
+  "hover:bg-accent flex min-h-11 items-center gap-2 rounded-[8px] px-3 text-base";
+---
+
+<header
+  class="bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-50 border-b backdrop-blur"
+>
+  <nav
+    aria-label={t("nav.main")}
+    class="relative container mx-auto flex h-14 items-center justify-between px-4"
+  >
+    <a href={local("/")} class="flex h-11 min-w-0 items-center gap-2 font-bold">
+      <img src={`${base}/icon.png`} alt="" class="h-8 w-8 shrink-0" />
+      <!-- The name is visually hidden below `lg` (icon only) but stays the
+        link's accessible name: below that width the longest locale (es)
+        would run into the first nav link -->
+      <span class="sr-only lg:not-sr-only">
+        {t("hero.title")}
+      </span>
+    </a>
+
+    <div class="flex shrink-0 items-center gap-2">
+      <div class="hidden items-center gap-1 md:flex">
+        {
+          links.map(({ href, label }) => (
+            <a href={href} class={desktopLink}>
+              {label}
+            </a>
+          ))
+        }
+      </div>
+
+      <!-- Why: a native disclosure instead of a JS-toggled panel — in the
+        closed state its links stay out of the tab order with no extra
+        markup (docs/README.md, "Mobile header menu") -->
+      <details id="site-menu" class="group md:hidden">
+        <summary class={`${control} flex list-none`}>
+          <Menu className="h-5 w-5 group-open:hidden" aria-hidden="true" />
+          <X className="hidden h-5 w-5 group-open:block" aria-hidden="true" />
+          <span class="sr-only">{t("nav.menu")}</span>
+        </summary>
+        <!-- Positioned against the nav (the nearest positioned ancestor) so
+          the panel spans the bar width instead of the 44px summary -->
+        <div
+          class="bg-background border-border absolute inset-x-4 top-full mt-2 rounded-[12px] border p-2"
+        >
+          <ul class="flex flex-col">
+            {
+              links.map(({ href, label }) => (
+                <li>
+                  <a href={href} class={panelLink}>
+                    {label}
+                  </a>
+                </li>
+              ))
+            }
+            <li>
+              <a
+                href={repo}
+                target="_blank"
+                rel="noopener noreferrer"
+                class={panelLink}
+              >
+                <Github className="h-5 w-5 shrink-0" aria-hidden="true" />
+                {t("nav.github")}
+              </a>
+            </li>
+          </ul>
+        </div>
+      </details>
+
+      <!--
+        shortcut: lucide v1 removes the Github brand icon — swap to an
+        inline SVG when bumping lucide-react to v1.
+      -->
+      <a
+        href={repo}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={t("nav.github")}
+        title={t("nav.github")}
+        class={`${control} hidden md:inline-flex`}
+      >
+        <Github className="h-5 w-5" aria-hidden="true" />
+      </a>
+
+      <select
+        id="lang-switcher"
+        aria-label={t("nav.language")}
+        class="bg-background border-border h-11 cursor-pointer rounded-[8px] border px-2 text-base"
+      >
+        {
+          Object.entries(languages).map(([code, name]) => (
+            <option
+              value={
+                code === "en"
+                  ? `${base}${pathWithoutLang}`
+                  : `${base}/${code}${pathWithoutLang}`
+              }
+              lang={code}
+              selected={code === lang}
+            >
+              {name}
+            </option>
+          ))
+        }
+      </select>
+
+      <button
+        type="button"
+        id="theme-toggle"
+        aria-label={t("nav.darkMode")}
+        aria-pressed="false"
+        class={`${control} inline-flex`}
+      >
+        <svg
+          class="h-5 w-5 dark:hidden"
+          aria-hidden="true"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"
+          ></path>
+        </svg>
+        <svg
+          class="hidden h-5 w-5 dark:block"
+          aria-hidden="true"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"
+          ></path>
+        </svg>
+      </button>
+    </div>
+  </nav>
+</header>

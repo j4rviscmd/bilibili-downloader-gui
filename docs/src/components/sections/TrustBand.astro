@@ -1,0 +1,115 @@
+---
+/**
+ * TrustBand - Four headline numbers, then four proof points, on a
+ * brand-tinted band.
+ *
+ * Sits right after the hero to answer "can I trust this?" (public source,
+ * no ads, signed updates) before the visitor reaches the use cases and
+ * the real screens. The numbers come from src/data/stats.generated.json
+ * (written at build time by scripts/fetch-stats.mjs, with a committed
+ * fallback); the star count is filled client-side by the hero's script.
+ */
+import { Ban, CodeXml, Monitor, RefreshCw, Star } from "lucide-react";
+import stats from "../../data/stats.generated.json";
+import { getLangFromUrl, useTranslations } from "../../i18n/ui";
+import { floorToThousands } from "../../lib/stats";
+
+const lang = getLangFromUrl(Astro.url);
+const t = useTranslations(lang);
+
+// Why: the auto-update item also appears in Features and reuses its icon so
+// one concept never reads as two
+const items = [
+  { Icon: CodeXml, label: t("trust.items.opensource") },
+  { Icon: Ban, label: t("trust.items.adfree") },
+  { Icon: RefreshCw, label: t("trust.items.autoupdate") },
+  { Icon: Monitor, label: t("trust.items.platforms") },
+];
+
+// Why: floored so the rounded figure never overstates the live count; UTC so
+// the printed date does not depend on the build machine's time zone
+const number = new Intl.NumberFormat(lang);
+const formatted = {
+  downloads: number.format(floorToThousands(stats.installerDownloads)),
+  releases: number.format(stats.releases),
+  date: new Intl.DateTimeFormat(lang, {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(stats.fetchedAt)),
+};
+
+// min-h-9 keeps every value slot the same height, including the star tile
+// while its count is still hidden; min-h-4 reserves the note line on every
+// tile so the four cards stay equally tall whatever they show
+const tile = "bg-background rounded-xl border p-4 text-center";
+const value = "min-h-9 text-3xl font-bold tabular-nums";
+const label = "text-muted-foreground mt-1 text-sm";
+const note = "text-muted-foreground min-h-4 text-xs";
+---
+
+<section class="bg-tint-brand py-14 md:py-20">
+  <div class="container mx-auto px-4">
+    <h2 class="text-center">
+      <span
+        class="bg-brand mr-3 inline-block h-3 w-3 align-[0.2em]"
+        aria-hidden="true"></span>
+      {t("trust.title")}
+    </h2>
+    <ul class="mx-auto mt-10 grid max-w-4xl grid-cols-2 gap-4 md:grid-cols-4">
+      <li data-stat="downloads" class={tile}>
+        <p class={value}>
+          {t("stats.about")}{formatted.downloads}
+        </p>
+        <p class={label}>{t("stats.downloads")}</p>
+        <p class={note}></p>
+      </li>
+      <li data-stat="releases" class={tile}>
+        <p class={value}>{formatted.releases}</p>
+        <p class={label}>{t("stats.releases")}</p>
+        <p class={note}>
+          {t("stats.latestPrefix")}{stats.latestTag}
+        </p>
+      </li>
+      <li data-stat="stars" class={tile}>
+        {
+          /* Hidden until the hero's script fills [data-github-stars] and
+            unhides the parent; the visible label below names the number */
+        }
+        <p class={value}>
+          <span hidden class="inline-flex items-center gap-1">
+            <Star className="h-5 w-5" aria-hidden="true" />
+            <span data-github-stars></span>
+          </span>
+        </p>
+        <p class={label}>{t("hero.githubStars")}</p>
+        <p class={note}></p>
+      </li>
+      <li data-stat="subtitleLanguages" class={tile}>
+        <p class={value}>15</p>
+        <p class={label}>{t("stats.subtitleLanguages")}</p>
+        <p class={note}></p>
+      </li>
+    </ul>
+    <p class="text-muted-foreground mt-4 text-center text-sm">
+      {
+        [
+          t("stats.asOfPrefix"),
+          <time datetime={stats.fetchedAt}>{formatted.date}</time>,
+          t("stats.asOfSuffix"),
+        ]
+      }
+    </p>
+    <ul class="mx-auto mt-10 grid max-w-4xl gap-x-8 gap-y-5 sm:grid-cols-2">
+      {
+        items.map(({ Icon, label: text }) => (
+          <li class="flex items-start gap-3">
+            <Icon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>{text}</span>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</section>

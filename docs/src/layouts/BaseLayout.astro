@@ -8,7 +8,7 @@
  */
 import "../styles/global.css";
 import Footer from "../components/layouts/Footer.astro";
-import { Github } from "lucide-react";
+import Header from "../components/layouts/Header.astro";
 import {
   getLangFromUrl,
   useTranslations,
@@ -34,11 +34,6 @@ const url = Astro.url;
 const lang = Astro.props.lang || getLangFromUrl(url);
 const t = useTranslations(lang);
 const basePath = import.meta.env.BASE_URL;
-
-// Why: modern Astro (v6+) serves `astro dev` under the configured base path
-// too, so the prefix is now unconditional. The old empty-string escape hatch
-// made the language switcher navigate to /ja (404) in dev.
-const prefix = basePath;
 
 const { title, description = t("hero.description"), extraJsonLd } = Astro.props;
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
@@ -189,167 +184,85 @@ const pathWithoutLang =
       ))
     }
 
-    <!-- Google Fonts: Inter -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-
     <title>{title}</title>
 
-    <!-- Dark mode script -->
+    <!-- Dark mode + theme preset restore -->
     <!--
-      Inline script runs immediately during page load to prevent flash of wrong theme.
-      Priority: user preference > system preference > light theme default
+      Inline script runs immediately during page load to prevent flash of wrong
+      theme or preset. Priority: user preference > system preference > light.
+      try/catch: localStorage throws when storage is blocked (privacy mode).
+      A stored preset id is applied unvalidated: an unknown value matches no CSS rule.
     -->
     <script is:inline>
-      const theme = localStorage.getItem("theme");
-      if (
-        theme === "dark" ||
-        (!theme && window.matchMedia("(prefers-color-scheme: dark)").matches)
-      ) {
-        document.documentElement.classList.add("dark");
-      }
+      try {
+        const theme = localStorage.getItem("theme");
+        if (
+          theme === "dark" ||
+          (!theme && window.matchMedia("(prefers-color-scheme: dark)").matches)
+        )
+          document.documentElement.classList.add("dark");
+        const preset = localStorage.getItem("themePreset");
+        if (preset && preset !== "bilibili")
+          document.documentElement.dataset.themePreset = preset;
+      } catch {}
     </script>
   </head>
   <body class="bg-background text-foreground min-h-screen antialiased">
-    <!-- Header -->
-    <header
-      class="bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-50 border-b backdrop-blur"
-    >
-      <nav
-        class="container mx-auto flex h-14 items-center justify-between px-4"
-      >
-        <a
-          href={lang === "en" ? `${prefix}/` : `${prefix}/${lang}/`}
-          class="flex items-center gap-2 font-semibold"
-        >
-          <img src={`${basePath}/icon.png`} alt="Icon" class="h-8 w-8" />
-          {t("hero.title")}
-        </a>
-        <div class="flex items-center gap-4">
-          <a
-            href={lang === "en"
-              ? `${prefix}/#guides`
-              : `${prefix}/${lang}/#guides`}
-            class="text-muted-foreground hover:text-foreground text-sm"
-            >{t("nav.guides")}</a
-          >
+    <a href="#main" class="skip-link">{t("nav.skipToContent")}</a>
+    <Header lang={lang} />
 
-          <a
-            href={lang === "en" ? `${prefix}/faq` : `${prefix}/${lang}/faq`}
-            class="text-muted-foreground hover:text-foreground text-sm"
-            >{t("nav.faq")}</a
-          >
-
-          <!-- Why: raw file in docs/public/, served verbatim by Astro; the
-            standalone archify diagram is language-neutral so all locales
-            share one URL (source: docs/public/architecture/architecture.json) -->
-          <a
-            href={`${basePath}/architecture/architecture.html`}
-            class="text-muted-foreground hover:text-foreground text-sm"
-            >{t("nav.architecture")}</a
-          >
-          <!-- Language Switcher -->
-          <!--
-            Dropdown menu for switching between supported languages.
-            Each option value is the full path to the current page in that language.
-            The select listener redirects to the chosen language version on change.
-          -->
-          <select
-            id="lang-switcher"
-            class="bg-background rounded-md border px-2 py-1 text-sm"
-          >
-            {
-              Object.entries(languages).map(([code, name]) => (
-                <option
-                  value={
-                    code === "en"
-                      ? `${prefix}${pathWithoutLang}`
-                      : `${prefix}/${code}${pathWithoutLang}`
-                  }
-                  selected={code === lang}
-                >
-                  {name}
-                </option>
-              ))
-            }
-          </select>
-
-          <!--
-            shortcut: hidden below md because the nav is a single
-            non-wrapping row that is already at its min-content width on
-            phones (#999) — show at all widths once it has a mobile layout.
-            shortcut: lucide v1 removes the Github brand icon — swap to an
-            inline SVG when bumping lucide-react to v1.
-          -->
-          <a
-            href="https://github.com/j4rviscmd/bilibili-downloader-gui"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={t("nav.github")}
-            title={t("nav.github")}
-            class="hover:bg-accent hidden rounded-md p-2 md:inline-flex"
-          >
-            <Github className="h-5 w-5" aria-hidden="true" />
-          </a>
-
-          <!-- Dark Mode Toggle -->
-          <button id="theme-toggle" class="hover:bg-accent rounded-md p-2">
-            <svg
-              class="h-5 w-5 dark:hidden"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"
-              ></path>
-            </svg>
-            <svg
-              class="hidden h-5 w-5 dark:block"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"
-              ></path>
-            </svg>
-          </button>
-        </div>
-      </nav>
-    </header>
-
-    <main>
+    <main id="main" tabindex="-1">
       <slot />
     </main>
 
-    <Footer />
+    <Footer lang={lang} basePath={basePath} />
 
     <!--
       Client-side event handlers for user interactions:
       - Language switcher: redirects to selected language version of current page
-      - Theme toggle: toggles dark mode and persists preference to localStorage
+      - Theme toggle: toggles dark mode, persists preference, syncs aria-pressed
+      - Mobile menu: closes on Escape (focus returns to its summary), when a
+        link inside is clicked, and on a click outside
     -->
     <script>
       document
         .getElementById("lang-switcher")
         ?.addEventListener("change", (e) => {
-          window.location.href = e.target.value;
+          window.location.href = (e.target as HTMLSelectElement).value;
         });
 
+      // `aria-pressed` mirrors the `dark` class the inline <head> script set
+      const setPressed = (on: boolean) =>
+        document
+          .getElementById("theme-toggle")
+          ?.setAttribute("aria-pressed", String(on));
       document.getElementById("theme-toggle")?.addEventListener("click", () => {
         const isDark = document.documentElement.classList.toggle("dark");
-        localStorage.setItem("theme", isDark ? "dark" : "light");
+        setPressed(isDark);
+        try {
+          localStorage.setItem("theme", isDark ? "dark" : "light");
+        } catch {
+          // Storage can be unavailable (private mode): the class is already set
+        }
+      });
+      setPressed(document.documentElement.classList.contains("dark"));
+
+      const menu = document.querySelector<HTMLDetailsElement>("#site-menu");
+      const summary = menu?.querySelector("summary");
+      const closeMenu = () => {
+        if (menu) menu.open = false;
+      };
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && menu?.open) {
+          closeMenu();
+          summary?.focus();
+        }
+      });
+      menu?.addEventListener("click", (e) => {
+        if ((e.target as Element).closest("a")) closeMenu();
+      });
+      document.addEventListener("click", (e) => {
+        if (menu?.open && !menu.contains(e.target as Node)) closeMenu();
       });
     </script>
   </body>

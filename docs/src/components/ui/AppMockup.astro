@@ -1,0 +1,336 @@
+---
+/**
+ * AppMockup - schematic of the app's search screen. Purely decorative: its
+ * colors come from the theme preset variables inherited from <html>
+ * (`--background`, `--foreground`, ...), so it re-colors when the visitor
+ * picks a preset while the rest of the site keeps its `--site-*` tokens.
+ *
+ * Internal sizes are design pixels at a 600px-wide window (`--u`), so the
+ * mock scales as one piece with the window width.
+ */
+import {
+  Bell,
+  Download,
+  History,
+  Layers,
+  Link2,
+  Search,
+  Settings,
+  Star,
+} from "lucide-react";
+
+// Thumbnail tint strength per tile, in percent of --brand mixed into --background
+const tints = [70, 45, 25, 60, 35, 50, 60];
+// Filter chip widths in design px
+const filterWidths = [48, 40, 64, 40, 88];
+const sidebarIcons = [Search, Star, History, Download, Layers, Link2, Settings];
+---
+
+<div class="app-mock" aria-hidden="true" data-app-mockup>
+  <span
+    class="bg-brand-blue absolute -top-4 -right-4 h-16 w-16 rounded-xl md:h-24 md:w-24"
+  ></span>
+  <span
+    class="bg-brand absolute -bottom-4 -left-4 hidden h-24 w-24 rounded-xl md:block"
+  ></span>
+  <div class="clip">
+    <div class="window" data-mock-window>
+      <div class="body">
+        <div class="band"></div>
+        <div class="titlebar">
+          <span class="dots"><i></i><i></i><i></i></span>
+          <span class="title">Bilibili Downloader</span>
+          <span class="titlebar-icons">
+            <Bell className="h-4 w-4" aria-hidden="true" />
+            <Settings className="h-4 w-4" aria-hidden="true" />
+          </span>
+        </div>
+        <div class="main">
+          <div class="sidebar">
+            {
+              sidebarIcons.map((Icon, index) => (
+                <span class:list={["side-row", { active: index === 0 }]}>
+                  <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                </span>
+              ))
+            }
+          </div>
+          <div class="content">
+            <div class="search">
+              <Search className="h-4 w-4" aria-hidden="true" />
+              <span class="bv">BV_365195586***</span>
+              <span class="search-btn">
+                <Search className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div class="filters">
+              {
+                filterWidths.map((width) => (
+                  <span
+                    class="filter"
+                    style={`width: calc(${width} * var(--u))`}
+                  >
+                    <i />
+                  </span>
+                ))
+              }
+            </div>
+            <div class="tiles">
+              {
+                tints.map((tint) => (
+                  <div class="tile">
+                    <span
+                      class="thumb"
+                      style={`background: color-mix(in oklab, var(--brand, var(--primary)) ${tint}%, var(--background))`}
+                    />
+                    <span class="lines">
+                      <i class="l1" />
+                      <i class="l2" />
+                      <i class="l3" />
+                    </span>
+                  </div>
+                ))
+              }
+            </div>
+          </div>
+        </div>
+        <span class="fab">
+          <Download className="h-5 w-5" aria-hidden="true" />
+        </span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .app-mock {
+    position: relative;
+    width: 100%;
+    max-width: 600px;
+    aspect-ratio: 1600 / 869;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .clip {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 10px;
+  }
+  .window {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    aspect-ratio: 1600 / 869;
+    container-type: inline-size;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--background);
+  }
+  .body {
+    --u: calc(100cqw / 600);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    color: var(--foreground);
+  }
+  .band {
+    flex: none;
+    height: calc(8 * var(--u));
+    background: var(--brand, var(--primary));
+  }
+  .titlebar {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    height: calc(28 * var(--u));
+    padding: 0 calc(12 * var(--u));
+    border-bottom: 1px solid var(--border);
+  }
+  .dots {
+    display: flex;
+    gap: calc(6 * var(--u));
+  }
+  .dots i {
+    width: calc(10 * var(--u));
+    height: calc(10 * var(--u));
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--foreground) 30%, var(--background));
+  }
+  .title {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: calc(12 * var(--u));
+    color: var(--foreground);
+    white-space: nowrap;
+  }
+  .titlebar-icons {
+    display: flex;
+    gap: calc(10 * var(--u));
+    color: var(--foreground);
+  }
+  .main {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  .sidebar {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: calc(2 * var(--u));
+    width: 18%;
+    padding-top: calc(6 * var(--u));
+    background: var(--sidebar, var(--background));
+    color: color-mix(in oklab, var(--foreground) 70%, var(--background));
+  }
+  .side-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: calc(36 * var(--u));
+    margin: 0 calc(7 * var(--u));
+  }
+  .side-row.active {
+    border-radius: calc(8 * var(--u));
+    background: color-mix(
+      in oklab,
+      var(--brand, var(--primary)) 15%,
+      var(--background)
+    );
+    color: var(--foreground);
+  }
+  .content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: calc(12 * var(--u));
+    min-width: 0;
+    padding: calc(12 * var(--u));
+  }
+  .search {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: calc(8 * var(--u));
+    height: calc(36 * var(--u));
+    padding-left: calc(10 * var(--u));
+    border: 1px solid var(--border);
+    border-radius: calc(8 * var(--u));
+    background: var(--card);
+    color: var(--foreground);
+  }
+  .bv {
+    flex: 1;
+    font-size: calc(13 * var(--u));
+    color: var(--foreground);
+  }
+  .search-btn {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: calc(32 * var(--u));
+    height: calc(32 * var(--u));
+    margin-right: calc(2 * var(--u));
+    border-radius: calc(6 * var(--u));
+    background: var(--brand, var(--primary));
+    color: var(--background);
+  }
+  .filters {
+    display: flex;
+    flex: none;
+    gap: calc(8 * var(--u));
+  }
+  .filter {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    height: calc(22 * var(--u));
+    border-radius: calc(6 * var(--u));
+    background: var(--muted);
+  }
+  .filter i {
+    width: 60%;
+    height: calc(6 * var(--u));
+    border-radius: calc(3 * var(--u));
+    background: color-mix(in oklab, var(--foreground) 18%, var(--background));
+  }
+  .tiles {
+    display: grid;
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: 1fr 1fr;
+    align-content: start;
+    gap: calc(12 * var(--u));
+    overflow: hidden;
+  }
+  .tile {
+    display: flex;
+    align-items: center;
+    gap: calc(8 * var(--u));
+  }
+  .thumb {
+    flex: none;
+    width: 38%;
+    aspect-ratio: 16 / 9;
+    border-radius: calc(6 * var(--u));
+  }
+  .lines {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: calc(6 * var(--u));
+  }
+  .lines i {
+    height: calc(8 * var(--u));
+    border-radius: calc(4 * var(--u));
+    background: color-mix(in oklab, var(--foreground) 18%, var(--background));
+  }
+  .lines .l2 {
+    width: 70%;
+  }
+  .lines .l3 {
+    width: 40%;
+    height: calc(6 * var(--u));
+  }
+  .fab {
+    position: absolute;
+    right: calc(16 * var(--u));
+    bottom: calc(16 * var(--u));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(40 * var(--u));
+    height: calc(40 * var(--u));
+    border-radius: calc(10 * var(--u));
+    background: var(--brand, var(--primary));
+    color: var(--background);
+  }
+  @media (max-width: 767px) {
+    .app-mock {
+      aspect-ratio: 4 / 3;
+    }
+    .window {
+      width: 480px;
+    }
+    .band {
+      height: 6px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .app-mock,
+    .app-mock :global(*) {
+      transition:
+        background-color 200ms,
+        border-color 200ms,
+        color 200ms;
+    }
+  }
+</style>

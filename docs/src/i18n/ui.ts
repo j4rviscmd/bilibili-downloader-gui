@@ -128,7 +128,9 @@ export function getLocalizedPath(path: string, lang: Lang): string {
 }
 
 // 翻訳データ（UI用）
-const translations: Record<Lang, Record<string, unknown>> = {
+// Note: "|" inside copy strings is markup, not punctuation — src/lib/text.ts
+// turns "|" into <wbr/> (br) and the first closed "|…|" pair into <mark> (em)
+export const translations: Record<Lang, Record<string, unknown>> = {
   en: {
     meta: {
       indexTitle:
@@ -140,11 +142,15 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "Frequently asked questions about Bilibili Downloader GUI: what to do when a download fails, login methods (Firefox cookie / QR code), quality limits, subtitles in 15 languages, audio-only MP3 saving, and safety.",
     },
     nav: {
-      home: "Home",
       guides: "Guides",
       faq: "FAQ",
       architecture: "Architecture",
       github: "GitHub repository",
+      main: "Main navigation",
+      menu: "Menu",
+      language: "Language",
+      darkMode: "Dark theme",
+      skipToContent: "Skip to content",
     },
     guides: {
       title: "Bilibili Download Guides & How-tos",
@@ -152,23 +158,55 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "Step-by-step guides: how to download Bilibili videos, downloader comparisons, subtitles, batch anime downloads, and MP3 extraction.",
       toc: "Table of Contents",
       related: "Related Guides",
+      breadcrumb: "Breadcrumb",
+      tableScroll: "Table (scrolls horizontally)",
     },
     hero: {
       title: "Bilibili Video Downloader",
+      heading: "Bilibili Video Downloader",
+      lead: "Search Bilibili, |save the video|. No URL copying. Watch offline.",
       description: "Download videos from Bilibili with ease",
-      download: "Download Now",
-      badge: "Free & Open Source",
-      trust: {
-        free: "100% free, no ads",
-        quality: "Up to 4K + Hi-Res audio",
-        subtitle: "Subtitles in 15 languages",
-        search: "Built-in video search",
+      dlWindows: "Download for Windows",
+      dlMacos: "Choose the macOS version",
+      dlLinux: "Download for Linux",
+      badge: "Free · Open source · No ads",
+      platformsNote: "A desktop app for Windows, macOS and Linux.",
+      github: "View source on GitHub",
+      githubStars: "GitHub stars",
+      mockNote: "This image is an illustration. Real screens are shown below.",
+    },
+    theme: {
+      legend: "Choose your theme",
+    },
+    trust: {
+      title: "The source code is public. Anyone can check what is inside.",
+      items: {
+        opensource: "Open source (MIT license)",
+        adfree: "No ads, no tracking",
+        autoupdate: "Signed auto-updates",
+        platforms: "Windows, macOS and Linux",
       },
+    },
+    stats: {
+      about: "About ",
+      downloads: "Installer downloads",
+      releases: "Releases",
+      latestPrefix: "Latest ",
+      subtitleLanguages: "Subtitle languages (up to)",
+      asOfPrefix: "As of ",
+      asOfSuffix: "",
+    },
+    useCases: {
+      title: "What you can do with it",
+      search: "Searching and saving, all in the app",
+      batch: "Save a whole series at once",
+      av: "Save with subtitles, or audio only",
+      readGuide: "Read the guide",
     },
     features: {
       title: "Features",
+      moreTitle: "More features",
       newBadge: "New",
-      readGuide: "Read the guide",
       list: {
         search: "In-App Video Search",
         recommend: "Personalized Recommendations",
@@ -226,12 +264,24 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "Video search screen of Bilibili Downloader GUI showing keyword search results and the popular feed",
       downloadsAlt:
         "Downloads screen of Bilibili Downloader GUI with an active download and automatic audio/video merge",
-      themesTitle: "A wide choice of 44 themes",
       themesAlt:
         "Bilibili Downloader GUI search screen shown four times, each with a different theme preset",
     },
+    screens: {
+      title: "Inside the app",
+      demoVideo: "App demo video",
+    },
     faqSection: {
       viewAll: "View all FAQs",
+    },
+    arch: {
+      frame: "Architecture diagram",
+      back: "Back to the site",
+      open: "Open in a new tab",
+    },
+    footer: {
+      releases: "Releases",
+      license: "MIT License",
     },
   },
   ja: {
@@ -245,11 +295,15 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "Bilibili Downloader GUIのよくある質問。ダウンロードできない時の対処、ログイン方法(Firefox Cookie/QRコード)、画質の上限、字幕(15言語)、MP3保存、安全性について回答します。",
     },
     nav: {
-      home: "ホーム",
       guides: "ガイド",
       faq: "よくある質問",
       architecture: "アーキテクチャ",
       github: "GitHubリポジトリ",
+      main: "メインナビゲーション",
+      menu: "メニュー",
+      language: "言語",
+      darkMode: "ダークテーマ",
+      skipToContent: "本文へ移動",
     },
     guides: {
       title: "bilibiliダウンロードの使い方とガイド",
@@ -257,23 +311,55 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "bilibili動画のダウンロード方法、ダウンローダーのおすすめ比較、字幕・一括ダウンロード・MP3保存の手順を解説します。",
       toc: "目次",
       related: "関連ガイド",
+      breadcrumb: "パンくずリスト",
+      tableScroll: "横スクロールできる表",
     },
     hero: {
       title: "Bilibili動画ダウンローダー",
+      heading: "Bilibili動画|ダウンローダー",
+      lead: "Bilibiliの動画を、|探してそのまま保存|。URLをコピーせず、オフラインで観られます。",
       description: "Bilibiliから動画を簡単にダウンロード",
-      download: "今すぐダウンロード",
-      badge: "無料・オープンソース",
-      trust: {
-        free: "完全無料・広告なし",
-        quality: "最大4K+ハイレゾ音声",
-        subtitle: "15言語の字幕対応",
-        search: "アプリ内動画検索",
+      dlWindows: "Windows版をダウンロード",
+      dlMacos: "macOS版を選ぶ",
+      dlLinux: "Linux版をダウンロード",
+      badge: "無料・オープンソース・広告なし",
+      platformsNote: "Windows・macOS・Linux向けのデスクトップアプリです。",
+      github: "GitHubでソースを見る",
+      githubStars: "GitHubスター",
+      mockNote: "この画像は見取り図です。実際の画面は下にあります。",
+    },
+    theme: {
+      legend: "テーマを選択",
+    },
+    trust: {
+      title: "ソースコードは全公開。誰でも中身を確かめられます。",
+      items: {
+        opensource: "オープンソース(MITライセンス)",
+        adfree: "広告なし・トラッキングなし",
+        autoupdate: "署名検証付きの自動更新",
+        platforms: "Windows・macOS・Linux対応",
       },
+    },
+    stats: {
+      about: "約",
+      downloads: "インストーラーの累計ダウンロード",
+      releases: "リリース回数",
+      latestPrefix: "最新",
+      subtitleLanguages: "字幕対応言語(最大)",
+      asOfPrefix: "",
+      asOfSuffix: "時点",
+    },
+    useCases: {
+      title: "使い方の例",
+      search: "探すのも保存も、アプリの中で",
+      batch: "アニメも講座も、まとめて保存",
+      av: "字幕ごと、音だけでも保存",
+      readGuide: "ガイドを読む",
     },
     features: {
       title: "機能",
+      moreTitle: "その他の機能",
       newBadge: "新機能",
-      readGuide: "使い方ガイドを見る",
       list: {
         search: "アプリ内動画検索",
         recommend: "あなたへのおすすめ",
@@ -330,12 +416,24 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "Bilibili Downloader GUIの動画検索画面。キーワード検索結果と人気フィードの表示",
       downloadsAlt:
         "Bilibili Downloader GUIのダウンロード画面。ダウンロードの進行と音声・動画の自動結合の様子",
-      themesTitle: "44種類の豊富なテーマ",
       themesAlt:
         "Bilibili Downloader GUIの検索画面を4種類のテーマプリセットで並べた画像",
     },
+    screens: {
+      title: "実際の画面",
+      demoVideo: "アプリの操作デモ動画",
+    },
     faqSection: {
       viewAll: "よくある質問をすべて見る",
+    },
+    arch: {
+      frame: "アーキテクチャ図(英語)",
+      back: "サイトに戻る",
+      open: "新しいタブで開く",
+    },
+    footer: {
+      releases: "リリース",
+      license: "MITライセンス",
     },
   },
   zh: {
@@ -348,11 +446,15 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "Bilibili Downloader GUI常见问题:下载失败的处理、登录方式(Firefox Cookie/二维码)、画质上限、字幕(15语言)、MP3保存与安全性。",
     },
     nav: {
-      home: "首页",
       guides: "指南",
       faq: "常见问题",
       architecture: "架构",
       github: "GitHub仓库",
+      main: "主导航",
+      menu: "菜单",
+      language: "语言",
+      darkMode: "深色主题",
+      skipToContent: "跳到主要内容",
     },
     guides: {
       title: "bilibili下载使用指南",
@@ -360,23 +462,55 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "bilibili视频下载方法、下载器推荐比较、字幕、番剧批量下载与MP3提取的完整教程。",
       toc: "目录",
       related: "相关指南",
+      breadcrumb: "面包屑导航",
+      tableScroll: "表格（可横向滚动）",
     },
     hero: {
-      title: "Bilibili视频下载器",
+      title: "bilibili视频下载器",
+      heading: "bilibili|视频下载器",
+      lead: "bilibili视频，|搜到就能存|。无需复制链接，离线随时看。",
       description: "轻松下载Bilibili视频",
-      download: "立即下载",
-      badge: "免费开源",
-      trust: {
-        free: "完全免费,无广告",
-        quality: "最高4K+Hi-Res音频",
-        subtitle: "15种语言字幕",
-        search: "应用内视频搜索",
+      dlWindows: "下载Windows版",
+      dlMacos: "选择macOS版本",
+      dlLinux: "下载Linux版",
+      badge: "免费 · 开源 · 无广告",
+      platformsNote: "支持Windows、macOS和Linux的桌面应用。",
+      github: "在GitHub上查看源代码",
+      githubStars: "GitHub星标数",
+      mockNote: "此图为示意图，实际界面见下方。",
+    },
+    theme: {
+      legend: "选择主题",
+    },
+    trust: {
+      title: "源代码全部公开，任何人都可以查看其中的内容。",
+      items: {
+        opensource: "开源（MIT许可证）",
+        adfree: "无广告、无追踪",
+        autoupdate: "自动更新（带签名验证）",
+        platforms: "支持Windows、macOS和Linux",
       },
+    },
+    stats: {
+      about: "约",
+      downloads: "安装包累计下载量",
+      releases: "版本发布次数",
+      latestPrefix: "最新版本",
+      subtitleLanguages: "字幕语言（最多）",
+      asOfPrefix: "数据截至",
+      asOfSuffix: "",
+    },
+    useCases: {
+      title: "使用场景",
+      search: "搜索和保存，都在应用内完成",
+      batch: "番剧和课程，一次全部保存",
+      av: "带字幕保存，或只存音频",
+      readGuide: "阅读指南",
     },
     features: {
       title: "功能",
+      moreTitle: "更多功能",
       newBadge: "新功能",
-      readGuide: "查看使用指南",
       list: {
         search: "应用内视频搜索",
         recommend: "专属推荐",
@@ -430,11 +564,23 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "Bilibili Downloader GUI的视频搜索界面,显示关键词搜索结果与热门内容流",
       downloadsAlt:
         "Bilibili Downloader GUI的下载界面,显示下载进度与音视频自动合并",
-      themesTitle: "丰富多样的44种主题",
       themesAlt: "Bilibili Downloader GUI的搜索界面以4种主题预设并列展示",
+    },
+    screens: {
+      title: "实际界面",
+      demoVideo: "应用操作演示视频",
     },
     faqSection: {
       viewAll: "查看全部常见问题",
+    },
+    arch: {
+      frame: "架构图（英文）",
+      back: "返回首页",
+      open: "在新标签页中打开",
+    },
+    footer: {
+      releases: "版本发布",
+      license: "MIT许可证",
     },
   },
   ko: {
@@ -447,11 +593,15 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "Bilibili Downloader GUI 자주 묻는 질문. 다운로드 실패 대처, 로그인 방식(Firefox 쿠키/QR 코드), 화질 상한, 자막(15개 언어), MP3 저장, 안전성을 안내합니다.",
     },
     nav: {
-      home: "홈",
       guides: "가이드",
       faq: "자주 묻는 질문",
       architecture: "아키텍처",
       github: "GitHub 저장소",
+      main: "주 메뉴",
+      menu: "메뉴",
+      language: "언어",
+      darkMode: "다크 테마",
+      skipToContent: "본문으로 건너뛰기",
     },
     guides: {
       title: "bilibili 다운로드 가이드",
@@ -459,23 +609,56 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "bilibili 동영상 다운로드 방법, 다운로더 추천 비교, 자막·일괄 다운로드·MP3 저장 사용법을 안내합니다.",
       toc: "목차",
       related: "관련 가이드",
+      breadcrumb: "브레드크럼",
+      tableScroll: "표(가로 스크롤 가능)",
     },
     hero: {
-      title: "Bilibili 비디오 다운로더",
+      title: "Bilibili 동영상 다운로더",
+      heading: "Bilibili 동영상 다운로더",
+      lead: "Bilibili 동영상을 |찾아서 바로 저장|. URL을 복사하지 않고도 오프라인으로 시청하세요.",
       description: "Bilibili에서 비디오를 쉽게 다운로드",
-      download: "지금 다운로드",
-      badge: "무료 오픈소스",
-      trust: {
-        free: "완전 무료, 광고 없음",
-        quality: "최대 4K + 하이레즈 오디오",
-        subtitle: "15개 언어 자막",
-        search: "앱 내 동영상 검색",
+      dlWindows: "Windows용 다운로드",
+      dlMacos: "macOS 버전 선택",
+      dlLinux: "Linux용 다운로드",
+      badge: "무료 · 오픈소스 · 광고 없음",
+      platformsNote: "Windows, macOS, Linux용 데스크톱 앱입니다.",
+      github: "GitHub에서 소스 보기",
+      githubStars: "GitHub 스타",
+      mockNote: "이 이미지는 예시입니다. 실제 화면은 아래에 있습니다.",
+    },
+    theme: {
+      legend: "테마 선택",
+    },
+    trust: {
+      title:
+        "소스 코드는 모두 공개되어 있습니다. 누구나 내용을 확인할 수 있습니다.",
+      items: {
+        opensource: "오픈소스(MIT 라이선스)",
+        adfree: "광고 없음, 추적 없음",
+        autoupdate: "자동 업데이트(서명 검증 포함)",
+        platforms: "Windows, macOS, Linux에서 사용 가능",
       },
+    },
+    stats: {
+      about: "약 ",
+      downloads: "설치 파일 누적 다운로드",
+      releases: "릴리스 횟수",
+      latestPrefix: "최신 ",
+      subtitleLanguages: "자막 지원 언어(최대)",
+      asOfPrefix: "",
+      asOfSuffix: " 기준",
+    },
+    useCases: {
+      title: "활용 예시",
+      search: "검색도 저장도 앱 안에서",
+      batch: "시리즈와 강좌를 한 번에 저장",
+      av: "자막과 함께 또는 오디오만 저장",
+      readGuide: "가이드 보기",
     },
     features: {
       title: "기능",
+      moreTitle: "기타 기능",
       newBadge: "신규",
-      readGuide: "사용 가이드 보기",
       list: {
         search: "앱 내 동영상 검색",
         recommend: "맞춤 추천",
@@ -532,12 +715,24 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "Bilibili Downloader GUI 동영상 검색 화면. 키워드 검색 결과와 인기 피드 표시",
       downloadsAlt:
         "Bilibili Downloader GUI 다운로드 화면. 진행 중인 다운로드와 오디오·비디오 자동 병합",
-      themesTitle: "풍부한 44가지 테마",
       themesAlt:
         "Bilibili Downloader GUI 검색 화면을 서로 다른 4가지 테마 프리셋으로 나타낸 이미지",
     },
+    screens: {
+      title: "실제 화면",
+      demoVideo: "앱 데모 동영상",
+    },
     faqSection: {
       viewAll: "전체 FAQ 보기",
+    },
+    arch: {
+      frame: "아키텍처 다이어그램(영어)",
+      back: "사이트로 돌아가기",
+      open: "새 탭에서 열기",
+    },
+    footer: {
+      releases: "릴리스",
+      license: "MIT 라이선스",
     },
   },
   es: {
@@ -551,11 +746,15 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "Preguntas frecuentes sobre Bilibili Downloader GUI: qué hacer si falla una descarga, métodos de inicio de sesión (cookie de Firefox / código QR), límites de calidad, subtítulos en 15 idiomas, guardado en MP3 y seguridad.",
     },
     nav: {
-      home: "Inicio",
       guides: "Guías",
       faq: "Preguntas frecuentes",
       architecture: "Arquitectura",
       github: "Repositorio de GitHub",
+      main: "Navegación principal",
+      menu: "Menú",
+      language: "Idioma",
+      darkMode: "Tema oscuro",
+      skipToContent: "Saltar al contenido",
     },
     guides: {
       title: "Guías para descargar de Bilibili",
@@ -563,23 +762,57 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "Guías paso a paso: cómo descargar vídeos de Bilibili, comparativa de descargadores, subtítulos, anime por lotes y extracción a MP3.",
       toc: "Índice",
       related: "Guías relacionadas",
+      breadcrumb: "Ruta de navegación",
+      tableScroll: "Tabla (desplazamiento horizontal)",
     },
     hero: {
-      title: "Descargador de videos de Bilibili",
+      title: "Descargador de vídeos de Bilibili",
+      heading: "Descargador de vídeos de Bilibili",
+      lead: "Busca en Bilibili y |guarda el vídeo|. Sin copiar URLs. Velo sin conexión.",
       description: "Descarga videos de Bilibili fácilmente",
-      download: "Descargar ahora",
-      badge: "Gratis y de código abierto",
-      trust: {
-        free: "100% gratis, sin anuncios",
-        quality: "Hasta 4K + audio Hi-Res",
-        subtitle: "Subtítulos en 15 idiomas",
-        search: "Búsqueda de vídeos integrada",
+      dlWindows: "Descargar para Windows",
+      dlMacos: "Elegir la versión de macOS",
+      dlLinux: "Descargar para Linux",
+      badge: "Gratis · Código abierto · Sin anuncios",
+      platformsNote: "App de escritorio para Windows, macOS y Linux.",
+      github: "Ver el código en GitHub",
+      githubStars: "Estrellas de GitHub",
+      mockNote:
+        "La imagen es una ilustración. Las pantallas reales están más abajo.",
+    },
+    theme: {
+      legend: "Elige tu tema",
+    },
+    trust: {
+      title:
+        "El código fuente es público. Cualquiera puede comprobar qué contiene.",
+      items: {
+        opensource: "Código abierto (licencia MIT)",
+        adfree: "Sin anuncios ni rastreo",
+        autoupdate: "Actualizaciones automáticas firmadas",
+        platforms: "Windows, macOS y Linux",
       },
+    },
+    stats: {
+      about: "Aprox. ",
+      downloads: "Descargas del instalador",
+      releases: "Lanzamientos",
+      latestPrefix: "Última versión: ",
+      subtitleLanguages: "Idiomas de subtítulos (máximo)",
+      asOfPrefix: "Datos a fecha de ",
+      asOfSuffix: "",
+    },
+    useCases: {
+      title: "Qué puedes hacer",
+      search: "Buscar y guardar sin salir de la app",
+      batch: "Guarda series y cursos de una vez",
+      av: "Guarda con subtítulos o solo el audio",
+      readGuide: "Leer la guía",
     },
     features: {
       title: "Características",
+      moreTitle: "Más funciones",
       newBadge: "Nuevo",
-      readGuide: "Ver la guía",
       list: {
         search: "Búsqueda de vídeos en la app",
         recommend: "Recomendaciones personalizadas",
@@ -637,12 +870,24 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "Pantalla de búsqueda de vídeos de Bilibili Downloader GUI con resultados de palabras clave y el feed popular",
       downloadsAlt:
         "Pantalla de descargas de Bilibili Downloader GUI con una descarga activa y fusión automática de audio/vídeo",
-      themesTitle: "Una amplia variedad de 44 temas",
       themesAlt:
         "Pantalla de búsqueda de Bilibili Downloader GUI repetida cuatro veces, cada una con un preset de tema distinto",
     },
+    screens: {
+      title: "Así es la app",
+      demoVideo: "Vídeo de demostración de la app",
+    },
     faqSection: {
       viewAll: "Ver todas las preguntas frecuentes",
+    },
+    arch: {
+      frame: "Diagrama de arquitectura (en inglés)",
+      back: "Volver al sitio",
+      open: "Abrir en una pestaña nueva",
+    },
+    footer: {
+      releases: "Lanzamientos",
+      license: "Licencia MIT",
     },
   },
   fr: {
@@ -656,11 +901,15 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "Questions fréquentes sur Bilibili Downloader GUI : que faire en cas d'échec, méthodes de connexion (cookie Firefox / code QR), limites de qualité, sous-titres en 15 langues, enregistrement MP3 et sécurité.",
     },
     nav: {
-      home: "Accueil",
       guides: "Guides",
       faq: "FAQ",
       architecture: "Architecture",
       github: "Dépôt GitHub",
+      main: "Navigation principale",
+      menu: "Menu",
+      language: "Langue",
+      darkMode: "Thème sombre",
+      skipToContent: "Aller au contenu",
     },
     guides: {
       title: "Guides de téléchargement Bilibili",
@@ -668,23 +917,56 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "Guides pas à pas : télécharger des vidéos Bilibili, comparatif des téléchargeurs, sous-titres, anime par lot et extraction MP3.",
       toc: "Sommaire",
       related: "Guides associés",
+      breadcrumb: "Fil d'Ariane",
+      tableScroll: "Tableau (défilement horizontal)",
     },
     hero: {
       title: "Téléchargeur de vidéos Bilibili",
+      heading: "Téléchargeur de vidéos Bilibili",
+      lead: "Cherchez sur Bilibili, |enregistrez la vidéo|. Sans copier d'URL. Regardez-la hors ligne.",
       description: "Téléchargez des vidéos de Bilibili facilement",
-      download: "Télécharger maintenant",
-      badge: "Gratuit et open source",
-      trust: {
-        free: "100% gratuit, sans pub",
-        quality: "Jusqu'à 4K + audio Hi-Res",
-        subtitle: "Sous-titres en 15 langues",
-        search: "Recherche vidéo intégrée",
+      dlWindows: "Télécharger pour Windows",
+      dlMacos: "Choisir la version macOS",
+      dlLinux: "Télécharger pour Linux",
+      badge: "Gratuit · Open source · Sans publicité",
+      platformsNote: "Application de bureau pour Windows, macOS et Linux",
+      github: "Voir le code sur GitHub",
+      githubStars: "Étoiles GitHub",
+      mockNote: "Image d'illustration. Les vrais écrans sont plus bas.",
+    },
+    theme: {
+      legend: "Choisissez votre thème",
+    },
+    trust: {
+      title:
+        "Le code source est public. N'importe qui peut vérifier son contenu",
+      items: {
+        opensource: "Open source (licence MIT)",
+        adfree: "Sans publicité ni suivi",
+        autoupdate: "Mises à jour automatiques signées",
+        platforms: "Windows, macOS et Linux",
       },
+    },
+    stats: {
+      about: "Environ ",
+      downloads: "Téléchargements de l'installateur",
+      releases: "Versions publiées",
+      latestPrefix: "Dernière\u00A0: ",
+      subtitleLanguages: "Langues de sous-titres (maximum)",
+      asOfPrefix: "Données au\u00A0",
+      asOfSuffix: "",
+    },
+    useCases: {
+      title: "Ce que vous pouvez faire",
+      search: "Chercher et enregistrer dans l'application",
+      batch: "Enregistrer une série entière en une fois",
+      av: "Avec sous-titres ou audio seul",
+      readGuide: "Lire le guide",
     },
     features: {
       title: "Fonctionnalités",
+      moreTitle: "Autres fonctionnalités",
       newBadge: "Nouveau",
-      readGuide: "Voir le guide",
       list: {
         search: "Recherche vidéo dans l'app",
         recommend: "Recommandations personnalisées",
@@ -742,12 +1024,24 @@ const translations: Record<Lang, Record<string, unknown>> = {
         "Écran de recherche vidéo de Bilibili Downloader GUI avec les résultats de mots-clés et le fil populaire",
       downloadsAlt:
         "Écran de téléchargements de Bilibili Downloader GUI avec un téléchargement actif et la fusion automatique audio/vidéo",
-      themesTitle: "Un large choix de 44 thèmes",
       themesAlt:
         "Écran de recherche de Bilibili Downloader GUI répété quatre fois, chacun avec un préréglage de thème différent",
     },
+    screens: {
+      title: "L'application en images",
+      demoVideo: "Vidéo de démonstration de l'application",
+    },
     faqSection: {
-      viewAll: "Voir toutes les questions fréquentes",
+      viewAll: "Voir toute la FAQ",
+    },
+    arch: {
+      frame: "Diagramme d'architecture (en anglais)",
+      back: "Retour au site",
+      open: "Ouvrir dans un nouvel onglet",
+    },
+    footer: {
+      releases: "Versions",
+      license: "Licence MIT",
     },
   },
 };

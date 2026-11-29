@@ -16,7 +16,7 @@ items:
   - question: 必须登录吗？
     answer: "不登录也能下载,最高480p。1080p及以上需要登录;字幕下载需要通过Firefox登录。"
   - question: 手机(iPhone/Android)能用吗？
-    answer: "不能,本应用是Windows和macOS的桌面软件。手机上可使用Bilibili官方App的下载功能(有限制),或将电脑保存的视频传输到手机。"
+    answer: "不能,本应用是Windows、macOS和Linux(社区支持)的桌面应用。手机上可使用Bilibili官方App的下载功能(有限制),或将电脑保存的视频传输到手机。"
   - question: 安全吗?有病毒吗？
     answer: "安全。本应用是开源软件,源代码全部在GitHub公开,任何人都能审查,也不附带广告。"
   - question: 可以只保存MP3音频吗？

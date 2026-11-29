@@ -1,14 +1,53 @@
 ---
 /**
- * Footer - Site footer component with copyright information.
- *
- * Displays a simple footer with the current year and copyright notice.
+ * Footer - Site footer with repository, release, guide, FAQ, architecture
+ * and license links plus the copyright notice.
  */
+import { getLocalizedPath, useTranslations, type Lang } from "../../i18n/ui";
+
+interface Props {
+  /** Current page language (localized link targets and labels) */
+  lang: Lang;
+  /** Site base path (GitHub Pages sub-path) prefixed to internal links */
+  basePath: string;
+}
+
+const { lang, basePath } = Astro.props;
+const t = useTranslations(lang);
+const repo = "https://github.com/j4rviscmd/bilibili-downloader-gui";
+// Why: BASE_URL ends with "/" under Astro's default `trailingSlash`; dropping
+// it keeps a single slash when a path is appended
+const base = basePath.replace(/\/+$/, "");
+const local = (path: string) => `${base}${getLocalizedPath(path, lang)}`;
 const currentYear = new Date().getFullYear();
+
+// Internal links share their targets with the header
+const links = [
+  { href: repo, label: t("nav.github") },
+  { href: `${repo}/releases`, label: t("footer.releases") },
+  { href: local("/#guides"), label: t("nav.guides") },
+  { href: local("/faq"), label: t("nav.faq") },
+  { href: local("/architecture/"), label: t("nav.architecture") },
+  { href: `${repo}/blob/main/LICENSE`, label: t("footer.license") },
+];
 ---
 
-<footer class="border-t py-6">
-  <div class="text-muted-foreground container mx-auto px-4 text-center text-sm">
-    <p>© {currentYear} j4rviscmd</p>
+<footer class="border-t py-4">
+  <div class="text-muted-foreground container mx-auto px-4 text-sm">
+    <ul class="flex flex-wrap justify-center gap-x-6">
+      {
+        links.map(({ href, label }) => (
+          <li>
+            <a
+              href={href}
+              class="hover:text-foreground inline-flex min-h-11 items-center whitespace-nowrap transition-colors duration-150 ease-out"
+            >
+              {label}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+    <p class="text-center">© {currentYear} j4rviscmd</p>
   </div>
 </footer>

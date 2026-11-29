@@ -16,7 +16,7 @@ items:
   - question: ¿Es necesario iniciar sesión?
     answer: "No. Sin sesión puedes descargar hasta 480p. Para 1080p o superior se requiere sesión, y los subtítulos exigen iniciar sesión con Firefox."
   - question: ¿Funciona en iPhone o Android?
-    answer: "No, esta app es una aplicación de escritorio para Windows y macOS. En el móvil usa la función de descarga de la app oficial de Bilibili (con sus limitaciones) o transfiere vídeos guardados en el PC."
+    answer: "No, es una aplicación de escritorio para Windows y macOS, y para Linux (con soporte de la comunidad). En el móvil usa la función de descarga de la app oficial de Bilibili (con sus limitaciones) o transfiere vídeos guardados en el PC."
   - question: ¿Es segura? ¿Tiene virus?
     answer: "Sí. La app es de código abierto y todo su código está publicado en GitHub, así que cualquiera puede inspeccionarlo. No incluye anuncios."
   - question: ¿Puedo guardar solo el audio en MP3?

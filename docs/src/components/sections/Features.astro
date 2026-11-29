@@ -1,14 +1,15 @@
 ---
 /**
- * Features - Bento-grid feature showcase.
+ * Features - Four headline capabilities as large cards, the other ten as
+ * a compact list.
  *
- * Renders all cards statically (no client JS, no hover popovers): each
- * card shows its icon, title, and full description. Featured cards span
- * two columns with a brand-gradient border; the two newest capabilities
- * (in-app search, personalized recommendations) also carry a "New" badge,
- * and search links to its how-to guide.
+ * Renders everything statically (no client JS, no hover popovers): every
+ * feature keeps its icon, title and full description so all 14 stay on the
+ * page for SEO while the section stays short. The theme card links to the
+ * hero's theme preset picker.
  */
 import {
+  ArrowRight,
   AudioWaveform,
   Captions,
   Clapperboard,
@@ -26,10 +27,7 @@ import {
 } from "lucide-react";
 import { getLangFromUrl, useTranslations } from "../../i18n/ui";
 
-const url = Astro.url;
-const lang = getLangFromUrl(url);
-const t = useTranslations(lang);
-const basePath = import.meta.env.BASE_URL;
+const t = useTranslations(getLangFromUrl(Astro.url));
 
 // Caution: every key here must exist under features.list.* and
 // features.descriptions.* in all 6 languages in src/i18n/ui.ts; a missing key
@@ -54,95 +52,108 @@ const iconMap = {
 
 type FeatureKey = keyof typeof iconMap;
 
-interface FeatureDef {
-  /** Featured cards span 2 columns and get the brand-gradient border */
-  featured?: boolean;
-  isNew?: boolean;
-  /** Optional deep link (e.g. to a how-to guide) */
-  href?: string;
-}
+// Why: the four that set the app apart get the large cards (design 3.6);
+// every other key in iconMap is listed below in iconMap order
+const headline: readonly FeatureKey[] = [
+  "recommend",
+  "theme",
+  "quality",
+  "bilibili",
+];
 
-// Only cards that deviate from the default need an entry; every other
-// feature renders as a plain card.
-const featureConfig: Partial<Record<FeatureKey, FeatureDef>> = {
-  search: {
-    featured: true,
-    isNew: true,
-    href:
-      lang === "en"
-        ? `${basePath}/guides/search-and-download/`
-        : `${basePath}/${lang}/guides/search-and-download/`,
-  },
-  recommend: { featured: true, isNew: true },
-  theme: { featured: true },
-  localTools: { featured: true },
-};
+// Features that carry the "New" badge
+const newFeatures: readonly FeatureKey[] = ["recommend", "search"];
 
-const features = (Object.keys(iconMap) as FeatureKey[]).map((key) => ({
-  ...featureConfig[key],
+const feature = (key: FeatureKey) => ({
+  key,
+  isNew: newFeatures.includes(key),
   Icon: iconMap[key],
   title: t(`features.list.${key}`),
   description: t(`features.descriptions.${key}`),
-}));
+});
+
+const headlineCards = headline.map(feature);
+const rest = (Object.keys(iconMap) as FeatureKey[])
+  .filter((key) => !headline.includes(key))
+  .map(feature);
+
+// Card: 4px primary bar on the left over a brand tint. Only the anchor
+// variant gets the hover color change (design 4.4).
+const card =
+  "flex h-full flex-col rounded-xl border-l-4 border-primary bg-tint-brand p-6";
+const cardLink = `${card} transition-colors duration-150 ease-out hover:bg-brand/20`;
 ---
 
-<section class="container mx-auto px-4 py-16" id="features">
-  <h2 class="text-center text-3xl font-bold tracking-tight sm:text-4xl">
+<section id="features" class="container mx-auto px-4 py-14 md:py-20">
+  <h2 class="text-center">
+    <span
+      class="bg-brand mr-3 inline-block h-3 w-3 align-[0.2em]"
+      aria-hidden="true"></span>
     {t("features.title")}
   </h2>
   <ul class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
     {
-      features.map(({ Icon, title, description, featured, isNew, href }) => {
-        const card = (
-          <div
-            class:list={[
-              "bg-card flex h-full flex-col gap-3 p-6",
-              featured && "rounded-[calc(var(--radius)-1px)]",
-            ]}
-          >
-            <div class="flex items-center gap-3">
-              <span
-                class:list={[
-                  "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg",
-                  featured
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-primary/10 text-primary",
-                ]}
-              >
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <h3 class="font-semibold">
-                {title}
-                {isNew && (
-                  <span class="bg-primary/10 text-primary ml-2 rounded-full px-2 py-0.5 text-xs font-semibold">
-                    {t("features.newBadge")}
-                  </span>
-                )}
-              </h3>
-            </div>
-            <p class="text-muted-foreground text-sm whitespace-pre-line">
+      headlineCards.map(({ key, Icon, title, description, isNew }) => {
+        const body = (
+          <>
+            <span class="bg-background flex h-10 w-10 items-center justify-center rounded-lg">
+              <Icon className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <h3 class="mt-4">
+              {title}
+              {isNew && (
+                <span class="bg-primary/10 text-secondary-foreground ml-2 rounded-full px-2 py-0.5 align-middle text-xs font-semibold">
+                  {t("features.newBadge")}
+                </span>
+              )}
+            </h3>
+            <p class="text-muted-foreground mt-2 text-sm whitespace-pre-line">
               {description}
             </p>
-            {href && (
-              <a
-                href={href}
-                class="text-primary mt-auto inline-flex items-center gap-1 pt-2 text-sm font-medium underline-offset-4 hover:underline"
-              >
-                {t("features.readGuide")}
-                <span aria-hidden="true">→</span>
-              </a>
-            )}
-          </div>
+          </>
         );
-
-        return featured ? (
-          <li class="from-brand to-brand-blue rounded-2xl bg-gradient-to-br p-px sm:col-span-2">
-            {card}
+        return (
+          <li>
+            {key === "theme" ? (
+              <a href="#themes" class={cardLink}>
+                {body}
+                <span class="text-primary mt-auto inline-flex items-center gap-1 pt-4 text-sm font-bold">
+                  {t("theme.legend")}
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </span>
+              </a>
+            ) : (
+              <div class={card}>{body}</div>
+            )}
           </li>
-        ) : (
-          <li class="bg-card rounded-2xl border shadow-sm">{card}</li>
         );
       })
+    }
+  </ul>
+  <h3 class="mt-16 text-center">{t("features.moreTitle")}</h3>
+  <ul class="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+    {
+      rest.map(({ Icon, title, description, isNew }) => (
+        <li class="flex gap-4">
+          <Icon
+            className="text-muted-foreground mt-1 h-5 w-5 shrink-0"
+            aria-hidden="true"
+          />
+          <div>
+            <h4 class="font-bold">
+              {title}
+              {isNew && (
+                <span class="bg-primary/10 text-secondary-foreground ml-2 rounded-full px-2 py-0.5 align-middle text-xs font-semibold">
+                  {t("features.newBadge")}
+                </span>
+              )}
+            </h4>
+            <p class="text-muted-foreground mt-1 text-sm whitespace-pre-line">
+              {description}
+            </p>
+          </div>
+        </li>
+      ))
     }
   </ul>
 </section>

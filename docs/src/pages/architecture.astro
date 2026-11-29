@@ -1,0 +1,43 @@
+---
+/**
+ * Architecture diagram wrapper: embeds the generated (never hand-edited)
+ * architecture.html so the page keeps the site header, footer and a way back.
+ */
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { useTranslations } from "../i18n/ui";
+
+const t = useTranslations("en");
+const basePath = import.meta.env.BASE_URL;
+const diagramSrc = `${basePath}/architecture/architecture.html`;
+const home = `${basePath}/`;
+---
+
+<BaseLayout
+  title={t("nav.architecture")}
+  description={t("arch.frame")}
+  lang="en"
+>
+  <section class="container mx-auto max-w-6xl px-4 py-10">
+    <h1>{t("nav.architecture")}</h1>
+    <p class="my-4 flex flex-wrap gap-x-6">
+      <a
+        class="inline-flex min-h-11 items-center underline underline-offset-4"
+        href={home}>{t("arch.back")}</a
+      >
+      <a
+        class="inline-flex min-h-11 items-center underline underline-offset-4"
+        href={diagramSrc}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {t("arch.open")}
+      </a>
+    </p>
+    <iframe
+      title={t("arch.frame")}
+      src={diagramSrc}
+      loading="lazy"
+      class="w-full"
+      style="height: 80vh; min-height: 480px; border: 0"></iframe>
+  </section>
+</BaseLayout>

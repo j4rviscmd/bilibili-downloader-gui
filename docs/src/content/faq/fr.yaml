@@ -16,7 +16,7 @@ items:
   - question: La connexion est-elle obligatoire ?
     answer: "Non. Sans connexion, vous pouvez télécharger jusqu'en 480p. Le 1080p et au-delà exige une connexion, et les sous-titres nécessitent une connexion via Firefox."
   - question: Ça marche sur iPhone ou Android ?
-    answer: "Non, cette app est une application de bureau pour Windows et macOS. Sur mobile, utilisez la fonction de téléchargement de l'app officielle Bilibili (avec ses limites) ou transférez les vidéos enregistrées sur PC."
+    answer: "Non, c'est une application de bureau pour Windows, macOS et Linux (pris en charge par la communauté). Sur mobile, utilisez la fonction de téléchargement de l'application officielle Bilibili (avec ses limites) ou transférez les vidéos enregistrées sur PC."
   - question: Est-ce sûr ? Y a-t-il des virus ?
     answer: "Oui. L'app est open source et tout son code est publié sur GitHub : n'importe qui peut l'inspecter. Aucune publicité n'est incluse."
   - question: Puis-je n'enregistrer que l'audio en MP3 ?
