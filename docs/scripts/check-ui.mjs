@@ -10,7 +10,10 @@ import { join } from "node:path";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const dist = join(root, "dist");
 const locales = ["en", "ja", "zh", "ko", "es", "fr"];
-const INLINE_SCRIPT_BUDGET = 2048;
+// Why: the TrustBand release-refresh script pushed per-page inline script
+// totals past the old 2,048B budget; the ceiling tracks current pages plus
+// headroom, not a spec (docs/README.md, "Download stats")
+const INLINE_SCRIPT_BUDGET = 4096;
 
 let failures = 0;
 const check = (name, ok) => {
@@ -562,6 +565,21 @@ for (const loc of locales) {
   check(
     `index ${loc}: 4 stat tiles (data-stat) with a <time datetime> date`,
     statTiles.length === 4 && /<time\b[^>]*\sdatetime="[^"]+"/i.test(html),
+  );
+
+  // Why: applyReleaseSummary (src/lib/stats.ts) overwrites each span's
+  // textContent, so the localized prefix must sit outside the value span and
+  // glued to it — a prefix inside would be wiped on every client-side refresh
+  const statValue = (name) =>
+    tags(html, "span").find((s) => attr(s, "data-stat-value") === name);
+  const latest = statValue("latest");
+  const latestPrefix = translations?.[loc]?.stats?.latestPrefix;
+  check(
+    `index ${loc}: [data-stat-value] hooks for releases/latest, the latest prefix glued to its value`,
+    !!statValue("releases") &&
+      latestPrefix != null &&
+      !!latest &&
+      html.endsWith(latestPrefix, html.indexOf(latest)),
   );
 
   // The hero is the h1 up to the next h2 (the trust band). The download
