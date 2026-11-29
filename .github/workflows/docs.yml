@@ -5,6 +5,11 @@ on:
     branches: ['main']
     paths:
       - 'docs/**'
+  # Why: a release touches nothing under docs/, so the baked download count
+  # would stay stale without a nightly rebuild; visitors only refresh the
+  # latest tag and release count client-side (docs/README.md, "Download stats")
+  schedule:
+    - cron: '17 3 * * *' # daily at 12:17 JST
   workflow_dispatch:
 
 # Why top-level read-only: Scorecard Token-Permissions max pattern

@@ -7,7 +7,9 @@
  * no ads, signed updates) before the visitor reaches the use cases and
  * the real screens. The numbers come from src/data/stats.generated.json
  * (written at build time by scripts/fetch-stats.mjs, with a committed
- * fallback); the star count is filled client-side by the hero's script.
+ * fallback); the latest tag and the release count are refreshed
+ * client-side by this component's script; the star count is filled
+ * client-side by the hero's script.
  */
 import { Ban, CodeXml, Monitor, RefreshCw, Star } from "lucide-react";
 import stats from "../../data/stats.generated.json";
@@ -66,10 +68,14 @@ const note = "text-muted-foreground min-h-4 text-xs";
         <p class={note}></p>
       </li>
       <li data-stat="releases" class={tile}>
-        <p class={value}>{formatted.releases}</p>
+        <p class={value}>
+          <span data-stat-value="releases">{formatted.releases}</span>
+        </p>
         <p class={label}>{t("stats.releases")}</p>
         <p class={note}>
-          {t("stats.latestPrefix")}{stats.latestTag}
+          {t("stats.latestPrefix")}<span data-stat-value="latest"
+            >{stats.latestTag}</span
+          >
         </p>
       </li>
       <li data-stat="stars" class={tile}>
@@ -113,3 +119,15 @@ const note = "text-muted-foreground min-h-4 text-xs";
     </ul>
   </div>
 </section>
+
+<script>
+  import { applyReleaseSummary, fetchReleaseSummary } from "../../lib/stats";
+
+  fetchReleaseSummary()
+    .then((summary) =>
+      applyReleaseSummary(document, summary, document.documentElement.lang),
+    )
+    // Why: swallow failures (403 rate limit, offline, timeout) so the visitor
+    // silently keeps the build-time baked values (docs/README.md, "Download stats")
+    .catch(() => {});
+</script>

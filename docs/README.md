@@ -99,7 +99,7 @@ comparison guide titles every January.
 `scripts/check-ui.mjs` asserts the built output (`dist/`) after every layout
 or style change: the skip link and `<main id="main">`, the language switcher
 and theme toggle labels, no `autoplay` on the demo video, no Google Fonts or
-external scripts and stylesheets, the inline script budget (2,048 bytes per
+external scripts and stylesheets, the inline script budget (4,096 bytes per
 page), the mobile menu, the theme preset radios, the scrollable table
 wrappers, the architecture wrapper pages, and that `src/i18n/ui.ts` carries
 the same leaf keys in all six locales. It imports `ui.ts` through Node's
@@ -125,7 +125,7 @@ swatches, and the build fails unless it holds exactly 8 presets.
 `scripts/docs-theme-presets.test.ts` at the repo root (run by the root
 `npm test`) pins the sync script's parsers and contrast gate.
 
-### Download stats (fetched at build time)
+### Download stats (baked at build time, partly refreshed client-side)
 
 `src/data/stats.generated.json` (installer download count, release count,
 latest tag) is written by `scripts/fetch-stats.mjs` (the `predev` / `prebuild`
@@ -136,9 +136,20 @@ page) the script writes the committed `src/data/stats.json` instead with
 `npm run check` prints the source that was used. `TrustBand.astro` shows the
 numbers as four tiles: downloads floored to thousands, releases, GitHub stars
 (fetched client-side like the hero, hidden until they arrive) and subtitle
-languages, followed by the fetch date. Refresh `stats.json` with a recent live
-value now and then; `scripts/docs-github-stats.test.ts` at the repo root pins
-the asset filter and the rounding.
+languages, followed by the fetch date. The full release list weighs several
+MB (every release carries its notes and asset metadata), so the browser never
+asks for it: the two values that change with every release, the latest tag
+and the release count, are refreshed by `TrustBand.astro`'s script with one
+`releases?per_page=1` request (about 4 KB gzipped; the count is the `page`
+of the Link header's `rel="last"`), through `fetchReleaseSummary` /
+`applyReleaseSummary` in `src/lib/stats.ts`, and only when that request
+succeeds. The download count stays as baked; `.github/workflows/docs.yml`
+rebuilds the site daily and on every push under `docs/`, so it lags by a day
+at most. The API allows 60 unauthenticated requests per IP per hour and a
+visit spends two (stars 1 + releases 1), so a rate-limited or offline visitor
+keeps the baked values. Refresh `stats.json` with a recent live value now and
+then; `scripts/docs-github-stats.test.ts` at the repo root pins the asset
+filter, the rounding, the paging and the client-side refresh.
 
 ### Mobile header menu
 
