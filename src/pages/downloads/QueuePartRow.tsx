@@ -296,7 +296,7 @@ export function QueuePartRow({ row, position }: Props) {
         />
       )}
       {/* Overall transfer bar for running rows: the row model's weighted
-          percentage (audio+video+merge shares, computed by
+          percentage (audio+video+subtitle+merge shares, computed by
           selectQueuePartRows) at a glance — the stage line above carries
           the exact per-stage numbers. */}
       {status === 'running' && (

@@ -67,6 +67,12 @@ pub struct Progress {
     /// via the separate `download-retrying` event.
     #[serde(rename = "isRetrying")]
     pub is_retrying: Option<bool>,
+    // Note: raw-byte mirrors of `filesize`/`downloaded` (issue #989) — the
+    // 0.1 MiB display fields cannot express KB-scale subtitle sizes.
+    #[serde(rename = "filesizeBytes")]
+    pub filesize_bytes: Option<u64>,
+    #[serde(rename = "downloadedBytes")]
+    pub downloaded_bytes: Option<u64>,
 }
 
 /// Internal state for progress tracking.
@@ -280,6 +286,7 @@ impl<R: Runtime> Emits<R> {
         // Set downloaded to filesize on completion
         if let Some(fs_mb) = guard.progress.filesize {
             guard.progress.downloaded = Some(fs_mb);
+            guard.progress.downloaded_bytes = guard.total_bytes;
         }
         guard.progress.percentage = 100.0;
         guard.progress.elapsed_time = round_to(elapsed, 1);
@@ -334,6 +341,12 @@ impl<R: Runtime> Emits<R> {
         let delta_time = now.duration_since(inner.last_instant).as_secs_f64();
         let elapsed_time = now.duration_since(inner.start_instant).as_secs_f64();
         let bytes_changed = current_bytes != inner.last_downloaded_bytes;
+        // Why: the total can first arrive after bytes started (response
+        // without Content-Length). Percentage is only recomputed inside the
+        // bytes_changed branch, so a tick with unchanged bytes would leave
+        // the bar at 0% — the total_changed branch re-derives it (issue #989).
+        let total_changed = inner.progress.filesize_bytes != inner.total_bytes;
+        inner.progress.filesize_bytes = inner.total_bytes;
 
         if bytes_changed {
             // Calculate percentage
@@ -366,6 +379,7 @@ impl<R: Runtime> Emits<R> {
             if inner.progress.filesize.is_some() {
                 inner.progress.downloaded =
                     Some(round_to(current_bytes as f64 / (1024.0 * 1024.0), 1));
+                inner.progress.downloaded_bytes = Some(current_bytes);
                 // Cap percentage at 100 to prevent display issues (e.g., 101%)
                 inner.progress.percentage = round_to(inner.progress.percentage, 0).min(100.0);
                 inner.progress.transfer_rate = round_to(inner.progress.transfer_rate, 1);
@@ -373,6 +387,15 @@ impl<R: Runtime> Emits<R> {
 
             inner.last_downloaded_bytes = current_bytes;
             inner.last_byte_increase = now;
+        } else if total_changed {
+            inner.progress.percentage =
+                Self::calculate_percentage(current_bytes, inner.total_bytes);
+            if inner.progress.filesize.is_some() {
+                inner.progress.downloaded =
+                    Some(round_to(current_bytes as f64 / (1024.0 * 1024.0), 1));
+                inner.progress.downloaded_bytes = Some(current_bytes);
+                inner.progress.percentage = round_to(inner.progress.percentage, 0).min(100.0);
+            }
         } else if now.duration_since(inner.last_byte_increase)
             >= Duration::from_secs(SPEED_DISPLAY_IDLE_SECS)
         {
@@ -574,5 +597,60 @@ mod tests {
 
         assert_eq!(inner.progress.percentage, 100.0);
         assert_eq!(inner.progress.downloaded, Some(2.0));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn byte_fields_mirror_the_mb_fields() {
+        let app = tauri::test::mock_app();
+        let total = 3_308_660u64;
+        let mut inner = EmitsInner {
+            total_bytes: Some(total),
+            ..Default::default()
+        };
+        inner.progress.filesize = Some(3.2);
+
+        Emits::send_progress_locked(app.handle(), &mut inner, total - 1);
+
+        assert_eq!(inner.progress.filesize_bytes, Some(total));
+        assert_eq!(inner.progress.downloaded_bytes, Some(total - 1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn byte_fields_stay_none_for_unknown_total() {
+        let app = tauri::test::mock_app();
+        let mut inner = EmitsInner::default();
+
+        Emits::send_progress_locked(app.handle(), &mut inner, 12_345);
+
+        assert_eq!(inner.progress.filesize_bytes, None);
+        assert_eq!(inner.progress.downloaded_bytes, None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn complete_fills_downloaded_bytes_with_the_total() {
+        let app = tauri::test::mock_app();
+        let emits = Emits::new(app.handle().clone(), "dl-1-p1".to_string(), Some(2048));
+
+        emits.complete().await;
+
+        assert_eq!(
+            emits.inner.lock().await.progress.downloaded_bytes,
+            Some(2048)
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn total_arriving_after_bytes_recomputes_percentage() {
+        let app = tauri::test::mock_app();
+        let mut inner = EmitsInner::default();
+        Emits::send_progress_locked(app.handle(), &mut inner, 100);
+        assert_eq!(inner.progress.percentage, 0.0);
+
+        inner.total_bytes = Some(200);
+        inner.progress.filesize = Some(0.0);
+        Emits::send_progress_locked(app.handle(), &mut inner, 100);
+
+        assert_eq!(inner.progress.percentage, 50.0);
+        assert_eq!(inner.progress.downloaded_bytes, Some(100));
     }
 }

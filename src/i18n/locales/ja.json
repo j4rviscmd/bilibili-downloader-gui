@@ -360,7 +360,6 @@
     "stage_waiting": "待機中...",
     "stage_merging": "実行中...",
     "stage_subtitle": "字幕",
-    "stage_subtitle_downloading": "字幕をダウンロード中...",
     "merging": "マージ中...",
     "download_complete": "完了",
     "open_file": "ファイルを開く",

@@ -2096,9 +2096,12 @@ mod tests {
             .mount(&server)
             .await;
 
+        let app = tauri::test::mock_app();
+        let tracks = SubtitleTracks::new(app.handle().clone(), "dl-1-p1");
+        tracks.reset(["zh".to_string()]).await;
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("zh.srt");
-        download_subtitle(&Client::new(), &server.uri(), &out, None)
+        download_subtitle(&Client::new(), &server.uri(), &out, None, &tracks, "zh")
             .await
             .unwrap();
 
@@ -2125,13 +2128,23 @@ mod tests {
             .mount(&server)
             .await;
 
+        let app = tauri::test::mock_app();
+        let tracks = SubtitleTracks::new(app.handle().clone(), "dl-1-p1");
+        tracks.reset(["zh".to_string()]).await;
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("zh.srt");
         // Cap semantics (utils/subtitle.rs): cues STARTING after max are
         // dropped; cues starting before max but ending after it are clamped.
-        download_subtitle(&Client::new(), &server.uri(), &out, Some(50.0))
-            .await
-            .unwrap();
+        download_subtitle(
+            &Client::new(),
+            &server.uri(),
+            &out,
+            Some(50.0),
+            &tracks,
+            "zh",
+        )
+        .await
+        .unwrap();
 
         let srt = std::fs::read_to_string(&out).unwrap();
         assert!(
@@ -2139,6 +2152,325 @@ mod tests {
             "cue starting at 60s > 50s cap is dropped; got:\n{srt}"
         );
         assert!(srt.contains("fits"), "cue within cap survives");
+    }
+
+    #[test]
+    fn track_sums_requires_every_total() {
+        let mut tracks = vec![
+            (
+                "zh".to_string(),
+                TrackBytes {
+                    downloaded: 50,
+                    total: Some(100),
+                },
+            ),
+            (
+                "en".to_string(),
+                TrackBytes {
+                    downloaded: 0,
+                    total: None,
+                },
+            ),
+        ];
+        assert_eq!(track_sums(&tracks), (50, None));
+
+        tracks[1].1.total = Some(200);
+        assert_eq!(track_sums(&tracks), (50, Some(300)));
+    }
+
+    #[tokio::test]
+    async fn subtitle_tracks_reset_begin_and_unknown_length_finish() {
+        let app = tauri::test::mock_app();
+        let tracks = SubtitleTracks::new(app.handle().clone(), "dl-1-p1");
+        tracks.reset(["zh".to_string(), "en".to_string()]).await;
+        tracks.begin("zh").await;
+        tracks.set_total("zh", Some(100)).await;
+        tracks.add("zh", 40).await;
+
+        // A new attempt restarts the track at zero bytes and keeps its total.
+        tracks.begin("zh").await;
+        tracks.add("zh", 10).await;
+        // en arrives without Content-Length.
+        tracks.begin("en").await;
+        tracks.set_total("en", None).await;
+        tracks.add("en", 30).await;
+        assert_eq!(tracks.sums().await, (40, None));
+
+        tracks.finish("en").await;
+        assert_eq!(tracks.sums().await, (40, Some(130)));
+        tracks.stop().await;
+    }
+
+    #[tokio::test]
+    async fn subtitle_tracks_replace_total_when_a_retry_reports_a_new_length() {
+        let app = tauri::test::mock_app();
+        let tracks = SubtitleTracks::new(app.handle().clone(), "dl-1-p1");
+        tracks.reset(["zh".to_string()]).await;
+        tracks.set_total("zh", Some(100)).await;
+        assert_eq!(tracks.sums().await, (0, Some(100)));
+
+        tracks.set_total("zh", Some(180)).await;
+        assert_eq!(tracks.sums().await, (0, Some(180)));
+        tracks.stop().await;
+    }
+
+    #[tokio::test]
+    async fn download_subtitle_sends_identity_encoding_and_reports_bytes() {
+        let server = wiremock::MockServer::start().await;
+        let body = serde_json::json!({
+            "body": [{"from": 0.0, "to": 2.5, "content": "hello"}]
+        })
+        .to_string();
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::header("Accept-Encoding", "identity"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200)
+                    .set_body_string(body.clone())
+                    .insert_header("Content-Length", body.len().to_string()),
+            )
+            .mount(&server)
+            .await;
+
+        let app = tauri::test::mock_app();
+        let tracks = SubtitleTracks::new(app.handle().clone(), "dl-1-p1");
+        tracks.reset(["zh".to_string()]).await;
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("zh.srt");
+        download_subtitle(&Client::new(), &server.uri(), &out, None, &tracks, "zh")
+            .await
+            .unwrap();
+
+        let len = body.len() as u64;
+        assert_eq!(tracks.sums().await, (len, Some(len)));
+        tracks.stop().await;
+    }
+
+    fn progress_events(
+        app: &tauri::App<tauri::test::MockRuntime>,
+    ) -> Arc<std::sync::Mutex<Vec<serde_json::Value>>> {
+        use tauri::Listener;
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        app.listen("progress", {
+            let events = events.clone();
+            move |event| {
+                events
+                    .lock()
+                    .unwrap()
+                    .push(serde_json::from_str::<serde_json::Value>(event.payload()).unwrap())
+            }
+        });
+        events
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn subtitle_tracks_emit_byte_totals_on_the_progress_event() {
+        let app = tauri::test::mock_app();
+        let events = progress_events(&app);
+        let last = || events.lock().unwrap().last().cloned().unwrap();
+
+        let tracks = SubtitleTracks::new(app.handle().clone(), "dl-1-p1");
+        tracks.start().await;
+        tracks.reset(["zh".to_string()]).await;
+
+        tracks.set_total("zh", Some(100)).await;
+        let event = last();
+        assert_eq!(event["stage"], "subtitle");
+        assert_eq!(event["downloadId"], "dl-1-p1");
+        assert_eq!(event["filesizeBytes"], 100);
+        assert_eq!(event["downloadedBytes"], 0);
+        assert_eq!(event["percentage"], 0.0);
+
+        tracks.add("zh", 100).await;
+        tracks.finish("zh").await;
+        tracks.stop().await;
+        let event = last();
+        assert_eq!(event["stage"], "subtitle");
+        assert_eq!(event["filesizeBytes"], 100);
+        assert_eq!(event["downloadedBytes"], 100);
+        assert_eq!(event["percentage"], 100.0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn subtitle_tracks_hold_the_total_until_every_length_is_known() {
+        let app = tauri::test::mock_app();
+        let events = progress_events(&app);
+        let last = || events.lock().unwrap().last().cloned().unwrap();
+
+        let tracks = SubtitleTracks::new(app.handle().clone(), "dl-1-p1");
+        tracks.start().await;
+        tracks.reset(["zh".to_string(), "en".to_string()]).await;
+        tracks.set_total("zh", Some(100)).await;
+        tracks.add("zh", 100).await;
+        let before = events.lock().unwrap().clone();
+        assert!(before.iter().all(|e| e["filesizeBytes"].is_null()));
+        assert_eq!(before.last().unwrap()["percentage"], 0.0);
+
+        tracks.add("en", 30).await;
+        tracks.finish("en").await;
+        tracks.stop().await;
+        let event = last();
+        assert_eq!(event["stage"], "subtitle");
+        assert_eq!(event["filesizeBytes"], 130);
+        assert_eq!(event["downloadedBytes"], 130);
+        assert_eq!(event["percentage"], 100.0);
+    }
+
+    #[tokio::test]
+    async fn download_subtitle_http_error_reports_no_bytes_or_total() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .respond_with(wiremock::ResponseTemplate::new(404).set_body_string("not found"))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let app = tauri::test::mock_app();
+        let tracks = SubtitleTracks::new(app.handle().clone(), "dl-1-p1");
+        tracks.reset(["zh".to_string()]).await;
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("zh.srt");
+        let err = download_subtitle(&Client::new(), &server.uri(), &out, None, &tracks, "zh")
+            .await
+            .unwrap_err();
+
+        assert!(err.contains("404"), "got: {err}");
+        assert_eq!(tracks.sums().await, (0, None));
+        assert!(!out.exists());
+        tracks.stop().await;
+        server.verify().await;
+    }
+
+    #[tokio::test]
+    async fn download_subtitle_with_retry_restarts_the_track_bytes() {
+        let server = wiremock::MockServer::start().await;
+        let fresh = serde_json::json!({
+            "body": [{"from": 0.0, "to": 2.5, "content": "hello"}]
+        })
+        .to_string();
+        struct StaleThenFresh {
+            calls: std::sync::atomic::AtomicUsize,
+            fresh: String,
+        }
+        impl wiremock::Respond for StaleThenFresh {
+            fn respond(&self, _request: &wiremock::Request) -> wiremock::ResponseTemplate {
+                let n = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                match n {
+                    0 => wiremock::ResponseTemplate::new(200).set_body_string("{ stale"),
+                    _ => wiremock::ResponseTemplate::new(200).set_body_string(self.fresh.clone()),
+                }
+            }
+        }
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .respond_with(StaleThenFresh {
+                calls: std::sync::atomic::AtomicUsize::new(0),
+                fresh: fresh.clone(),
+            })
+            .expect(2)
+            .mount(&server)
+            .await;
+
+        let app = tauri::test::mock_app();
+        let tracks = SubtitleTracks::new(app.handle().clone(), "dl-1-p1");
+        tracks.reset(["zh".to_string()]).await;
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("zh.srt");
+        download_subtitle_with_retry(&Client::new(), &server.uri(), &out, None, &tracks, "zh")
+            .await
+            .unwrap();
+
+        let len = fresh.len() as u64;
+        assert_eq!(tracks.sums().await, (len, Some(len)));
+        assert!(std::fs::read_to_string(&out).unwrap().contains("hello"));
+        tracks.stop().await;
+        server.verify().await;
+    }
+
+    #[tokio::test]
+    async fn prepare_subtitle_mode_off_emits_no_subtitle_stage() {
+        let app = tauri::test::mock_app();
+        let events = progress_events(&app);
+        let dir = tempfile::tempdir().unwrap();
+
+        let (mode, labels, failed) = prepare_subtitle_mode(
+            app.handle(),
+            &bili_api_mock("http://127.0.0.1:1", ""),
+            &None,
+            "BV1",
+            1,
+            "dl-1-p1",
+            dir.path(),
+            None,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(mode, crate::handlers::ffmpeg::MergeMode::None);
+        assert!(labels.is_empty() && failed.is_empty());
+        assert!(events.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn prepare_subtitle_mode_reports_subtitle_progress_and_writes_the_srt() {
+        use crate::handlers::ffmpeg::MergeMode;
+        let server = wiremock::MockServer::start().await;
+        let body = serde_json::json!({
+            "body": [{"from": 0.0, "to": 2.5, "content": "hello"}]
+        })
+        .to_string();
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200)
+                    .set_body_string(body.clone())
+                    .insert_header("Content-Length", body.len().to_string()),
+            )
+            .mount(&server)
+            .await;
+        let app = tauri::test::mock_app();
+        let events = progress_events(&app);
+        let dir = tempfile::tempdir().unwrap();
+        let opts = SubtitleOptions {
+            mode: "soft".to_string(),
+            selected_lans: vec!["zh".to_string()],
+            subtitles: vec![SubtitleInfo {
+                lan: "zh".to_string(),
+                lan_doc: "中文".to_string(),
+                subtitle_url: server.uri(),
+                is_ai: false,
+            }],
+        };
+
+        let (mode, labels, failed) = prepare_subtitle_mode(
+            app.handle(),
+            &bili_api_mock(&server.uri(), ""),
+            &Some(opts),
+            "BV1",
+            1,
+            "dl-1-p1",
+            dir.path(),
+            None,
+        )
+        .await
+        .unwrap();
+
+        let events = events.lock().unwrap().clone();
+        assert!(events.iter().all(|e| e["downloadId"] == "dl-1-p1"));
+        let last = events.last().unwrap();
+        assert_eq!(last["stage"], "subtitle");
+        assert_eq!(last["percentage"], 100.0);
+        assert_eq!(last["filesizeBytes"], body.len() as u64);
+        assert_eq!(last["downloadedBytes"], body.len() as u64);
+
+        let MergeMode::SoftSub(subs) = mode else {
+            panic!("expected soft subtitles, got {mode:?}");
+        };
+        let srt_path = dir.path().join("temp_sub_dl-1-p1_zh.srt");
+        assert_eq!(subs.len(), 1);
+        assert_eq!(subs[0].path, srt_path);
+        assert_eq!(labels, vec!["中文".to_string()]);
+        assert!(failed.is_empty());
+        assert!(std::fs::read_to_string(&srt_path)
+            .unwrap()
+            .contains("hello"));
     }
 
     // ---- PR③: pure seams ----
@@ -8256,6 +8588,8 @@ const SUBTITLE_DOWNLOAD_TIMEOUT_SECS: u64 = 30;
 /// * `output_path` - Path to save the SRT file
 /// * `max_duration_secs` - Optional video duration cap (seconds). Cues whose
 ///   `to` exceeds this are clamped during SRT conversion (see [`bcc_to_srt`]).
+/// * `progress` - Per-track byte accounting fed with this track's bytes
+/// * `lan` - Language code identifying this track in `progress`
 ///
 /// # Errors
 ///
@@ -8265,11 +8599,13 @@ const SUBTITLE_DOWNLOAD_TIMEOUT_SECS: u64 = 30;
 /// - Non-success HTTP response
 /// - JSON parse failure
 /// - File write failure
-pub async fn download_subtitle(
+async fn download_subtitle<R: tauri::Runtime>(
     client: &Client,
     subtitle_url: &str,
     output_path: &std::path::Path,
     max_duration_secs: Option<f64>,
+    progress: &SubtitleTracks<R>,
+    lan: &str,
 ) -> Result<(), String> {
     let url = if subtitle_url.starts_with("//") {
         format!("https:{}", subtitle_url)
@@ -8293,9 +8629,13 @@ pub async fn download_subtitle(
     // Why Referer: Bilibili's CDN gates the subtitle file behind a
     // bilibili.com referer like every other endpoint; yt-dlp sends it on
     // both the list request and this download (issue #872).
-    let response = client
+    let mut response = client
         .get(parsed_url)
         .header(header::REFERER, REFERER)
+        // Why: the shared client auto-decompresses gzip/brotli, which drops
+        // Content-Length and rescales chunk bytes; identity keeps the byte
+        // accounting exact (issue #989).
+        .header(header::ACCEPT_ENCODING, "identity")
         .timeout(Duration::from_secs(SUBTITLE_DOWNLOAD_TIMEOUT_SECS))
         .send()
         .await
@@ -8305,9 +8645,19 @@ pub async fn download_subtitle(
         return Err(format!("HTTP error {} for '{}'", response.status(), url));
     }
 
-    let bcc: crate::models::bilibili_api::BccSubtitle = response
-        .json()
+    progress.set_total(lan, response.content_length()).await;
+
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
         .await
+        .map_err(|e| format!("Failed to download subtitle '{}': {}", url, e))?
+    {
+        progress.add(lan, chunk.len() as u64).await;
+        body.extend_from_slice(&chunk);
+    }
+
+    let bcc: crate::models::bilibili_api::BccSubtitle = serde_json::from_slice(&body)
         .map_err(|e| format!("Failed to parse subtitle JSON: {}", e))?;
 
     let srt_content = crate::utils::subtitle::bcc_to_srt(&bcc, max_duration_secs);
@@ -8315,8 +8665,106 @@ pub async fn download_subtitle(
     tokio::fs::write(output_path, srt_content)
         .await
         .map_err(|e| format!("Failed to write subtitle file: {}", e))?;
+    progress.finish(lan).await;
 
     Ok(())
+}
+
+#[derive(Default, Clone, Copy)]
+struct TrackBytes {
+    downloaded: u64,
+    total: Option<u64>,
+}
+
+// Why: the total stays None until every track has a Content-Length — a
+// partial sum would show a false percentage mid-download, and the frontend's
+// monotonic clamp would lock it in (issue #989).
+fn track_sums(tracks: &[(String, TrackBytes)]) -> (u64, Option<u64>) {
+    let mut downloaded = 0u64;
+    let mut total = Some(0u64);
+    for (_, track) in tracks {
+        downloaded += track.downloaded;
+        total = total.and_then(|sum| track.total.map(|t| sum + t));
+    }
+    (downloaded, total)
+}
+
+pub(crate) struct SubtitleTracks<R: tauri::Runtime> {
+    emits: crate::emits::Emits<R>,
+    tracks: tokio::sync::Mutex<Vec<(String, TrackBytes)>>,
+}
+
+impl<R: tauri::Runtime> SubtitleTracks<R> {
+    pub(crate) fn new(app: AppHandle<R>, download_id: &str) -> Self {
+        Self {
+            emits: crate::emits::Emits::new(app, download_id.to_string(), None),
+            tracks: tokio::sync::Mutex::new(Vec::new()),
+        }
+    }
+
+    pub(crate) async fn start(&self) {
+        self.emits.set_stage("subtitle").await;
+    }
+
+    pub(crate) async fn reset(&self, lans: impl IntoIterator<Item = String>) {
+        *self.tracks.lock().await = lans
+            .into_iter()
+            .map(|lan| (lan, TrackBytes::default()))
+            .collect();
+    }
+
+    pub(crate) async fn begin(&self, lan: &str) {
+        self.edit_track(lan, |track| track.downloaded = 0).await;
+    }
+
+    pub(crate) async fn set_total(&self, lan: &str, total: Option<u64>) {
+        self.sync_total(lan, |track| track.total = total).await;
+    }
+
+    pub(crate) async fn add(&self, lan: &str, bytes: u64) {
+        let (downloaded, _) = self
+            .edit_track(lan, |track| track.downloaded += bytes)
+            .await;
+        self.emits.update_progress(downloaded);
+    }
+
+    pub(crate) async fn finish(&self, lan: &str) {
+        // Why: a track served without Content-Length never learns its total;
+        // on finish its downloaded size becomes the total so the aggregate
+        // can resolve (issue #989).
+        self.sync_total(lan, |track| {
+            track.total.get_or_insert(track.downloaded);
+        })
+        .await;
+    }
+
+    pub(crate) async fn stop(&self) {
+        self.emits.stop().await;
+    }
+
+    async fn edit_track(
+        &self,
+        lan: &str,
+        edit: impl FnOnce(&mut TrackBytes),
+    ) -> (u64, Option<u64>) {
+        let mut tracks = self.tracks.lock().await;
+        if let Some((_, track)) = tracks.iter_mut().find(|(l, _)| l == lan) {
+            edit(track);
+        }
+        track_sums(&tracks)
+    }
+
+    async fn sync_total(&self, lan: &str, edit: impl FnOnce(&mut TrackBytes)) {
+        let (_, total) = self.edit_track(lan, edit).await;
+        if let Some(total) = total {
+            self.emits.update_total(total).await;
+        }
+    }
+
+    #[cfg(test)]
+    async fn sums(&self) -> (u64, Option<u64>) {
+        track_sums(&self.tracks.lock().await)
+    }
 }
 
 /// Downloads a subtitle with exponential backoff retry.
@@ -8329,10 +8777,12 @@ pub async fn download_subtitle(
 /// # Arguments
 ///
 /// * `client` - HTTP client used for the request
-/// * `subtitle_url` - BCC subtitle JSON URL (may start with `//`)
+/// * `subtitle_url` - BCC subtitle JSON URL (may start with "//")
 /// * `output_path` - Output path for the converted SRT file
 /// * `max_duration_secs` - Optional video duration cap forwarded to
 ///   [`download_subtitle`] for SRT clamping.
+/// * `progress` - Per-track byte accounting fed with this track's bytes
+/// * `lan` - Language code identifying this track in `progress`
 ///
 /// # Returns
 ///
@@ -8342,17 +8792,31 @@ pub async fn download_subtitle(
 ///
 /// Returns `Err(String)` with the last error message if all retry attempts
 /// fail. Maximum retry count is [`MAX_RETRIES`] (default: 3).
-async fn download_subtitle_with_retry(
+async fn download_subtitle_with_retry<R: tauri::Runtime>(
     client: &Client,
     subtitle_url: &str,
     output_path: &std::path::Path,
     max_duration_secs: Option<f64>,
+    progress: &SubtitleTracks<R>,
+    lan: &str,
 ) -> Result<(), String> {
     const MAX_RETRIES: usize = 3;
     const BASE_DELAY_SECS: u64 = 2;
 
     for attempt in 0..MAX_RETRIES {
-        match download_subtitle(client, subtitle_url, output_path, max_duration_secs).await {
+        // Why: each attempt re-fetches from byte 0 — without this, a failed
+        // attempt's bytes would stay summed into the aggregate (issue #989).
+        progress.begin(lan).await;
+        match download_subtitle(
+            client,
+            subtitle_url,
+            output_path,
+            max_duration_secs,
+            progress,
+            lan,
+        )
+        .await
+        {
             Ok(()) => return Ok(()),
             Err(e) => {
                 let _ = tokio::fs::remove_file(output_path).await;
@@ -8502,22 +8966,12 @@ async fn prepare_subtitle_mode<R: tauri::Runtime>(
     // Emit a "subtitle" progress stage so the frontend can surface that the
     // subtitle download is running. Without this, the UI stays frozen at
     // audio/video 100% for the whole fetch + retry loop and looks hung.
-    // Why a single emit with no periodic updates: subtitle payloads are small
-    // and fetched in parallel per language, so there is no meaningful
-    // byte-level progress to stream — the frontend renders this as an
-    // indeterminate "downloading..." state.
     // Why this placement: the caller constructs the transport before
     // spawning this step, so any construction failure returns before
     // emitting and no orphan "subtitle" entry is left in the
     // frontend's progress slice bound to this download_id.
-    let _ = app.emit(
-        "progress",
-        crate::emits::Progress {
-            stage: Some("subtitle".to_string()),
-            download_id: download_id.to_string(),
-            ..Default::default()
-        },
-    );
+    let tracks = Arc::new(SubtitleTracks::new(app.clone(), download_id));
+    tracks.start().await;
 
     // Initial subtitles from frontend or API
     let mut initial_subs: Vec<SubtitleDto> = if !sub_opts.subtitles.is_empty() {
@@ -8608,18 +9062,29 @@ async fn prepare_subtitle_mode<R: tauri::Runtime>(
             );
             break;
         }
+        // Why: reset only on the first attempt so retry rounds keep the
+        // bytes already accumulated by succeeded tracks; a retrying track
+        // is re-zeroed by begin() instead (issue #989).
+        if attempt == 0 {
+            tracks
+                .reset(subs_for_attempt.iter().map(|s| s.lan.clone()))
+                .await;
+        }
 
         let futures: Vec<_> = subs_for_attempt
             .into_iter()
             .map(|sub| {
                 let srt_path = lib_path.join(format!("temp_sub_{download_id}_{}.srt", sub.lan));
                 let client = api.http.clone();
+                let tracks = tracks.clone();
                 async move {
                     let result = download_subtitle_with_retry(
                         &client,
                         &sub.subtitle_url,
                         &srt_path,
                         duration_secs,
+                        &tracks,
+                        &sub.lan,
                     )
                     .await;
                     (sub.lan, sub.lan_doc, srt_path, result)
@@ -8657,6 +9122,11 @@ async fn prepare_subtitle_mode<R: tauri::Runtime>(
             break;
         }
     }
+
+    // Why: stop() not complete() — complete() would force 100% and switch
+    // the frontend stage to "complete" even when tracks failed; stop() ends
+    // the subtitle entry preserving real progress (see Emits::stop).
+    tracks.stop().await;
 
     if subtitle_files.is_empty() {
         log::warn!("[BE] prepare_subtitle_mode: all subtitle downloads failed");

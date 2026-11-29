@@ -91,6 +91,16 @@ function formatMb(mb: number): string {
   return formatted.endsWith('.0') ? formatted.slice(0, -2) : formatted
 }
 
+// Why: KB below 1 MiB — subtitle payloads are KB-scale, and MB rounded to
+// 0.1 would render them as 0mb (issue #989).
+function formatStageSizes(downloadedBytes: number, totalBytes: number): string {
+  const scale = totalBytes >= 1_048_576 ? 1_048_576 : 1024
+  const unit = scale === 1_048_576 ? 'mb' : 'kb'
+  const downloaded = formatMb(Math.round((downloadedBytes / scale) * 10) / 10)
+  const total = formatMb(Math.round((totalBytes / scale) * 10) / 10)
+  return `${downloaded}${unit}/${total}${unit}`
+}
+
 type StageProgressProps = {
   icon: ReactNode
   labelKey: string
@@ -107,6 +117,7 @@ type StageProgressProps = {
    * and reads as stuck. The meaningful signal is per-stage entry absence.
    */
   startingIndicator?: boolean
+  sizesFromBytes?: boolean
 }
 
 /**
@@ -151,6 +162,7 @@ function StageProgress({
   t,
   waitingLabel,
   startingIndicator = false,
+  sizesFromBytes = false,
 }: StageProgressProps) {
   const progress = progressEntries.find((p) => p.stage === stageName)
   const stageLabel = t(labelKey)
@@ -187,6 +199,22 @@ function StageProgress({
   // tabular-nums so digit transitions during a download (9% → 10% → 99%,
   // 1.2MB/s → 99.9MB/s, 9.9mb → 123.4mb) don't shift the surrounding text
   // column.
+  const sizes = sizesFromBytes
+    ? progress.filesizeBytes != null &&
+      formatStageSizes(progress.downloadedBytes ?? 0, progress.filesizeBytes)
+    : progress.filesize != null && (
+        <>
+          <span className="inline-block min-w-[4.5ch] text-right">
+            {formatMb(progress.downloaded ?? 0)}
+          </span>
+          mb/
+          <span className="inline-block min-w-[4.5ch] text-right">
+            {formatMb(progress.filesize)}
+          </span>
+          mb
+        </>
+      )
+
   return (
     <div className={`flex ${MIN_HEIGHT} items-center gap-1`}>
       <StageIcon icon={icon} label={stageLabel} fontWeight="medium" />
@@ -196,19 +224,12 @@ function StageProgress({
         </span>
         %
       </span>
-      <span className="inline-block min-w-[7ch] text-right tabular-nums">
+      <span className="hidden min-w-[7ch] text-right tabular-nums @min-[7.5rem]:inline-block">
         {formatTransferRate(progress.transferRate || 0)}
       </span>
-      {progress.filesize != null && (
-        <span className="tabular-nums">
-          <span className="inline-block min-w-[4.5ch] text-right">
-            {formatMb(progress.downloaded ?? 0)}
-          </span>
-          mb/
-          <span className="inline-block min-w-[4.5ch] text-right">
-            {formatMb(progress.filesize)}
-          </span>
-          mb
+      {sizes && (
+        <span className="hidden tabular-nums @min-[13.5rem]:inline-block">
+          {sizes}
         </span>
       )}
     </div>
@@ -287,38 +308,6 @@ function MergeStageProgress({ progressEntries, t }: MergeStageProgressProps) {
   }
 
   return null
-}
-
-type SubtitleStageProgressProps = {
-  t: (key: string) => string
-}
-
-/**
- * Renders the subtitle download stage in the merge column.
- *
- * Shown while subtitles are fetching (after audio/video reach 100%, before
- * merge starts) so the card doesn't appear frozen. Indeterminate — no
- * percentage — because subtitle payloads are small and fetched in parallel
- * per language, so there is no meaningful byte-level progress to show.
- */
-function SubtitleStageProgress({ t }: SubtitleStageProgressProps) {
-  const label = t('video.stage_subtitle')
-  return (
-    <div
-      className={`flex ${MIN_HEIGHT} items-center gap-1`}
-      aria-label={`${label}: ${t('video.stage_subtitle_downloading')}`}
-    >
-      <StageIcon
-        icon={<Captions className="size-4" />}
-        label={label}
-        fontWeight="medium"
-      />
-      <span className="font-medium">
-        {' '}
-        {t('video.stage_subtitle_downloading')}
-      </span>
-    </div>
-  )
 }
 
 type Props = {
@@ -407,10 +396,20 @@ export function PartDownloadProgress({
   //   it is genuinely minutes away while audio/video run.)
   const startingIndicator = isDownloading
 
-  // @why: subtitle stage runs after audio/video reach 100% and before merge.
-  //   Detected separately so the merge column can swap to an indeterminate
-  //   "subtitle downloading" state instead of freezing at 100%.
-  const hasSubtitleStage = progressEntries.some((p) => p.stage === 'subtitle')
+  const subtitleStage = progressEntries.some((p) => p.stage === 'subtitle') && (
+    <StageProgress
+      icon={<Captions className="size-4" />}
+      labelKey="video.stage_subtitle"
+      progressEntries={progressEntries}
+      stageName="subtitle"
+      t={t}
+      sizesFromBytes
+    />
+  )
+
+  const mergeStage = (
+    <MergeStageProgress progressEntries={progressEntries} t={t} />
+  )
 
   // Why: merge-stage cancellation is disabled because killing ffmpeg mid-merge
   // races with the final write and produces a contradictory (cancelled-but-
@@ -527,7 +526,7 @@ export function PartDownloadProgress({
               isAudioHidden ? 'hidden' : ''
             } ${isFadingOut ? 'opacity-0' : 'opacity-100'}`}
           >
-            <div className="flex-1">
+            <div className="@container flex-1">
               <StageProgress
                 icon={<Volume2 className="size-4" />}
                 labelKey="video.stage_audio"
@@ -537,7 +536,7 @@ export function PartDownloadProgress({
                 startingIndicator={startingIndicator}
               />
             </div>
-            <div className="flex-1">
+            <div className="@container flex-1">
               <StageProgress
                 icon={<Clapperboard className="size-4" />}
                 labelKey="video.stage_video"
@@ -547,18 +546,15 @@ export function PartDownloadProgress({
                 startingIndicator={startingIndicator}
               />
             </div>
-            <div className="flex-1">
-              {hasSubtitleStage ? (
-                <SubtitleStageProgress t={t} />
-              ) : (
-                <MergeStageProgress progressEntries={progressEntries} t={t} />
-              )}
+            <div className="@container flex-1">
+              {!hasEmbeddedAudio && subtitleStage}
             </div>
+            <div className="@container flex-1">{mergeStage}</div>
           </div>
           {/* Video-only stage: visible when hasEmbeddedAudio and not fading */}
           {hasEmbeddedAudio && !isFadingOut && (
             <>
-              <div className="flex-1">
+              <div className="@container flex-1">
                 <StageProgress
                   icon={<Clapperboard className="size-4" />}
                   labelKey="video.stage_video"
@@ -569,9 +565,8 @@ export function PartDownloadProgress({
                 />
               </div>
               <div className="flex-1" />
-              <div className="flex-1">
-                {hasSubtitleStage && <SubtitleStageProgress t={t} />}
-              </div>
+              <div className="@container flex-1">{subtitleStage}</div>
+              <div className="@container flex-1">{mergeStage}</div>
             </>
           )}
 

@@ -360,7 +360,6 @@
     "stage_waiting": "En attente...",
     "stage_merging": "Traitement...",
     "stage_subtitle": "Sous-titres",
-    "stage_subtitle_downloading": "Téléchargement des sous-titres...",
     "merging": "Fusion...",
     "download_complete": "Terminé",
     "open_file": "Ouvrir le fichier",
