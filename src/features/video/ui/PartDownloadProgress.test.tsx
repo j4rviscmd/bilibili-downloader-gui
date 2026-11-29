@@ -1,5 +1,5 @@
 import { TooltipProvider } from '@/shared/animate-ui/radix/tooltip'
-import type { Progress } from '@/shared/progress/types'
+import type { Progress } from '@/shared/ui/Progress'
 import {
   createPartDownloadStatus,
   mockInvoke,
@@ -7,6 +7,7 @@ import {
 } from '@/test/test-utils'
 import { error as logError } from '@tauri-apps/plugin-log'
 import { screen } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -35,10 +36,18 @@ const createMockStatus = (overrides: Partial<PartDownloadStatus> = {}) =>
   createPartDownloadStatus({ downloadId: 'dl-1-p1', ...overrides })
 
 /** Renders the component inside the TooltipProvider its stage icons need. */
-function setup(status: PartDownloadStatus, onCancel?: () => void) {
+function setup(
+  status: PartDownloadStatus,
+  onCancel?: () => void,
+  extraProps: Partial<ComponentProps<typeof PartDownloadProgress>> = {},
+) {
   return renderWithProviders(
     <TooltipProvider>
-      <PartDownloadProgress status={status} onCancel={onCancel} />
+      <PartDownloadProgress
+        status={status}
+        onCancel={onCancel}
+        {...extraProps}
+      />
     </TooltipProvider>,
   )
 }
@@ -276,5 +285,185 @@ describe('PartDownloadProgress', () => {
     expect(logError).toHaveBeenCalledWith(
       '[FE] Failed to reveal in folder: Error: finder error',
     )
+  })
+
+  it('renders the subtitle stage as a fourth column with rate and sizes', () => {
+    setup(
+      createMockStatus({
+        isDownloading: true,
+        progressEntries: [
+          stage({ stage: 'audio', percentage: 100 }),
+          stage({ stage: 'video', percentage: 100 }),
+          stage({
+            stage: 'subtitle',
+            percentage: 50,
+            transferRate: 312,
+            filesizeBytes: 675_840,
+            downloadedBytes: 337_920,
+          }),
+        ],
+      }),
+    )
+
+    expect(screen.getByLabelText('video.stage_subtitle')).toBeInTheDocument()
+    expect(screen.getAllByText('100')).toHaveLength(2)
+    expect(screen.getByText('50')).toBeInTheDocument()
+    expect(screen.getByText('312KB/s')).toBeInTheDocument()
+    expect(screen.getByText('330kb/660kb')).toBeInTheDocument()
+  })
+
+  it('leaves the subtitle column empty until the stage reports', () => {
+    setup(
+      createMockStatus({
+        isDownloading: true,
+        progressEntries: [stage({ stage: 'audio' }), stage({ stage: 'video' })],
+      }),
+    )
+
+    expect(screen.queryByLabelText('video.stage_subtitle')).toBeNull()
+    expect(
+      screen.getByText('video.stage_merge: video.stage_waiting'),
+    ).toBeInTheDocument()
+  })
+
+  it('shows merge progress beside the finished subtitle stage', () => {
+    setup(
+      createMockStatus({
+        isDownloading: true,
+        progressEntries: [
+          stage({ stage: 'audio', percentage: 100 }),
+          stage({ stage: 'video', percentage: 100 }),
+          stage({
+            stage: 'subtitle',
+            percentage: 100,
+            filesizeBytes: 675_840,
+            downloadedBytes: 675_840,
+          }),
+          stage({ stage: 'merge', percentage: 30 }),
+        ],
+      }),
+    )
+
+    expect(screen.getByLabelText('video.stage_subtitle')).toBeInTheDocument()
+    expect(screen.getByText('video.stage_merge')).toBeInTheDocument()
+    expect(screen.getByText('30%')).toBeInTheDocument()
+    expect(screen.getAllByText('100')).toHaveLength(3)
+  })
+
+  it('hides subtitle sizes until the total is known', () => {
+    setup(
+      createMockStatus({
+        isDownloading: true,
+        progressEntries: [
+          stage({
+            stage: 'subtitle',
+            percentage: 0,
+            transferRate: 312,
+            filesizeBytes: null,
+            downloadedBytes: null,
+          }),
+        ],
+      }),
+    )
+
+    expect(screen.getByText('312KB/s')).toBeInTheDocument()
+    expect(screen.getByText('0')).toBeInTheDocument()
+    expect(screen.queryByText(/kb\//)).toBeNull()
+  })
+
+  it('formats subtitle sizes in MB from one mebibyte', () => {
+    setup(
+      createMockStatus({
+        isDownloading: true,
+        progressEntries: [
+          stage({
+            stage: 'subtitle',
+            percentage: 75,
+            filesizeBytes: 2_097_152,
+            downloadedBytes: 1_572_864,
+          }),
+        ],
+      }),
+    )
+
+    expect(screen.getByText('1.5mb/2mb')).toBeInTheDocument()
+  })
+
+  it('formats sub-mebibyte sizes in KB with one decimal', () => {
+    setup(
+      createMockStatus({
+        isDownloading: true,
+        progressEntries: [
+          stage({
+            stage: 'subtitle',
+            percentage: 50,
+            filesizeBytes: 3_072,
+            downloadedBytes: 1_536,
+          }),
+        ],
+      }),
+    )
+
+    expect(screen.getByText('1.5kb/3kb')).toBeInTheDocument()
+  })
+
+  it('keeps sizes in KB just below one mebibyte', () => {
+    setup(
+      createMockStatus({
+        isDownloading: true,
+        progressEntries: [
+          stage({
+            stage: 'subtitle',
+            percentage: 50,
+            filesizeBytes: 1_048_575,
+            downloadedBytes: 524_287,
+          }),
+        ],
+      }),
+    )
+
+    expect(screen.getByText('512kb/1024kb')).toBeInTheDocument()
+  })
+
+  it('scales both sizes by the unit of the total', () => {
+    setup(
+      createMockStatus({
+        isDownloading: true,
+        progressEntries: [
+          stage({
+            stage: 'subtitle',
+            percentage: 25,
+            filesizeBytes: 2_097_152,
+            downloadedBytes: 524_288,
+          }),
+        ],
+      }),
+    )
+
+    expect(screen.getByText('0.5mb/2mb')).toBeInTheDocument()
+  })
+
+  it('keeps the subtitle and merge columns in the video-only layout', () => {
+    setup(
+      createMockStatus({
+        isDownloading: true,
+        progressEntries: [
+          stage({ stage: 'video', percentage: 100 }),
+          stage({
+            stage: 'subtitle',
+            percentage: 50,
+            filesizeBytes: 675_840,
+            downloadedBytes: 337_920,
+          }),
+          stage({ stage: 'merge', percentage: 30 }),
+        ],
+      }),
+      undefined,
+      { hasEmbeddedAudio: true },
+    )
+
+    expect(screen.getByLabelText('video.stage_subtitle')).toBeInTheDocument()
+    expect(screen.getByText('330kb/660kb')).toBeInTheDocument()
+    expect(screen.getAllByText('30%')).toHaveLength(2)
   })
 })

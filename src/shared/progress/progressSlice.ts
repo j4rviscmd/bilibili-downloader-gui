@@ -79,6 +79,15 @@ export const progressSlice = createSlice({
         const downloaded = clamp
           ? Math.max(prev.downloaded, payload.downloaded)
           : payload.downloaded
+        // Why: clamp bytes in lockstep with the percentage — a subtitle
+        // retry re-zeros its track, so sizes would shrink while the clamped
+        // percentage holds, showing contradictory numbers (issue #989).
+        const downloadedBytes =
+          clamp &&
+          prev.downloadedBytes != null &&
+          payload.downloadedBytes != null
+            ? Math.max(prev.downloadedBytes, payload.downloadedBytes)
+            : payload.downloadedBytes
         // isRetrying is preserved when undefined (Rust sends Option<bool>).
         // CDN rotation explicitly sets Some(true)/Some(false); retry_download
         // leaves it None so it doesn't clobber state set via setRetrying.
@@ -89,6 +98,7 @@ export const progressSlice = createSlice({
           parentId: payload.downloadId,
           percentage,
           downloaded,
+          downloadedBytes,
           isRetrying,
         }
       }

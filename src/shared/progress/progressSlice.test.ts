@@ -130,6 +130,47 @@ describe('setProgress entry identity', () => {
 
     expect(store.getState().progress[0].percentage).toBe(50)
   })
+
+  it('clamps downloadedBytes together with the percentage', () => {
+    const first: Progress = {
+      ...baseProgress,
+      stage: 'subtitle',
+      filesizeBytes: 200,
+      downloadedBytes: 160,
+      percentage: 80,
+    }
+    store.dispatch(setProgress(first))
+    store.dispatch(
+      setProgress({ ...first, downloadedBytes: 108, percentage: 54 }),
+    )
+
+    expect(store.getState().progress[0].percentage).toBe(80)
+    expect(store.getState().progress[0].downloadedBytes).toBe(160)
+  })
+
+  it('replaces downloadedBytes when a new filesize lifts the clamp', () => {
+    const first: Progress = {
+      ...baseProgress,
+      stage: 'subtitle',
+      filesize: 2.1,
+      filesizeBytes: 2_200_000,
+      downloadedBytes: 1_600_000,
+      percentage: 72,
+    }
+    store.dispatch(setProgress(first))
+    store.dispatch(
+      setProgress({
+        ...first,
+        filesize: 0.9,
+        filesizeBytes: 943_718,
+        downloadedBytes: 400_000,
+        percentage: 42,
+      }),
+    )
+
+    expect(store.getState().progress[0].percentage).toBe(42)
+    expect(store.getState().progress[0].downloadedBytes).toBe(400_000)
+  })
 })
 
 describe('selectProgressEntriesByDownloadId', () => {

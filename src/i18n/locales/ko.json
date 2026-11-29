@@ -360,7 +360,6 @@
     "stage_waiting": "대기 중...",
     "stage_merging": "처리 중...",
     "stage_subtitle": "자막",
-    "stage_subtitle_downloading": "자막 다운로드 중...",
     "merging": "병합 중...",
     "download_complete": "완료",
     "open_file": "파일 열기",

@@ -32,4 +32,6 @@ export type Progress = {
   parentId?: string
   /** Internal ID computed from downloadId and stage */
   internalId?: string
+  filesizeBytes?: number | null
+  downloadedBytes?: number | null
 }

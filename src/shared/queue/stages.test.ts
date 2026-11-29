@@ -48,12 +48,63 @@ describe('pickStageData weighted percentage', () => {
     expect(rep.stage).toBe('merge')
   })
 
+  it('splits the last 10% between subtitles and merge once a subtitle entry exists', () => {
+    const rep = pickStageData([
+      entry('audio', 100),
+      entry('video', 100),
+      entry('subtitle', 50),
+    ])
+    expect(rep.percentage).toBeCloseTo(90 + 0.05 * 50)
+    expect(rep.stage).toBe('subtitle')
+  })
+
+  it('counts the subtitle share as done once merging runs', () => {
+    const rep = pickStageData([
+      entry('audio', 100),
+      entry('video', 100),
+      entry('subtitle', 40),
+      entry('merge', 30),
+    ])
+    expect(rep.percentage).toBeCloseTo(90 + 0.05 * 100 + 0.05 * 30)
+  })
+
+  it('keeps a durl download at its stream share when subtitles run', () => {
+    const rep = pickStageData([entry('video', 100), entry('subtitle', 50)], {
+      audioStage: false,
+      mergeStage: false,
+    })
+    expect(rep.percentage).toBe(100)
+  })
+
+  it('does not regress when the subtitle entry appears or the merge takes over', () => {
+    const streams = [entry('audio', 100), entry('video', 100)]
+    const started = pickStageData([...streams, entry('subtitle', 0)])
+    const failed = pickStageData([...streams, entry('subtitle', 40)])
+    const merging = pickStageData([
+      ...streams,
+      entry('subtitle', 40),
+      entry('merge', 0),
+    ])
+    expect(started.percentage).toBeCloseTo(90)
+    expect(failed.percentage).toBeCloseTo(90 + 0.05 * 40)
+    expect(merging.percentage).toBeCloseTo(95)
+    expect(merging.stage).toBe('merge')
+  })
+
   it('gives video 90% for silent sources (no audio stage)', () => {
     const rep = pickStageData([entry('video', 50), entry('merge', 0)], {
       audioStage: false,
       mergeStage: true,
     })
     expect(rep.percentage).toBeCloseTo(0.9 * 50)
+  })
+
+  it('keeps the subtitle share at 5% for silent sources', () => {
+    const rep = pickStageData(
+      [entry('video', 100), entry('subtitle', 60), entry('merge', 30)],
+      { audioStage: false, mergeStage: true },
+    )
+    expect(rep.percentage).toBeCloseTo(90 + 0.05 * 100 + 0.05 * 30)
   })
 
   it('lets a durl download reach 100% with no merge share', () => {
@@ -89,5 +140,15 @@ describe('pickStageData merge-fallback wiring', () => {
     ])
     expect(rep.merge?.percentage).toBe(30)
     expect(rep.percentage).toBeCloseTo(90 + 0.1 * 30)
+  })
+
+  it('counts the subtitle share as done during the fallback re-encode', () => {
+    const rep = pickStageData([
+      entry('audio', 100),
+      entry('video', 100),
+      entry('subtitle', 40),
+      entry('merge-fallback', 40),
+    ])
+    expect(rep.percentage).toBeCloseTo(90 + 0.05 * 100 + 0.05 * 40)
   })
 })

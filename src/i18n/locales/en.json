@@ -360,7 +360,6 @@
     "stage_waiting": "Waiting...",
     "stage_merging": "Processing...",
     "stage_subtitle": "Subtitles",
-    "stage_subtitle_downloading": "Downloading subtitles...",
     "merging": "Merging...",
     "download_complete": "Complete",
     "open_file": "Open File",
