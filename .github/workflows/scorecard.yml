@@ -10,12 +10,13 @@ name: Scorecard supply-chain security
 on:
   # For the Branch-Protection check. Only the default branch is supported.
   branch_protection_rule:
-  # Why schedule: keeps Maintained (commit activity) and Vulnerabilities
-  # (new advisories) current between manual runs.
+  # Why schedule: daily keeps Maintained (commit activity) and Vulnerabilities
+  # (new advisories, Renovate merges) current between manual runs; a run takes
+  # well under a minute on a hosted runner.
   schedule:
-    - cron: '15 14 * * 0' # weekly, Sunday 14:15 UTC
+    - cron: '17 14 * * *' # daily, 14:17 UTC
   # Why workflow_dispatch: re-publish right after a ruleset or dependency
-  # change instead of waiting for the weekly run. It is only offered once the
+  # change instead of waiting for the daily run. It is only offered once the
   # workflow exists on the default branch, so the first complete result after
   # this file lands needs a manual run.
   # Why no push trigger: repo policy — CI and gitleaks run on pull_request /
