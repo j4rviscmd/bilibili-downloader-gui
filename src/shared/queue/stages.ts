@@ -97,7 +97,14 @@ export function pickStageData(
   // Why: merging implies the subtitle phase is over — counting it done keeps
   // the overall bar monotonic even when the subtitle entry lingers below
   // 100% (a failed track leaves the aggregate short of its total).
-  const subtitlePct = merge ? 100 : (subtitle?.percentage ?? 0)
+  const streamPct = expected.audioStage ? (audioPct + videoPct) / 2 : videoPct
+  // Why the cap (issue #1003): subtitle entries now tick during the stream
+  // phase (bilibili.rs runs subtitle prep in the stream try_join!) and
+  // finish within seconds — uncapped, their share would jump the bar at
+  // download start instead of moving with the real bottleneck.
+  const subtitlePct = merge
+    ? 100
+    : Math.min(subtitle?.percentage ?? 0, streamPct)
   const mergePct = merge?.percentage ?? 0
   // Why: split the tail with subtitles only once a subtitle entry exists —
   // a download without subtitles keeps the whole tail, or it would cap at

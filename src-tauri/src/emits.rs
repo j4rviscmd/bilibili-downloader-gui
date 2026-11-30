@@ -121,7 +121,7 @@ impl Default for EmitsInner {
 ///
 /// This struct manages download progress tracking and automatically emits
 /// progress events every 100ms. It spawns a background task that runs
-/// until the download completes.
+/// until the download completes or the emitter is dropped.
 ///
 /// Uses watch::Sender for lock-free progress updates from download thread,
 /// avoiding contention with the background emission task.
@@ -140,7 +140,7 @@ impl<R: Runtime> Emits<R> {
     ///
     /// This function initializes the progress tracker, emits an initial progress
     /// event immediately, and spawns a background task that emits progress updates
-    /// every 100ms until the download completes.
+    /// every 100ms until the download completes or the emitter is dropped.
     ///
     /// # Arguments
     ///
@@ -185,7 +185,11 @@ impl<R: Runtime> Emits<R> {
         }
 
         // Spawn background task to emit progress with select! for ticker and watch channel
-        let inner_for_task = inner.clone();
+        // Why weak Arc: on stream failure/cancel the Emits is dropped without
+        // stop()/complete() (issue #1003), and a strong Arc here would leak a
+        // ticker emitting progress for a dead download forever — upgrade()
+        // failing once Emits is gone is what ends the loop.
+        let inner_for_task = Arc::downgrade(&inner);
         let app_for_task = app.clone();
         spawn(async move {
             let mut ticker =
@@ -193,7 +197,10 @@ impl<R: Runtime> Emits<R> {
             loop {
                 tokio::select! {
                     _ = ticker.tick() => {
-                        let mut guard = inner_for_task.lock().await;
+                        let Some(inner) = inner_for_task.upgrade() else {
+                            break;
+                        };
+                        let mut guard = inner.lock().await;
                         if guard.is_complete {
                             break;
                         }
