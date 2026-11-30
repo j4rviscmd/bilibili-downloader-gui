@@ -1,0 +1,73 @@
+# OpenSSF Scorecard with self-published results.
+# Why publish_results: the README badge (shields.io) renders the latest result
+# stored at api.scorecard.dev. The OSSF batch scans of this repo kept dropping
+# CI-Tests / Contributors / Dependency-Update-Tool / Vulnerabilities, and the
+# aggregate is averaged over the checks that are present, so the badge read 6.9
+# while a complete scan scores 6.5. A published result replaces the batch
+# scan's, so the badge tracks all 18 checks.
+name: Scorecard supply-chain security
+
+on:
+  # For the Branch-Protection check. Only the default branch is supported.
+  branch_protection_rule:
+  # Why schedule: keeps Maintained (commit activity) and Vulnerabilities
+  # (new advisories) current between manual runs.
+  schedule:
+    - cron: '15 14 * * 0' # weekly, Sunday 14:15 UTC
+  # Why workflow_dispatch: re-publish right after a ruleset or dependency
+  # change instead of waiting for the weekly run. It is only offered once the
+  # workflow exists on the default branch, so the first complete result after
+  # this file lands needs a manual run.
+  # Why no push trigger: repo policy — CI and gitleaks run on pull_request /
+  # schedule only (see ci.yml), and the badge does not need per-merge freshness.
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+# Note: cache-mode is a GA workflow key (GitHub, Sept 2026) that blocks all
+# cache access for this workflow; actionlint 1.7.12 reports it as an
+# unexpected key.
+cache-mode: none
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-latest
+    if: ${{ github.event.repository.default_branch == github.ref_name }}
+    # The Scorecard API rejects published results unless the workflow has no
+    # top-level env/defaults, no workflow-level write permissions, and only
+    # approved actions in this job — keep those constraints when editing.
+    # Why no security-events: write / upload-sarif step (unlike the official
+    # example): results.sarif carries one finding per Vulnerabilities entry
+    # (over 160 open dependency advisories), which would open that many
+    # code-scanning alerts. The complete result goes to the Scorecard API and
+    # a short-lived artifact instead.
+    permissions:
+      id-token: write # Sign results published to api.scorecard.dev
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run analysis
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+          fail_on_publish_error: true
+
+      # Why always(): keep the SARIF for debugging even when the analysis or
+      # the publish fails.
+      - name: Upload artifact
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SARIF file
+          path: results.sarif
+          retention-days: 5
