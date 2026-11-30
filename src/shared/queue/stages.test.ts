@@ -91,6 +91,39 @@ describe('pickStageData weighted percentage', () => {
     expect(merging.stage).toBe('merge')
   })
 
+  it('counts the subtitle share towards the stream phase', () => {
+    const started = pickStageData([
+      entry('audio', 0),
+      entry('video', 0),
+      entry('subtitle', 100),
+    ])
+    expect(started.percentage).toBe(0)
+
+    const midway = pickStageData([
+      entry('audio', 40),
+      entry('video', 40),
+      entry('subtitle', 100),
+    ])
+    expect(midway.percentage).toBeCloseTo(0.9 * 40 + 0.05 * 40)
+  })
+
+  it('caps the subtitle share by the video progress for silent sources', () => {
+    const rep = pickStageData([entry('video', 30), entry('subtitle', 100)], {
+      audioStage: false,
+      mergeStage: true,
+    })
+    expect(rep.percentage).toBeCloseTo(0.9 * 30 + 0.05 * 30)
+  })
+
+  it('caps the subtitle share by the mean of the two streams', () => {
+    const rep = pickStageData([
+      entry('audio', 100),
+      entry('video', 20),
+      entry('subtitle', 100),
+    ])
+    expect(rep.percentage).toBeCloseTo(0.45 * 100 + 0.45 * 20 + 0.05 * 60)
+  })
+
   it('gives video 90% for silent sources (no audio stage)', () => {
     const rep = pickStageData([entry('video', 50), entry('merge', 0)], {
       audioStage: false,

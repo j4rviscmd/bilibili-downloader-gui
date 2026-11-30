@@ -1278,7 +1278,7 @@ async fn download_video_impl_with<R: tauri::Runtime>(
         let v_video_backups = video_backup_urls.clone();
         let v_temp_video_path = temp_video_path.clone();
         let v_cookie = cookie.clone();
-        // Subtitle prep runs after the video closure moves ; keep a clone.
+        // Subtitle prep runs alongside the video future; keep a clone.
         let sub_api = api.clone();
         let video_download = retry_download(
             app,
@@ -1342,15 +1342,26 @@ async fn download_video_impl_with<R: tauri::Runtime>(
             },
         );
 
-        match audio_download {
-            Some(audio) => {
-                tokio::try_join!(audio, video_download)?;
-            }
+        // Why concurrent with the streams (issue #1003): subtitles need no
+        // stream bytes — only the merge, which try_join! orders after prep —
+        // and starting early also fetches the AI-subtitle signed URLs
+        // (~30 min expiry) before a long transfer instead of after it.
+        let subtitle_prep = prepare_subtitle_mode(
+            app,
+            &sub_api,
+            &options.subtitle,
+            &options.bvid,
+            options.cid,
+            &options.download_id,
+            &lib_path,
+            Some(options.duration_seconds as f64),
+        );
+        let (subtitle_mode, subtitle_language_labels, subtitle_failed_labels) = match audio_download
+        {
+            Some(audio) => tokio::try_join!(audio, video_download, subtitle_prep)?.2,
             // Silent source: no audio future was created
-            None => {
-                video_download.await?;
-            }
-        }
+            None => tokio::try_join!(video_download, subtitle_prep)?.1,
+        };
 
         // Check for cancellation after download completes but before merge starts.
         // This TOCTOU fix prevents wasted ffmpeg launches when the user cancels
@@ -1358,20 +1369,6 @@ async fn download_video_impl_with<R: tauri::Runtime>(
         if cancel_token.is_cancelled() {
             return Err("ERR::CANCELLED".to_string());
         }
-
-        // Subtitle processing
-        let (subtitle_mode, subtitle_language_labels, subtitle_failed_labels) =
-            prepare_subtitle_mode(
-                app,
-                &sub_api,
-                &options.subtitle,
-                &options.bvid,
-                options.cid,
-                &options.download_id,
-                &lib_path,
-                Some(options.duration_seconds as f64),
-            )
-            .await?;
 
         // Emit subtitle resolved event to frontend
         let subtitle_mode_str = match &subtitle_mode {
@@ -2410,6 +2407,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn prepare_subtitle_mode_without_a_matching_language_emits_no_subtitle_stage() {
+        let app = tauri::test::mock_app();
+        let events = progress_events(&app);
+        let dir = tempfile::tempdir().unwrap();
+        let opts = SubtitleOptions {
+            mode: "soft".to_string(),
+            selected_lans: vec!["zh".to_string()],
+            subtitles: vec![SubtitleInfo {
+                lan: "de".to_string(),
+                lan_doc: "Deutsch".to_string(),
+                subtitle_url: "http://127.0.0.1:1/de".to_string(),
+                is_ai: false,
+            }],
+        };
+
+        let (mode, labels, failed) = prepare_subtitle_mode(
+            app.handle(),
+            &bili_api_mock("http://127.0.0.1:1", ""),
+            &Some(opts),
+            "BV1",
+            1,
+            "dl-1-p1",
+            dir.path(),
+            None,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(mode, crate::handlers::ffmpeg::MergeMode::None);
+        assert!(labels.is_empty() && failed.is_empty());
+        assert!(
+            events.lock().unwrap().is_empty(),
+            "no subtitle stage before a language is known to exist"
+        );
+    }
+
+    #[tokio::test]
     async fn prepare_subtitle_mode_reports_subtitle_progress_and_writes_the_srt() {
         use crate::handlers::ffmpeg::MergeMode;
         let server = wiremock::MockServer::start().await;
@@ -2471,6 +2505,23 @@ mod tests {
         assert!(std::fs::read_to_string(&srt_path)
             .unwrap()
             .contains("hello"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn subtitle_tracks_dropped_without_stop_stop_ticking() {
+        let app = tauri::test::mock_app();
+        let events = progress_events(&app);
+
+        let tracks = SubtitleTracks::new(app.handle().clone(), "dl-1-p1");
+        tracks.start().await;
+        tracks.reset(["zh".to_string()]).await;
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        let while_running = events.lock().unwrap().len();
+        assert!(while_running > 2);
+
+        drop(tracks);
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        assert_eq!(events.lock().unwrap().len(), while_running);
     }
 
     // ---- PR③: pure seams ----
@@ -2938,6 +2989,56 @@ mod tests {
         })
     }
 
+    async fn mount_slow_subtitle(
+        server: &wiremock::MockServer,
+        path: &str,
+        delay: std::time::Duration,
+    ) -> SubtitleOptions {
+        let body = serde_json::json!({
+            "body": [{"from": 0.0, "to": 2.5, "content": "hello"}]
+        })
+        .to_string();
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path(path))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200)
+                    .set_body_string(body.clone())
+                    .insert_header("Content-Length", body.len().to_string())
+                    .set_delay(delay),
+            )
+            .mount(server)
+            .await;
+        SubtitleOptions {
+            mode: "soft".to_string(),
+            selected_lans: vec!["zh".to_string()],
+            subtitles: vec![SubtitleInfo {
+                lan: "zh".to_string(),
+                lan_doc: "中文".to_string(),
+                subtitle_url: format!("{}{}", server.uri(), path),
+                is_ai: false,
+            }],
+        }
+    }
+
+    fn merge_requiring_subtitles<'a>(
+        video_path: &'a Path,
+        audio_path: Option<&'a Path>,
+        output_path: &'a Path,
+        mode: MergeMode,
+        cancel: CancellationToken,
+    ) -> MergeFuture<'a> {
+        Box::pin(async move {
+            let MergeMode::SoftSub(subs) = &mode else {
+                panic!("merge ran without the subtitles: {mode:?}");
+            };
+            assert!(
+                subs.iter().all(|s| s.path.exists()),
+                "subtitle files must exist before the merge"
+            );
+            fake_merge(video_path, audio_path, output_path, mode, cancel).await
+        })
+    }
+
     /// Merge stand-in that must never run (durl bypasses the merge step).
     fn unused_merge<'a>(
         _video_path: &'a Path,
@@ -3125,6 +3226,227 @@ mod tests {
         assert!(!out_dir.path().join("video.mp4.lock").exists());
         assert!(!lib.path().join("temp_video_pr5-mergefail.m4s").exists());
         assert!(!lib.path().join("temp_audio_pr5-mergefail.m4s").exists());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn download_video_impl_stream_failure_drops_in_flight_subtitles() {
+        let server = wiremock::MockServer::start().await;
+        let audio_body: Vec<u8> = (1..4097u32).map(|i| (i % 241) as u8).collect();
+        mount_good_media(&server, "/media/a", audio_body).await;
+        mount_dash_playurl(
+            &server,
+            &format!("{}/media/v", server.uri()),
+            &format!("{}/media/a", server.uri()),
+        )
+        .await;
+        let subtitles =
+            mount_slow_subtitle(&server, "/sub/zh", std::time::Duration::from_secs(3600)).await;
+
+        let lib = tempfile::tempdir().unwrap();
+        let out_dir = tempfile::tempdir().unwrap();
+        let app = tauri::test::mock_app();
+        let events = progress_events(&app);
+        let mut options = pr5_options("pr5-subdrop", None);
+        options.subtitle = Some(subtitles);
+
+        let err = download_video_impl_with(
+            app.handle(),
+            &options,
+            &bili_api_mock(&server.uri(), ""),
+            lib.path(),
+            &out_dir.path().join("video.mp4"),
+            1,
+            crate::utils::codec::VideoCodecPriority::default(),
+            &unused_merge,
+        )
+        .await
+        .unwrap_err();
+
+        assert!(err.starts_with("ERR::"), "got: {err}");
+        assert!(
+            events
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|e| e["stage"] == "subtitle"),
+            "the subtitle stage runs alongside the streams"
+        );
+        assert!(!lib.path().join("temp_sub_pr5-subdrop_zh.srt").exists());
+        assert!(!out_dir.path().join("video.mp4").exists());
+
+        let settled = events.lock().unwrap().len();
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        assert_eq!(events.lock().unwrap().len(), settled);
+    }
+
+    #[tokio::test]
+    async fn download_video_impl_merges_only_after_a_slow_subtitle_lands() {
+        let server = wiremock::MockServer::start().await;
+        let video_body: Vec<u8> = (0..4096u32).map(|i| (i % 251) as u8).collect();
+        let audio_body: Vec<u8> = (1..4097u32).map(|i| (i % 241) as u8).collect();
+        mount_good_media(&server, "/media/v", video_body.clone()).await;
+        mount_good_media(&server, "/media/a", audio_body.clone()).await;
+        mount_dash_playurl(
+            &server,
+            &format!("{}/media/v", server.uri()),
+            &format!("{}/media/a", server.uri()),
+        )
+        .await;
+        let subtitles =
+            mount_slow_subtitle(&server, "/sub/zh", std::time::Duration::from_millis(300)).await;
+
+        let lib = tempfile::tempdir().unwrap();
+        let out_dir = tempfile::tempdir().unwrap();
+        let app = tauri::test::mock_app();
+        let mut options = pr5_options("pr5-subwait", None);
+        options.subtitle = Some(subtitles);
+
+        let final_path = download_video_impl_with(
+            app.handle(),
+            &options,
+            &bili_api_mock(&server.uri(), ""),
+            lib.path(),
+            &out_dir.path().join("video.mp4"),
+            1,
+            crate::utils::codec::VideoCodecPriority::default(),
+            &merge_requiring_subtitles,
+        )
+        .await
+        .unwrap();
+
+        let mut expected = video_body;
+        expected.extend_from_slice(&audio_body);
+        assert_eq!(std::fs::read(&final_path).unwrap(), expected);
+    }
+
+    #[tokio::test]
+    async fn download_video_impl_silent_source_downloads_subtitles_alongside_the_video() {
+        let server = wiremock::MockServer::start().await;
+        let video_body: Vec<u8> = (0..4096u32).map(|i| (i % 251) as u8).collect();
+        mount_then_good_media(&server, "/media/v", video_body.clone()).await;
+        mount_audio_stripped_playurl(&server).await;
+        let subtitles = mount_slow_subtitle(&server, "/sub/zh", std::time::Duration::ZERO).await;
+
+        let lib = tempfile::tempdir().unwrap();
+        let out_dir = tempfile::tempdir().unwrap();
+        let app = tauri::test::mock_app();
+        let events = progress_events(&app);
+        let mut options = pr5_options("pr5-subsilent", None);
+        options.subtitle = Some(subtitles);
+
+        let final_path = download_video_impl_with(
+            app.handle(),
+            &options,
+            &bili_api_mock(&server.uri(), ""),
+            lib.path(),
+            &out_dir.path().join("video.mp4"),
+            1,
+            crate::utils::codec::VideoCodecPriority::default(),
+            &merge_requiring_subtitles,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(std::fs::read(&final_path).unwrap(), video_body);
+        assert!(!lib.path().join("temp_sub_pr5-subsilent_zh.srt").exists());
+        assert!(!lib.path().join("temp_audio_pr5-subsilent.m4s").exists());
+
+        let events = events.lock().unwrap();
+        let subtitle_done = events
+            .iter()
+            .position(|e| e["stage"] == "subtitle" && e["percentage"] == 100.0)
+            .expect("subtitle track finished");
+        let video_done = events
+            .iter()
+            .rposition(|e| e["stage"] == "video")
+            .expect("video stream finished");
+        assert!(
+            subtitle_done < video_done,
+            "subtitles must land while the video is still downloading"
+        );
+    }
+
+    #[tokio::test]
+    async fn download_video_impl_cancel_drops_in_flight_subtitles_without_waiting() {
+        use crate::handlers::concurrency::DOWNLOAD_CANCEL_REGISTRY;
+        struct CancelOnServe {
+            download_id: &'static str,
+            body: Vec<u8>,
+        }
+        impl wiremock::Respond for CancelOnServe {
+            fn respond(&self, _request: &wiremock::Request) -> wiremock::ResponseTemplate {
+                DOWNLOAD_CANCEL_REGISTRY.cancel(self.download_id);
+                wiremock::ResponseTemplate::new(206)
+                    .insert_header(
+                        "Content-Range",
+                        format!("bytes 0-{}/{}", self.body.len() - 1, self.body.len()),
+                    )
+                    .insert_header("Content-Type", "application/octet-stream")
+                    .set_body_bytes(self.body.clone())
+            }
+        }
+
+        let server = wiremock::MockServer::start().await;
+        let video_body: Vec<u8> = (0..4096u32).map(|i| (i % 251) as u8).collect();
+        let audio_body: Vec<u8> = (1..4097u32).map(|i| (i % 241) as u8).collect();
+        mount_good_media(&server, "/media/a", audio_body).await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path("/media/v"))
+            .respond_with(CancelOnServe {
+                download_id: "pr5-subcancel",
+                body: video_body,
+            })
+            .mount(&server)
+            .await;
+        mount_dash_playurl(
+            &server,
+            &format!("{}/media/v", server.uri()),
+            &format!("{}/media/a", server.uri()),
+        )
+        .await;
+        let subtitles =
+            mount_slow_subtitle(&server, "/sub/zh", std::time::Duration::from_secs(3600)).await;
+
+        let lib = tempfile::tempdir().unwrap();
+        let out_dir = tempfile::tempdir().unwrap();
+        let app = tauri::test::mock_app();
+        let events = progress_events(&app);
+        let mut options = pr5_options("pr5-subcancel", None);
+        options.subtitle = Some(subtitles);
+
+        let err = tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            download_video_impl_with(
+                app.handle(),
+                &options,
+                &bili_api_mock(&server.uri(), ""),
+                lib.path(),
+                &out_dir.path().join("video.mp4"),
+                1,
+                crate::utils::codec::VideoCodecPriority::default(),
+                &unused_merge,
+            ),
+        )
+        .await
+        .expect("a cancel must not wait for the in-flight subtitle")
+        .unwrap_err();
+
+        assert_eq!(err, "ERR::CANCELLED");
+        assert!(!lib.path().join("temp_sub_pr5-subcancel_zh.srt").exists());
+        assert!(!out_dir.path().join("video.mp4").exists());
+
+        let subtitle_events = || {
+            events
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|e| e["stage"] == "subtitle")
+                .count()
+        };
+        let before = subtitle_events();
+        assert!(before > 0, "the subtitle stage runs alongside the streams");
+        tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+        assert_eq!(subtitle_events(), before);
     }
 
     #[tokio::test]
@@ -8943,7 +9265,10 @@ fn expand_subtitle_wildcard(selected_lans: &[String], subs: &[SubtitleDto]) -> V
 /// # Errors
 ///
 /// Client construction happens in `download_video_impl` before this is
-/// called, so no orphan "subtitle" emit is possible.
+/// called, so this step never fails on its own. When the caller drops the
+/// future (stream failure or cancel), the "subtitle" entry last emitted
+/// stays in the frontend's progress slice until the failed download is
+/// cleared.
 #[allow(clippy::too_many_arguments)]
 async fn prepare_subtitle_mode<R: tauri::Runtime>(
     app: &AppHandle<R>,
@@ -8962,16 +9287,6 @@ async fn prepare_subtitle_mode<R: tauri::Runtime>(
         Some(opts) if opts.mode != "off" && !opts.selected_lans.is_empty() => opts,
         _ => return Ok((MergeMode::None, vec![], vec![])),
     };
-
-    // Emit a "subtitle" progress stage so the frontend can surface that the
-    // subtitle download is running. Without this, the UI stays frozen at
-    // audio/video 100% for the whole fetch + retry loop and looks hung.
-    // Why this placement: the caller constructs the transport before
-    // spawning this step, so any construction failure returns before
-    // emitting and no orphan "subtitle" entry is left in the
-    // frontend's progress slice bound to this download_id.
-    let tracks = Arc::new(SubtitleTracks::new(app.clone(), download_id));
-    tracks.start().await;
 
     // Initial subtitles from frontend or API
     let mut initial_subs: Vec<SubtitleDto> = if !sub_opts.subtitles.is_empty() {
@@ -9028,6 +9343,8 @@ async fn prepare_subtitle_mode<R: tauri::Runtime>(
 
     const MAX_OUTER_ATTEMPTS: usize = 3;
 
+    let mut tracker: Option<Arc<SubtitleTracks<R>>> = None;
+
     for attempt in 0..MAX_OUTER_ATTEMPTS {
         if remaining_lans.is_empty() {
             break;
@@ -9062,14 +9379,26 @@ async fn prepare_subtitle_mode<R: tauri::Runtime>(
             );
             break;
         }
-        // Why: reset only on the first attempt so retry rounds keep the
-        // bytes already accumulated by succeeded tracks; a retrying track
-        // is re-zeroed by begin() instead (issue #989).
-        if attempt == 0 {
-            tracks
-                .reset(subs_for_attempt.iter().map(|s| s.lan.clone()))
-                .await;
-        }
+        // Emit a "subtitle" progress stage so the frontend can surface that
+        // the subtitle download is running. Why only here: the stage exists
+        // once a selected language really is on this part (a batch "all
+        // languages" selection learns that from the fetch above), so a part
+        // without subtitles never flashes a 0% column (issue #1003).
+        // Why created once: retry rounds keep the bytes already accumulated
+        // by succeeded tracks; a retrying track is re-zeroed by begin()
+        // instead (issue #989).
+        let tracks = match tracker.clone() {
+            Some(tracks) => tracks,
+            None => {
+                let tracks = Arc::new(SubtitleTracks::new(app.clone(), download_id));
+                tracks.start().await;
+                tracks
+                    .reset(subs_for_attempt.iter().map(|s| s.lan.clone()))
+                    .await;
+                tracker = Some(tracks.clone());
+                tracks
+            }
+        };
 
         let futures: Vec<_> = subs_for_attempt
             .into_iter()
@@ -9126,7 +9455,9 @@ async fn prepare_subtitle_mode<R: tauri::Runtime>(
     // Why: stop() not complete() — complete() would force 100% and switch
     // the frontend stage to "complete" even when tracks failed; stop() ends
     // the subtitle entry preserving real progress (see Emits::stop).
-    tracks.stop().await;
+    if let Some(tracks) = tracker {
+        tracks.stop().await;
+    }
 
     if subtitle_files.is_empty() {
         log::warn!("[BE] prepare_subtitle_mode: all subtitle downloads failed");
