@@ -135,6 +135,8 @@ jobs:
     if: needs.release-please.outputs.release_created == 'true'
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -142,9 +144,11 @@ jobs:
           - platform: 'macos-latest' # Apple Silicon (M1+)
             args: '--target aarch64-apple-darwin'
             target: aarch64-apple-darwin
+            key: darwin-aarch64
           - platform: 'macos-latest' # Intel
             args: '--target x86_64-apple-darwin'
             target: x86_64-apple-darwin
+            key: darwin-x86_64
           # Why pinned to 24.04 (not ubuntu-latest): the glibc baseline of the
           # Linux artifacts follows the build image (2.39 on noble), and the
           # README documents that baseline — ubuntu-latest would silently bump
@@ -153,8 +157,10 @@ jobs:
           # (brownouts until 2027-04 retirement), see #710.
           - platform: 'ubuntu-24.04'
             args: ''
+            key: linux-x86_64
           - platform: 'windows-latest'
             args: ''
+            key: windows-x86_64
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -269,6 +275,89 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/package-windows.ps1
+
+      - name: Resolve bundles to attest
+        id: subjects
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          KEY: ${{ matrix.key }}
+          TARGET: ${{ matrix.target }}
+        with:
+          script: |
+            const fs = require('fs');
+            const version = JSON.parse(fs.readFileSync('src-tauri/tauri.conf.json', 'utf8')).version;
+            const targetDir = process.env.TARGET ? `target/${process.env.TARGET}` : 'target';
+            const bundle = (dir, file) => `src-tauri/${targetDir}/release/bundle/${dir}/${file}`;
+            const name = 'bilibili-downloader-gui';
+            // Why: readdirSync only runs on the Windows leg — artifacts/windows
+            // exists only there, and eager evaluation would ENOENT on the other
+            // matrix legs.
+            const zips = process.env.KEY === 'windows-x86_64'
+              ? fs.readdirSync('artifacts/windows').filter(f => f.endsWith('.zip')).map(f => `artifacts/windows/${f}`)
+              : [];
+            const files = {
+              'darwin-aarch64': [bundle('dmg', `${name}_${version}_aarch64.dmg`), bundle('macos', `${name}.app.tar.gz`)],
+              'darwin-x86_64': [bundle('dmg', `${name}_${version}_x64.dmg`), bundle('macos', `${name}.app.tar.gz`)],
+              'linux-x86_64': [
+                bundle('appimage', `${name}_${version}_amd64.AppImage`),
+                bundle('deb', `${name}_${version}_amd64.deb`),
+                bundle('rpm', `${name}-${version}-1.x86_64.rpm`),
+              ],
+              'windows-x86_64': [
+                bundle('nsis', `${name}_${version}_x64-setup.exe`),
+                ...zips,
+              ],
+            }[process.env.KEY];
+            const missing = files.filter(f => !fs.existsSync(f));
+            if (missing.length) {
+              core.setFailed(`Bundle(s) missing, refusing to attest a subset: ${missing.join(', ')}`);
+              return;
+            }
+            core.setOutput('subjects', files.join('\n'));
+            core.setOutput('asset', `${name}_${version}_${process.env.KEY}.intoto.jsonl`);
+
+      - name: Attest build provenance
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.subjects.outputs.subjects }}
+
+      - name: Upload provenance to release
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          RELEASE_ID: ${{ needs.release-please.outputs.release_id }}
+          ASSET_NAME: ${{ steps.subjects.outputs.asset }}
+          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const releaseId = Number(process.env.RELEASE_ID);
+            const file = process.env.ASSET_NAME;
+            const { data: release } = await github.rest.repos.getRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              release_id: releaseId,
+            });
+            // Note: delete-then-upload keeps workflow_dispatch re-runs
+            // idempotent — the release assets API rejects duplicate names.
+            const existing = release.assets.find(a => a.name === file);
+            if (existing) {
+              await github.rest.repos.deleteReleaseAsset({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                asset_id: existing.id,
+              });
+              core.info(`Deleted old asset: ${file}`);
+            }
+            await github.rest.repos.uploadReleaseAsset({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              release_id: releaseId,
+              name: file,
+              data: fs.readFileSync(process.env.BUNDLE_PATH),
+            });
+            core.info(`Uploaded ${file}`);
 
       # Upload by release id (not tag): the release is still a draft here —
       # release-id targeting stays robust for drafts regardless of whether

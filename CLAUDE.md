@@ -222,6 +222,10 @@ version — both are maintained by release-please, never edit by hand):
   — reusing the eager tag — then rewrites notes with GitHub-generated
   ones, excluding non-release-triggering PR types: the in-app update
   dialog renders the release body, so only user-facing changes appear).
+  Each `publish-tauri` matrix job also attests its bundles via
+  `actions/attest-build-provenance` and uploads the resulting
+  `*.intoto.jsonl` provenance to the release (Scorecard
+  Signed-Releases, #1018).
 - Release-triggering commit types are `feat:`, `fix:`, `perf:`, and
   `revert:`. Changes with no end-user impact (dev-only code, CI,
   tooling, docs) must use a non-triggering type (`chore:`, `style:`,
