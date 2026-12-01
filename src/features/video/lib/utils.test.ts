@@ -1,3 +1,4 @@
+import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -6,6 +7,25 @@ import {
   extractVideoId,
   normalizeFilename,
 } from './utils'
+
+const bvid = fc.stringMatching(/^[a-zA-Z0-9]{1,20}$/)
+const epId = fc.stringMatching(/^\d{1,10}$/)
+const FORBIDDEN = /[\\/:*?"<>|]/
+// Why: built from raw char codes because fc.string cannot produce lone surrogates, which this domain deliberately includes
+const anyUtf16 = fc
+  .array(fc.integer({ min: 0, max: 0xffff }))
+  .map((units) => String.fromCharCode(...units))
+// Why: prefixes keep inputs on the regex extraction path; bare random strings are rejected by new URL before extraction runs
+const urlInput = fc
+  .tuple(
+    fc.constantFrom(
+      '',
+      'https://www.bilibili.com/video/',
+      'https://www.bilibili.com/bangumi/play/ep',
+    ),
+    anyUtf16,
+  )
+  .map(([prefix, suffix]) => prefix + suffix)
 
 describe('extractContentId', () => {
   it('extracts a bvid from a video URL', () => {
@@ -59,6 +79,41 @@ describe('extractContentId', () => {
     expect(extractContentId('not-a-url')).toBeNull()
     expect(extractContentId('')).toBeNull()
   })
+
+  it('reads the video id back from any buildVideoUrl output', () => {
+    fc.assert(
+      fc.property(bvid, fc.integer(), (id, page) => {
+        expect(extractContentId(buildVideoUrl(id, page))).toEqual({
+          type: 'video',
+          id,
+        })
+      }),
+    )
+  })
+
+  it('reads a bangumi episode id back for any numeric epId', () => {
+    fc.assert(
+      fc.property(epId, (id) => {
+        expect(
+          extractContentId(`https://www.bilibili.com/bangumi/play/ep${id}`),
+        ).toEqual({ type: 'bangumi', epId: id })
+      }),
+    )
+  })
+
+  it('never throws and only returns well-formed ids for any input', () => {
+    fc.assert(
+      fc.property(urlInput, (url) => {
+        const out = extractContentId(url)
+        if (out === null) return
+        if (out.type === 'bangumi') {
+          expect(out.epId).toMatch(/^\d+$/)
+        } else {
+          expect(out.id).toMatch(/^[a-zA-Z0-9]+$/)
+        }
+      }),
+    )
+  })
 })
 
 describe('extractVideoId', () => {
@@ -77,6 +132,14 @@ describe('extractVideoId', () => {
   it('is a plain regex over the string (no URL parsing)', () => {
     expect(extractVideoId('/video/BV1abc')).toBe('BV1abc')
   })
+
+  it('round-trips the video id for any page number', () => {
+    fc.assert(
+      fc.property(bvid, fc.integer(), (id, page) => {
+        expect(extractVideoId(buildVideoUrl(id, page))).toBe(id)
+      }),
+    )
+  })
 })
 
 describe('normalizeFilename', () => {
@@ -90,6 +153,24 @@ describe('normalizeFilename', () => {
 
   it('strips backslashes and forward slashes', () => {
     expect(normalizeFilename('a\\b/c')).toBe('abc')
+  })
+
+  it('strips every forbidden character from any input', () => {
+    fc.assert(
+      fc.property(fc.string(), (name) => {
+        expect(normalizeFilename(name)).not.toMatch(FORBIDDEN)
+      }),
+    )
+  })
+
+  it('ignores case for any input', () => {
+    fc.assert(
+      fc.property(fc.string(), (name) => {
+        expect(normalizeFilename(name)).toBe(
+          normalizeFilename(name.toLowerCase()),
+        )
+      }),
+    )
   })
 })
 
