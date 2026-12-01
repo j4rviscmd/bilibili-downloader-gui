@@ -4,7 +4,7 @@ share = ["references/"]
 
 [finish]
 commands = [
-  # Why: `|| true` keeps a missing codebase-memory-mcp CLI from failing `forest finish` (PR #771)
+  # Why: `|| true` keeps a missing codebase-memory-mcp CLI from failing `foresto finish` (PR #771)
   "codebase-memory-mcp cli --quiet index_repository --repo-path . || true",
   # Why: the excalidraw MCP server (not this repo) scatters excalidraw.log into the
   # session cwd, .worktrees/, and public/ (Vite publicDir — a stray log there
