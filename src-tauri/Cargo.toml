@@ -47,7 +47,14 @@ url = "2"
 percent-encoding = "2"
 tokio = { version = "1.47.1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["rt"] }
-octocrab = "0.48"
+# Why: default-features = false drops octocrab's jwt feature: the app only makes
+# two unauthenticated GETs (handlers/github.rs, handlers/updater.rs) and never
+# authenticates as a GitHub App, so jsonwebtoken and its RSA/P-256/Ed25519
+# crypto stack (rsa, crypto-bigint, curve25519-dalek — carriers of open OSV
+# findings) leave Cargo.lock. The seven features mirror octocrab 0.54's default
+# set minus jwt-aws-lc-rs; naming them explicitly means a renamed feature fails
+# the build instead of silently changing behavior.
+octocrab = { version = "0.54", default-features = false, features = ["follow-redirect", "retry", "rustls", "timeout", "tracing", "default-client", "rustls-ring"] }
 semver = "0.11"
 xz2 = { version = "0.1.7", features = ["static"] }
 flate2 = "1"

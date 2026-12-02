@@ -1,0 +1,38 @@
+# OSV findings ignored on purpose for src-tauri/Cargo.lock (Scorecard's
+# Vulnerabilities check is binary: one open finding in any lockfile scores 0).
+# Every entry is a finding no dependency update can remove in the current
+# design; delete an entry once its removal condition, stated in `reason`, lands.
+# CAUTION: the key is `IgnoredVulns` — an unknown key makes osv-scanner skip
+# the whole file, so re-run the scan after editing and check stderr.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+reason = "Direct runtime dependency: chrono 0.4.45 is the newest release and the advisory has no fixed version (unmaintained). Migrating to another date library is a separate change, not an update."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2025-0057"
+reason = "Build-time only: unmaintained fxhash 0.2.1 comes from selectors 0.24 via kuchikiki in tauri-utils (HTML/CSS parsing for CSP injection). tauri-utils 2.11.0 still depends on it; removed when tauri-utils drops kuchikiki."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0097"
+reason = "Build-time only: rand 0.7.3 (unsound only with a custom logger using rand::rng()) comes from phf_generator 0.8 inside phf_codegen 0.8, a build-dependency of selectors 0.24 in tauri-utils, and is never linked into the app. Fixes exist only for rand 0.8.6+ / 0.9.3+ / 0.10.1+; tauri-utils 2.11.0 still selects 0.7."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0429"
+reason = "Linux builds only (gtk 0.18 under tauri): the unsound glib::VariantStrIter is not used by this app. Fixed in glib 0.20 (gtk 0.19, tauri 2.13); tauri stays pinned to ~2.12 until the Linux cookie-injection code moves to webkit2gtk 3 (#1020)."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0370"
+reason = "Linux builds only, build-time only: unmaintained proc-macro crate behind glib-macros 0.18 / gtk3-macros 0.18. Removed with the tauri 2.13 migration (#1020)."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370"
+reason = "Linux builds only (desktop portal / D-Bus): unmaintained zvariant 5.6.0 comes from zbus 5.9 under tauri-plugin-opener and tauri-plugin-single-instance. The latest releases (opener 2.7.3, single-instance 2.5.5) still require zbus ^5.9; removed when the plugins move to zbus 6."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371"
+reason = "Linux builds only: unmaintained zbus_names 4.2.0, same path as RUSTSEC-2026-0370 (zbus 5.9 under tauri-plugin-opener / tauri-plugin-single-instance). Removed when the plugins move to zbus 6."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372"
+reason = "Linux builds only: unmaintained zvariant_derive 5.6.0 (proc-macro), same path as RUSTSEC-2026-0370 (zbus 5.9 under tauri-plugin-opener / tauri-plugin-single-instance). Removed when the plugins move to zbus 6."
