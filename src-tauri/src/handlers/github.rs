@@ -85,7 +85,7 @@ mod tests {
         // (`url`, `html_url`, and all `owner.*` URLs once `owner` is present) is
         // `url::Url` and only parses absolute URLs, so a minimal or relative-URL
         // body fails deserialization before the count is read
-        // (octocrab 0.42 src/models.rs, Repository/Author fields).
+        // (octocrab 0.48 src/models.rs, Repository/Author fields).
         Mock::given(method("GET"))
             .and(path("/repos/j4rviscmd/bilibili-downloader-gui"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
@@ -116,6 +116,24 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(stars, 42);
+    }
+
+    #[tokio::test]
+    async fn outgoing_request_carries_user_agent() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/repos/o/r"))
+            .respond_with(ResponseTemplate::new(404))
+            .mount(&server)
+            .await;
+
+        let _ = fetch_repo_stars_with(&mock_client(&server.uri()), "o", "r").await;
+
+        let requests = server.received_requests().await.unwrap();
+        assert!(
+            requests[0].headers.get("user-agent").is_some(),
+            "GitHub rejects requests without a User-Agent header"
+        );
     }
 
     #[tokio::test]

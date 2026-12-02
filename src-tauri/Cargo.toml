@@ -26,7 +26,10 @@ tauri-build = { version = "2", features = [] }
 # unstable: gates Window::add_child (multiple webviews in one window), used
 # by the preview overlay (handlers/preview_embed.rs) to embed the player
 # page in the main window instead of a separate OS window.
-tauri = { version = "2", features = ["macos-private-api", "unstable"] }
+# Why: pinned to ~2.12 — tauri 2.13 moves Linux to webkit2gtk ^3 / gtk ^0.19
+# and no longer type-checks against our webkit2gtk =2.0.2 / gio 0.18
+# cookie-injection code. Lift the pin together with that migration.
+tauri = { version = "~2.12", features = ["macos-private-api", "unstable"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
@@ -44,30 +47,34 @@ url = "2"
 percent-encoding = "2"
 tokio = { version = "1.47.1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["rt"] }
-octocrab = "0.42"
+octocrab = "0.48"
 semver = "0.11"
 xz2 = { version = "0.1.7", features = ["static"] }
 flate2 = "1"
 tar = "0.4.44"
 zip = "9.0.0"
-rusqlite = { version = "0.31", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 tauri-plugin-process = "2"
 futures = "0.3.31"
 once_cell = "1.18.0"
 # Why: inter-process file locking (flock / LockFileEx) for the multi-process
 # safe JSON stores and download reservation files (issue #560).
 fs2 = "0.4"
-rand = "0.9"
-# Why: rsa 0.9 still requires rand_core 0.6 for its Rng arguments; rand 0.9
-# uses rand_core 0.9. rsa encryption therefore takes rand_core::OsRng (0.6)
-# directly instead of a rand 0.9 rng.
-rand_core = "0.6"
+# Why: rsa 0.10 takes a rand_core 0.10 TryCryptoRng and rand_core 0.10 no
+# longer ships OsRng, so the RSA-OAEP cookie-refresh call
+# (handlers/qr_login.rs) uses rand::rngs::SysRng and the direct rand_core
+# dependency is gone.
+rand = "0.10"
 chrono = "0.4"
 md5 = "0.7"
 qrcode = "0.14"
-image = "0.25"
+# Why: our only direct use is the QR code PNG encode; default-features=false
+# drops the default format set (ravif → rav1e → paste, core2) from this
+# crate's requirements. tauri-plugin-mcp-bridge still enables jpeg, so
+# non-png formats remain in the lockfile.
+image = { version = "0.25", default-features = false, features = ["png"] }
 base64 = "0.22"
-rsa = "0.9"
+rsa = "0.10"
 sha2 = "0.10"
 base16ct = { version = "0.2", features = ["alloc"] }
 num-bigint = "0.4.6"
@@ -158,7 +165,7 @@ gio = "0.18"
 tempfile = "3"
 wiremock = "0.6"
 tokio = { version = "1", features = ["test-util"] }
-tauri = { version = "2", features = ["test"] }
+tauri = { version = "~2.12", features = ["test"] }
 serial_test = "4.0.1"
 
 # Why: `coverage` cfg is set only by the ci.yml coverage job's

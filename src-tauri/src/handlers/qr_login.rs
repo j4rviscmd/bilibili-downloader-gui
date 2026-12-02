@@ -1105,8 +1105,7 @@ pub(crate) async fn check_cookie_refresh_with(
 /// Returns an error if the public key fails to parse or encryption fails.
 fn generate_correspond_path(timestamp: i64) -> Result<String, String> {
     use base16ct::lower::encode_string;
-    use rsa::{pkcs8::DecodePublicKey, Oaep};
-    use sha2::Sha256;
+    use rsa::{pkcs8::DecodePublicKey, sha2::Sha256, Oaep};
 
     // Bilibili's RSA public key in PEM format (64-char line wrapping per RFC 7468)
     // Source: Bilibili passport web login page
@@ -1119,20 +1118,19 @@ fn generate_correspond_path(timestamp: i64) -> Result<String, String> {
         "-----END PUBLIC KEY-----\n"
     );
 
-    let public_key = rsa::RsaPublicKey::from_public_key_pem(public_key_pem)
+    let public_key = rsa::PublicKey::from_public_key_pem(public_key_pem)
         .map_err(|e| format!("Failed to parse public key: {}", e))?;
 
     let message = format!("refresh_{}", timestamp);
     log::debug!("[BE] Encrypting message: {}", message);
 
-    let padding = Oaep::new::<Sha256>();
+    let padding = Oaep::<Sha256>::new();
 
-    // Why: rsa 0.9 implements its Rng argument against rand_core 0.6, while
-    // our direct rand dependency is 0.9 (rand_core 0.9). OsRng from rand_core
-    // 0.6 satisfies rsa directly and is the recommended entropy source for
-    // RSA padding anyway.
+    // Why: rsa 0.10 implements its Rng argument against rand_core 0.10, which
+    // no longer ships OsRng. rand 0.10's SysRng is the OS entropy source and
+    // the recommended one for RSA padding anyway.
     let encrypted = public_key
-        .encrypt(&mut rand_core::OsRng, padding, message.as_bytes())
+        .encrypt(&mut rand::rngs::SysRng, padding, message.as_bytes())
         .map_err(|e| format!("Failed to encrypt: {}", e))?;
 
     Ok(encode_string(&encrypted))
@@ -1570,8 +1568,18 @@ mod tests {
         let result = generate_qr_code_with(&wiremock_api(&server), &wiremock_api(&server))
             .await
             .unwrap();
-        assert!(result.qr_code_image.starts_with("data:image/png;base64,"));
+        let b64 = result
+            .qr_code_image
+            .strip_prefix("data:image/png;base64,")
+            .expect("png data url prefix");
         assert_eq!(result.qrcode_key, "key-123");
+        let img = image::load_from_memory(&STANDARD.decode(b64).unwrap()).unwrap();
+        let luma: Vec<u8> = img.to_luma8().pixels().map(|p| p.0[0]).collect();
+        assert_ne!(
+            luma.iter().min(),
+            luma.iter().max(),
+            "payload must decode to an image with both dark and light modules"
+        );
 
         // The generate request must carry the pre-fetched buvid cookie
         let requests = server.received_requests().await.unwrap();
