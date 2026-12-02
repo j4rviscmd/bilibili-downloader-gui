@@ -210,9 +210,10 @@ async function selectLowestVideoQuality(index: number): Promise<string> {
   const scope = `[data-part-index="${index}"]`
   // Radios only render once the real per-part quality fetch resolves
   // (the options accordion shows a loading skeleton until then).
-  await (
-    await browser.$(`${scope} [id^="vq-"]`)
-  ).waitForExist({ timeout: 30_000 })
+  await browser.waitUntil(
+    async () => (await browser.$$(`${scope} [id^="vq-"]`)).length > 0,
+    { timeout: 30_000, timeoutMsg: 'expected video-quality radios' },
+  )
   let lowest: string | null = null
   for (const radio of await browser.$$(`${scope} [id^="vq-"]`)) {
     const id = (await radio.getAttribute('id')) ?? ''
@@ -347,7 +348,9 @@ describe('local real API: keyword search to download', () => {
     expect(cards.length, 'search result cards').to.be.at.least(1)
     // Real covers come from the CDN — a mock leak would serve the
     // fixture origin instead.
-    const thumbSrc = await (await grid.$('li button img')).getAttribute('src')
+    const thumbSrc = await (
+      await grid.$$('li button img')
+    )[0].getAttribute('src')
     expect(thumbSrc ?? '', 'real CDN cover').to.include('hdslb.com')
     await saveScreenshot('local', 'vs-01-search-results')
   })

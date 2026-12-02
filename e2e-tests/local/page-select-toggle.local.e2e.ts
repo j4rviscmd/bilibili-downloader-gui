@@ -73,8 +73,11 @@ async function pageCardStates(): Promise<boolean[]> {
 async function waitForPageStart(start: number): Promise<void> {
   await browser.waitUntil(
     async () => {
-      const first = await browser.$('[data-part-list] [data-part-index]')
-      return (await first.getAttribute('data-part-index')) === String(start)
+      const cards = await browser.$$('[data-part-list] [data-part-index]')
+      return (
+        cards.length > 0 &&
+        (await cards[0].getAttribute('data-part-index')) === String(start)
+      )
     },
     {
       timeout: 15_000,
@@ -95,11 +98,10 @@ async function waitForPageStart(start: number): Promise<void> {
 async function waitForFullPage(start: number): Promise<void> {
   await browser.waitUntil(
     async () => {
-      const first = await browser.$('[data-part-list] [data-part-index]')
       const cards = await browser.$$('[data-part-list] [data-part-index]')
       return (
-        (await first.getAttribute('data-part-index')) === String(start) &&
-        (await cards.length) === PARTS_PER_PAGE
+        (await cards.length) === PARTS_PER_PAGE &&
+        (await cards[0].getAttribute('data-part-index')) === String(start)
       )
     },
     {

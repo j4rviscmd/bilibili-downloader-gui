@@ -19,6 +19,10 @@ Requires **Node.js 20+**, **Rust (stable)**, and the platform-specific
 [Tauri prerequisites](https://tauri.app/start/prerequisites/) (Xcode CLT
 on macOS, MSVC Build Tools + WebView2 on Windows).
 
+The E2E suite (`e2e-tests/`, WebdriverIO 10) needs a newer Node.js:
+22.23.4+ on the 22.x line, 24.22.1+ on the 24.x line, or 26.12.1+ on
+the 26.x line.
+
 ```bash
 npm install && npm run tauri dev
 ```
