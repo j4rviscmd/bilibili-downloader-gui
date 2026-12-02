@@ -12,6 +12,7 @@ code rules.
 - [Code Style](#code-style)
 - [Testing](#testing)
 - [macOS Release Signing](#macos-release-signing)
+- [Dependency Vulnerability Ignores](#dependency-vulnerability-ignores)
 
 ## Getting Started
 
@@ -276,6 +277,26 @@ still not notarized.
 
   ```bash
   APPLE_SIGNING_IDENTITY="bilibili-downloader-gui Release Signing" npm run tauri build
+  ```
+
+## Dependency Vulnerability Ignores
+
+`src-tauri/osv-scanner.toml` lists the OSV findings that are ignored on
+purpose. It sits next to the `Cargo.lock` it applies to — an
+`osv-scanner.toml` only covers lockfiles in its own directory. Scorecard's
+Vulnerabilities check is binary (one open finding in any lockfile scores 0) and honors this file.
+
+- Ignore a finding only when no dependency update can remove it in the
+  current design. If an update removes it, update instead.
+- State the reachability and the condition that removes the entry in
+  `reason`, then delete the entry once that condition lands. Do not set
+  `ignoreUntil`: an expired entry silently turns the daily Scorecard run
+  back to 0.
+- The key is `[[IgnoredVulns]]`. An unknown key makes osv-scanner skip the
+  whole file, so check stderr after editing:
+
+  ```bash
+  osv-scanner scan --lockfile package-lock.json --lockfile e2e-tests/package-lock.json --lockfile docs/package-lock.json --lockfile src-tauri/Cargo.lock
   ```
 
 ---
