@@ -27,7 +27,6 @@ import { expect } from 'chai'
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { ChainablePromiseElement } from 'webdriverio'
 import {
   ensureScreenshotDir,
   saveScreenshot,
@@ -334,11 +333,6 @@ function noNativeLabel(text: string): boolean {
 }
 
 /** Opens the batch subtitle dropdown (structural testid on the trigger). */
-// Why: webdriverio v9 types `await browser.$()` as ChainablePromiseElement,
-// which is not assignable to WebdriverIO.Element (element props like `parent`
-// are Promises in v9), so the former explicit Element annotations stopped
-// compiling — the return type is inferred and the helper params below use
-// ChainablePromiseElement (webdriverio 9.27.0, e2e-tests/package-lock.json).
 async function openBatchSubtitleMenu() {
   const trigger = await browser.$('[data-testid="batch-subtitle-trigger"]')
   await trigger.waitForExist({ timeout: 10_000 })
@@ -364,7 +358,7 @@ async function openBatchSubtitleMenu() {
 
 /** Clicks a batch mode item (off/soft/hard) inside the open menu. */
 async function clickBatchMode(
-  menu: ChainablePromiseElement,
+  menu: WebdriverIO.Element,
   mode: 'off' | 'soft' | 'hard',
 ): Promise<void> {
   await (await menu.$(`[data-testid="batch-submode-${mode}"]`)).click()
@@ -372,7 +366,7 @@ async function clickBatchMode(
 
 /** Waits until the batch subtitle trigger summary matches `pred`. */
 async function waitForBatchSummary(
-  trigger: ChainablePromiseElement,
+  trigger: WebdriverIO.Element,
   pred: (text: string) => boolean,
   msg: string,
 ): Promise<void> {

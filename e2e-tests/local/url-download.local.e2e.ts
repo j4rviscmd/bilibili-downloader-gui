@@ -278,9 +278,10 @@ async function selectLowestVideoQuality(index: number): Promise<string> {
   const scope = `[data-part-index="${index}"]`
   // Radios only render once the real per-part quality fetch resolves
   // (the options accordion shows a loading skeleton until then).
-  await (
-    await browser.$(`${scope} [id^="vq-"]`)
-  ).waitForExist({ timeout: 30_000 })
+  await browser.waitUntil(
+    async () => (await browser.$$(`${scope} [id^="vq-"]`)).length > 0,
+    { timeout: 30_000, timeoutMsg: 'expected video-quality radios' },
+  )
   let lowest: string | null = null
   for (const radio of await browser.$$(`${scope} [id^="vq-"]`)) {
     const id = (await radio.getAttribute('id')) ?? ''
@@ -417,11 +418,10 @@ describe('local real API: URL fetch to download', () => {
     // (tiers the account cannot fetch render disabled).
     await openPartOptions(1)
     const scope = `[data-part-index="1"]`
-    await (
-      await browser.$(`${scope} [id^="vq-"]`)
-    ).waitForExist({
-      timeout: 15_000,
-    })
+    await browser.waitUntil(
+      async () => (await browser.$$(`${scope} [id^="vq-"]`)).length > 0,
+      { timeout: 15_000, timeoutMsg: 'expected video-quality radios' },
+    )
     let topId = -1
     let topLabel = ''
     for (const radio of await browser.$$(`${scope} [id^="vq-"]`)) {
@@ -676,10 +676,11 @@ describe('local real API: URL fetch to download', () => {
     await hardRadio.waitForExist({ timeout: 10_000 })
     await hardRadio.click()
     // Pick the first language radio of the hard group.
-    const firstHardLang = await browser.$(
-      '[data-part-index="0"] [id^="sub-hard-"]',
+    const hardLangs = '[data-part-index="0"] [id^="sub-hard-"]'
+    const firstHardLang = await browser.waitUntil(
+      async () => (await browser.$$(hardLangs))[0] || false,
+      { timeout: 10_000, timeoutMsg: 'expected hard-sub language radios' },
     )
-    await firstHardLang.waitForExist({ timeout: 10_000 })
     await firstHardLang.click()
 
     const before = listMp4s(downloadEnv?.outputDir as string)
@@ -760,10 +761,11 @@ describe('local real API: URL fetch to download', () => {
     const grid = await browser.$('[data-testid="video-card-grid"]')
     await grid.waitForExist({ timeout: 30_000 })
 
-    const firstCard = await browser.$(
-      '[data-testid="video-card-grid"] li button',
+    const cardSelector = '[data-testid="video-card-grid"] li button'
+    const firstCard = await browser.waitUntil(
+      async () => (await browser.$$(cardSelector))[0] || false,
+      { timeout: 10_000, timeoutMsg: 'expected video cards' },
     )
-    await firstCard.waitForExist({ timeout: 10_000 })
     await firstCard.click()
     const list = await browser.$(S.DATA_PART_LIST)
     await list.waitForExist({ timeout: 30_000 })
