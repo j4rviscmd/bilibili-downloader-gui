@@ -5,7 +5,14 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  font-family: 'Noto Sans JP', system-ui, Avenir, Helvetica, Arial, sans-serif;
+  /* Default (Latin-script) font stack. The per-language stacks below
+     override --app-font through html:lang(...), so it is declared on the
+     root and every element inherits it. src/i18n/index.ts keeps
+     document.documentElement.lang in sync with the active UI language. */
+  --app-font:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  font-family: var(--app-font);
   font-size: 14px;
   line-height: 1.5;
   font-weight: 400;
@@ -18,6 +25,36 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Per-language default fonts. Set on the root, so the whole UI inherits the
+   active language's stack; switching <html lang> re-targets it instantly.
+   The Tailwind `font-sans` utility reads the same --app-font (see @theme
+   inline below). Stacks mirror the docs site (docs/src/styles/global.css):
+   the first installed system font for each language wins, with Noto Sans
+   CJK only as a cross-platform fallback. */
+html:lang(zh) {
+  --app-font:
+    system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+}
+html:lang(ja) {
+  --app-font:
+    system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans',
+    'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Noto Sans CJK JP',
+    'Yu Gothic UI', Meiryo, sans-serif;
+}
+html:lang(ko) {
+  --app-font:
+    system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo',
+    'Malgun Gothic', 'Noto Sans KR', sans-serif;
+}
+html:lang(en),
+html:lang(es),
+html:lang(fr) {
+  --app-font:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
 }
 
 /* Design tokens only (html-element styling lives in the :root block
@@ -66,11 +103,11 @@
 }
 
 @theme inline {
-  /* Caution: In Tailwind v4 this token drives the `font-sans` utility and
-     theme font defaults. It must stay in sync with the :root font-family
-     above so utility-driven elements pick up Noto Sans JP too; updating only
-     one leaves Tailwind-styled components on the fallback stack. */
-  --font-sans: 'Noto Sans JP', system-ui, Avenir, Helvetica, Arial, sans-serif;
+  /* In Tailwind v4 this token drives the `font-sans` utility. Point it at
+     --app-font — the same variable used by :root and the html:lang(...)
+     stacks — so utility-styled elements follow the active language's font
+     instead of the fallback stack. */
+  --font-sans: var(--app-font);
   --color-brand: var(--brand);
   --color-brand-strong: var(--brand-strong);
   --color-brand-foreground: var(--brand-foreground);
