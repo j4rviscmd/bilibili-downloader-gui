@@ -1,4 +1,5 @@
 import type { Video } from '@/features/video'
+import { formatDate } from '@/features/video-search/lib/formatDate'
 import { formatDuration } from '@/features/video-search/lib/formatDuration'
 import {
   Tooltip,
@@ -17,15 +18,6 @@ function formatCount(n: number): string {
     return `${(n / 100_000_000).toFixed(1).replace(/\.0$/, '')}億`
   if (n >= 10_000) return `${(n / 10_000).toFixed(1).replace(/\.0$/, '')}万`
   return String(n)
-}
-
-/** yyyy/mm/dd from a unix-seconds timestamp. */
-function formatDate(unix: number): string {
-  return new Date(unix * 1000).toLocaleDateString('ja-JP', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  })
 }
 
 /**

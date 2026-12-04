@@ -5400,6 +5400,7 @@ mod tests {
         let ok = parse_search_response(&search_ok_body().to_string(), 1).unwrap();
         assert_eq!(ok.entries.len(), 1, "ad row filtered");
         assert_eq!(ok.entries[0].typeid, "193");
+        assert_eq!(ok.entries[0].pubdate, Some(1590000000));
 
         let err = parse_search_response(r#"{"code":-412,"message":"blocked"}"#, 1).unwrap_err();
         assert_eq!(err, "ERR::RATE_LIMITED");
@@ -5428,7 +5429,8 @@ mod tests {
                         "stat": { "view": 2465053 },
                         "duration": 138,
                         "tid": 250,
-                        "tname": "出行"
+                        "tname": "出行",
+                        "pubdate": 1722060600
                     },
                     // Ad/interference row: empty bvid is filtered out.
                     { "bvid": "", "title": "ad" }
@@ -5450,6 +5452,7 @@ mod tests {
         assert_eq!(e.duration, 138, "popular duration is already seconds");
         assert_eq!(e.typeid, "250");
         assert_eq!(e.typename, "出行");
+        assert_eq!(e.pubdate, Some(1722060600));
 
         let last = parse_popular_response(
             r#"{"code":0,"message":"0","data":{"list":[],"no_more":true}}"#,
@@ -5509,7 +5512,8 @@ mod tests {
         serde_json::json!({"code": 0, "message": "0", "data": {"item": [
             {"goto": "av", "bvid": "BV1rec0", "title": "Rec 0",
              "pic": "http://i0.hdslb.com/bfs/a.jpg", "duration": 100,
-             "owner": {"name": "up0"}, "stat": {"view": 1000}},
+             "owner": {"name": "up0"}, "stat": {"view": 1000},
+             "pubdate": 1522205992},
             {"goto": "av", "bvid": "BV1rec1", "title": "Rec 1",
              "pic": "http://i0.hdslb.com/bfs/b.jpg", "duration": 200,
              "owner": {"name": "up1"}, "stat": {"view": 2000}},
@@ -5551,6 +5555,8 @@ mod tests {
         assert_eq!(res[2].cover, "https://i0.hdslb.com/bfs/c.jpg");
         // feed/rcmd carries no zone info — ZoneBadge stays hidden.
         assert!(res[0].typeid.is_empty() && res[0].typename.is_empty());
+        assert_eq!(res[0].pubdate, Some(1522205992));
+        assert_eq!(res[1].pubdate, None, "row without pubdate maps to None");
     }
 
     #[test]
@@ -7945,6 +7951,7 @@ fn parse_search_response(response_text: &str, page: i64) -> Result<SearchRespons
                     duration,
                     typeid: item.typeid,
                     typename: item.typename,
+                    pubdate: item.pubdate,
                 }
             })
             .collect(),
@@ -8252,6 +8259,7 @@ fn parse_popular_response(response_text: &str, page: i64) -> Result<SearchRespon
                 duration: item.duration,
                 typeid: item.tid.to_string(),
                 typename: item.tname,
+                pubdate: item.pubdate,
             })
             .collect(),
     })
@@ -8306,6 +8314,7 @@ fn parse_home_feed_response(response_text: &str) -> Result<Vec<SearchResultEntry
             // the existing ZoneBadge-hidden behavior.
             typeid: String::new(),
             typename: String::new(),
+            pubdate: i.pubdate,
         })
         .collect())
 }

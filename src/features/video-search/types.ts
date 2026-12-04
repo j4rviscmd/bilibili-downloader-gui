@@ -43,6 +43,7 @@ export interface VideoSearchEntry {
   /** Zone display name in the source language; fallback when the tid is
    * not in the known-zones map. */
   typename: string
+  pubdate?: number | null
 }
 
 /**

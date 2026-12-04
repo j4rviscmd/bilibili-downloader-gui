@@ -6,6 +6,7 @@ import { ThumbImage } from '@/shared/ui/ThumbImage'
 import { Play } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { formatDate } from '../lib/formatDate'
 import { formatDuration } from '../lib/formatDuration'
 import { zoneKeyForTid } from '../lib/zones'
 import type { VideoSearchEntry } from '../types'
@@ -152,7 +153,7 @@ export function VideoCardGrid({
                 <span className="line-clamp-2 text-sm font-medium">
                   {entry.title}
                 </span>
-                {/* Why author + zone + play share ONE meta row on the
+                {/* Why author + zone + date + play share ONE meta row on the
                   default card — a full page (20 items / 7 grid rows) must
                   fit without a scrollbar at the default 14px app font.
                   The featured card has room beside its 117px thumbnail, so
@@ -161,6 +162,14 @@ export function VideoCardGrid({
                 <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
                   <span className="truncate">{entry.author}</span>
                   <ZoneBadge typeid={entry.typeid} typename={entry.typename} />
+                  {/* Why: the recommend feed carries `"pubdate": 0` on
+                    reference rows — treat 0 like missing/null instead of
+                    rendering 1970/01/01. */}
+                  {entry.pubdate != null && entry.pubdate > 0 && (
+                    <span className="shrink-0 tabular-nums">
+                      {formatDate(entry.pubdate)}
+                    </span>
+                  )}
                   {!featured && (
                     <span className="ml-auto shrink-0 tabular-nums">
                       {entry.play.toLocaleString()}

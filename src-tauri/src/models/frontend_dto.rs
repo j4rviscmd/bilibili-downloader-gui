@@ -256,6 +256,7 @@ pub struct SearchResultEntry {
     /// Video zone display name in the source language; the frontend maps
     /// known tids to localized names and falls back to this raw value.
     pub typename: String,
+    pub pubdate: Option<i64>,
 }
 
 /// Optional filters of the `search_videos` Tauri command.
