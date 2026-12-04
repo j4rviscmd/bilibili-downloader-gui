@@ -491,6 +491,8 @@ pub struct SearchApiResponseItem {
     /// Video zone display name in the source language (e.g. "MV").
     #[serde(default)]
     pub typename: String,
+    #[serde(default)]
+    pub pubdate: Option<i64>,
 }
 
 /// Raw body of `/x/web-interface/wbi/search/type`.
@@ -584,6 +586,8 @@ pub struct PopularApiItem {
     pub tid: i64,
     #[serde(default)]
     pub tname: String,
+    #[serde(default)]
+    pub pubdate: Option<i64>,
 }
 
 /// `owner` object of a popular feed item.
@@ -641,6 +645,8 @@ pub struct HomeFeedItem {
     pub owner: Option<PopularApiOwner>,
     #[serde(default)]
     pub stat: Option<PopularApiStat>,
+    #[serde(default)]
+    pub pubdate: Option<i64>,
     // Why: the feed response also carries `rcmd_reason` (a recommender
     // label, e.g. "高点赞量") — deliberately not modeled: it is raw
     // Chinese-only API text that cannot be routed through react-i18next
