@@ -26,6 +26,21 @@ export type SupportedLang = 'en' | 'ja' | 'fr' | 'es' | 'zh' | 'ko'
 const FALLBACK_LANG: SupportedLang = 'en'
 
 /**
+ * Mirror the active language on `<html lang>`.
+ *
+ * The per-language font stacks in src/styles/index.css are keyed on
+ * `html:lang(...)`, so this is what makes the UI font switch when the
+ * language changes. Guarded for non-DOM environments.
+ *
+ * @param lang - Active i18n language code (e.g. 'zh')
+ */
+function syncDocumentLang(lang: string | undefined): void {
+  if (typeof document !== 'undefined' && lang) {
+    document.documentElement.lang = lang
+  }
+}
+
+/**
  * Initializes the i18n instance with translation resources.
  *
  * If i18n is not yet initialized, it configures all supported languages
@@ -58,7 +73,11 @@ export function setupI18n(initialLang?: SupportedLang) {
       interpolation: { escapeValue: false },
       returnNull: false,
     })
+    // Reflect the resolved language so the per-language font stacks apply
+    // from the first frame (initial init does not go through changeLanguage).
+    syncDocumentLang(initialLang ?? FALLBACK_LANG)
   } else if (initialLang) {
+    syncDocumentLang(initialLang)
     i18n.changeLanguage(initialLang)
   }
   return i18n
@@ -76,6 +95,7 @@ export function setupI18n(initialLang?: SupportedLang) {
  * ```
  */
 export function changeLanguage(lang: SupportedLang) {
+  syncDocumentLang(lang)
   return i18n.changeLanguage(lang)
 }
 
