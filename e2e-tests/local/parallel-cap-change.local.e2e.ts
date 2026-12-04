@@ -132,8 +132,8 @@ describe('local real API: live concurrency cap changes', () => {
   let env: DownloadEnv
 
   before(async () => {
-    env = await setupDownloadEnv()
     await waitForMainUI()
+    env = await setupDownloadEnv()
   })
 
   after(async () => {
