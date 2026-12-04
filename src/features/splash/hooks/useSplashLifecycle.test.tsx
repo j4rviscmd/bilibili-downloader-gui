@@ -1,8 +1,6 @@
 /**
- * useSplashLifecycle suite (fake timers): language gate, fade path
- * (font-stall timeout), finish_splash on done.
- *
- * document.fonts.load is stubbed because happy-dom provides no FontFaceSet.
+ * useSplashLifecycle suite (fake timers): language gate, fade path,
+ * finish_splash on done.
  */
 
 import { mockInvoke, renderHookWithStore } from '@/test/test-utils'
@@ -22,17 +20,10 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
   mockInvoke.mockImplementation(() => Promise.resolve(undefined))
-  vi.stubGlobal(
-    'document',
-    Object.assign(document, {
-      fonts: { load: vi.fn().mockResolvedValue(undefined) },
-    }),
-  )
 })
 
 afterEach(() => {
   vi.useRealTimers()
-  vi.unstubAllGlobals()
 })
 
 async function flush(ms: number) {
@@ -57,7 +48,7 @@ describe('useSplashLifecycle', () => {
     expect(result.current.phase).toBe('fading')
   })
 
-  it('transitions active → fading as soon as initialize and the font resolve', async () => {
+  it('transitions active → fading as soon as initialize resolves', async () => {
     const { result } = renderHookWithStore(() => useSplashLifecycle())
     expect(result.current.phase).toBe('active')
 
@@ -82,25 +73,6 @@ describe('useSplashLifecycle', () => {
     await flush(2_100)
     expect(result.current.phase).toBe('active')
     await flush(1_050)
-    expect(result.current.phase).toBe('fading')
-  })
-
-  it('proceeds to fading when the font load stalls until its timeout', async () => {
-    vi.stubGlobal(
-      'document',
-      Object.assign(document, {
-        fonts: {
-          load: vi.fn().mockImplementation(() => new Promise(() => {})),
-        },
-      }),
-    )
-    const { result } = renderHookWithStore(() => useSplashLifecycle())
-
-    // With no minimum display floor, FONT_LOAD_TIMEOUT_MS (4s) is the only
-    // remaining bound: a slow network cannot stall startup past its timeout.
-    await flush(3_900)
-    expect(result.current.phase).toBe('active')
-    await flush(4_100)
     expect(result.current.phase).toBe('fading')
   })
 

@@ -8,22 +8,10 @@
          mirrors 403s any foreign Referer (measured 2026-10-09: none/bilibili
          = 206, app-origin localhost = 403), which killed <video> preview
          playback on those mirrors with MEDIA_ERR_SRC_NOT_SUPPORTED. Applies
-         document-wide; the remaining subresources (hdslb thumbnails, Google
-         Fonts) are Referer-insensitive. -->
+         document-wide; the remaining subresources (hdslb thumbnails) are
+         Referer-insensitive. -->
     <meta name="referrer" content="no-referrer" />
     <title>Bilibili Downloader</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <!-- Caution: crossorigin is required on THIS preconnect only. Font files
-         from fonts.gstatic.com are fetched via an anonymous CORS request, so
-         without crossorigin the preopened connection is not reused and the
-         browser opens a second one, defeating the preconnect. The
-         googleapis.com preconnect above intentionally omits it because the
-         stylesheet response is not a CORS request. (web.dev/preconnect) -->
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@100..900&display=swap"
-      rel="stylesheet"
-    />
     <script>
       ;(function () {
         var t = localStorage.getItem('ui-theme') || 'system'

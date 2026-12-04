@@ -11,7 +11,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { changeLanguage, setupI18n } from './index'
+import i18n, { changeLanguage, setupI18n } from './index'
 
 describe('i18n <html lang> sync', () => {
   let originalLang: string
@@ -41,5 +41,26 @@ describe('i18n <html lang> sync', () => {
     document.documentElement.lang = 'fr'
     setupI18n()
     expect(document.documentElement.lang).toBe('fr')
+  })
+
+  describe('when i18n is not yet initialized', () => {
+    beforeEach(() => {
+      i18n.isInitialized = false
+    })
+
+    afterEach(() => {
+      i18n.isInitialized = true
+    })
+
+    it('setupI18n falls back to en on documentElement.lang', () => {
+      document.documentElement.lang = 'fr'
+      setupI18n()
+      expect(document.documentElement.lang).toBe('en')
+    })
+
+    it('setupI18n mirrors initialLang on documentElement.lang', () => {
+      setupI18n('ko')
+      expect(document.documentElement.lang).toBe('ko')
+    })
   })
 })

@@ -86,8 +86,8 @@ describe('local real API: parallel part downloads', () => {
   let env: DownloadEnv
 
   before(async () => {
-    env = await setupDownloadEnv()
     await waitForMainUI()
+    env = await setupDownloadEnv()
   })
 
   after(async () => {
