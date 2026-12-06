@@ -170,10 +170,12 @@ jobs:
         with:
           ref: ${{ needs.release-please.outputs.ref }}
 
+      # Why the Node version is a literal, not .nvmrc: recovery can check out
+      # a released commit that predates .nvmrc.
       - name: Setup Node.js (fixed)
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 20.x
+          node-version: 24.x
           cache: npm
 
       - name: Install Rust (stable)

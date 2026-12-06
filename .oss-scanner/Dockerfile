@@ -3,7 +3,7 @@
 # the project offline — every dependency (apt, npm, crates) must be fetched
 # by these RUN layers.
 # Why this dep list: mirrors .github/workflows/ci.yml rust jobs (ubuntu-latest,
-# Node 20, Rust stable, same Tauri apt packages) so the audited build matches
+# Node 24, Rust stable, same Tauri apt packages) so the audited build matches
 # what CI validates.
 # Why pinned toolchains (digest / SHA256 instead of `curl | bash` setup
 # scripts): the base image and both toolchains are verified before use, so
@@ -12,7 +12,7 @@
 # static.rust-lang.org/dist/<file>.sha256.
 FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 
-ARG NODE_VERSION=20.20.2
+ARG NODE_VERSION=24.23.0
 ARG RUST_VERSION=1.100.1
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -34,12 +34,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libglib2.0-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Node 20 (package.json engines: node >=20, npm >=10): official tarball from
-# nodejs.org, SHA256 verified before extracting (per build architecture).
+# Node 24 (package.json engines: node >=24.22.1, npm >=10): official tarball
+# from nodejs.org, SHA256 verified before extracting (per build architecture).
 RUN set -eu; \
     case "$(dpkg --print-architecture)" in \
-      amd64) node_arch=x64;   node_sha256=df770b2a6f130ed8627c9782c988fda9669fa23898329a61a871e32f965e007d ;; \
-      arm64) node_arch=arm64; node_sha256=73093db209e4e9e09dd7d15a47aeaab1b74833830df03efa5f942a1122c5fa71 ;; \
+      amd64) node_arch=x64;   node_sha256=2fc22187ff0f84142061112bb34fa8e1f5161172f0735b8aa98ba45917fa2369 ;; \
+      arm64) node_arch=arm64; node_sha256=2887a787e600588c0bac69748f8544b5627aff1e6957634225e6f59940297d7b ;; \
       *) echo "unsupported architecture: $(dpkg --print-architecture)" >&2; exit 1 ;; \
     esac; \
     curl -fsSL -o /tmp/node.tar.xz \

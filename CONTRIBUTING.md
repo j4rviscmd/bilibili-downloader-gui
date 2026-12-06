@@ -16,13 +16,15 @@ code rules.
 
 ## Getting Started
 
-Requires **Node.js 20+**, **Rust (stable)**, and the platform-specific
+Requires **Node.js 24.22.1+**, **Rust (stable)**, and the platform-specific
 [Tauri prerequisites](https://tauri.app/start/prerequisites/) (Xcode CLT
 on macOS, MSVC Build Tools + WebView2 on Windows).
 
-The E2E suite (`e2e-tests/`, WebdriverIO 10) needs a newer Node.js:
-22.23.4+ on the 22.x line, 24.22.1+ on the 24.x line, or 26.12.1+ on
-the 26.x line.
+The repo pins the 24.x line in `.nvmrc`; version managers such as fnm and
+nvm pick it up (`fnm use` / `nvm use`), and the workflows read the same
+file. 24.22.1 is the floor required by the E2E suite (`e2e-tests/`,
+WebdriverIO 10). `npm` refuses to install on older Node because `.npmrc`
+sets `engine-strict`.
 
 ```bash
 npm install && npm run tauri dev
