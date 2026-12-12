@@ -106,7 +106,7 @@ log = "0.4"
 # uses webview2-com 0.39, but the latest crates.io release (0.2.3) still pins
 # 0.38 and fails to compile on Windows. Upstream main has the 0.39 bump; pin
 # it by rev until a 0.2.4+ registry release exists, then revert to "0.2".
-tauri-plugin-webdriver = { git = "https://github.com/Choochmeque/tauri-plugin-webdriver", rev = "b94eb81c9d4359cefdde15bd74d0f7d8a00065b6" }
+tauri-plugin-webdriver = { git = "https://github.com/Choochmeque/tauri-plugin-webdriver", rev = "155eb969282a32aa82ab56d8feedcab2d4e205a7" }
 tauri-plugin-mcp-bridge = "0.13"
 
 [target.'cfg(windows)'.dependencies]
