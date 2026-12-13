@@ -425,7 +425,7 @@ fn titlebar_inset_physical(main: &tauri::Window, scale: f64) -> Result<i32, Stri
             }
             let ns: &NSWindow = unsafe { &*(raw as *const NSWindow) };
             let frame = ns.frame();
-            let layout = unsafe { ns.contentLayoutRect() };
+            let layout = ns.contentLayoutRect();
             // Why: frame()/contentLayoutRect() report AppKit points,
             // not physical px — multiplying by scale is the
             // points→physical conversion.
