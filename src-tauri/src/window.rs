@@ -126,8 +126,11 @@ fn splash_url(language: Option<&str>, theme: Option<Theme>, preset: Option<&str>
 /// `transparent(true)` makes the OS window background transparent so the
 /// frontend can render rounded corners (via CSS `border-radius`): without it
 /// the area outside the rounded corners would be filled by the opaque window
-/// background and the rounded shape wouldn't be visible. The native window
-/// shadow still follows the rounded outline via the default `shadow(true)`.
+/// background and the rounded shape wouldn't be visible. On macOS the default
+/// `shadow(true)` keeps the native drop shadow, which follows the rounded
+/// outline. Windows opts out of that shadow (`shadow(false)` below): there it
+/// comes from the DWM window frame, whose opaque white backing shows through
+/// the transparent corners as white wedges.
 // Why coverage(off): OS window creation via WebviewWindowBuilder; needs a real event loop and display — injection cost outweighs value (issue #646 policy 4).
 #[cfg_attr(coverage, coverage(off))]
 pub fn create_splash_window(
@@ -137,7 +140,7 @@ pub fn create_splash_window(
     preset: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let url = splash_url(language.as_deref(), theme, preset);
-    let _splash = WebviewWindowBuilder::new(app, "splash", WebviewUrl::App(url.into()))
+    let builder = WebviewWindowBuilder::new(app, "splash", WebviewUrl::App(url.into()))
         .title(window_title(&app.package_info().version.to_string()))
         .theme(theme.or(Some(Theme::Light)))
         .inner_size(SPLASH_WIDTH, SPLASH_HEIGHT)
@@ -155,8 +158,10 @@ pub fn create_splash_window(
         // Why: wry activates a window at creation time on Windows
         // (MoveFocus); in E2E background mode even that single activation
         // must not happen for the splash (issue #977).
-        .focused(!is_e2e_background())
-        .build()?;
+        .focused(!is_e2e_background());
+    #[cfg(target_os = "windows")]
+    let builder = builder.shadow(false);
+    builder.build()?;
     Ok(())
 }
 
