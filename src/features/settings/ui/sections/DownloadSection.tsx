@@ -220,12 +220,14 @@ export function DownloadSection() {
       <SettingRow
         label={t('settings.embed_metadata_label')}
         description={t('settings.embed_metadata_description')}
+        htmlFor="embed-metadata"
       >
         {/* Constraint: the `?? …` defaults mirror the backend resolver
             (`Settings::resolve_embed_metadata`: master and cover default to
             on, title and artist to off); a divergence would make the
             switches display a state the backend does not implement. */}
         <Switch
+          id="embed-metadata"
           checked={settings.embedMetadata ?? true}
           onCheckedChange={(checked) => {
             const allOff = !Object.values(embedItems).some(Boolean)
@@ -239,8 +241,12 @@ export function DownloadSection() {
       </SettingRow>
       {(settings.embedMetadata ?? true) && (
         <div className="space-y-6 pl-6">
-          <SettingRow label={t('settings.embed_metadata_title_label')}>
+          <SettingRow
+            label={t('settings.embed_metadata_title_label')}
+            htmlFor="embed-metadata-title"
+          >
             <Switch
+              id="embed-metadata-title"
               checked={embedItems.embedMetadataTitle}
               onCheckedChange={(checked) => {
                 saveByForm(
@@ -251,8 +257,12 @@ export function DownloadSection() {
               }}
             />
           </SettingRow>
-          <SettingRow label={t('settings.embed_metadata_artist_label')}>
+          <SettingRow
+            label={t('settings.embed_metadata_artist_label')}
+            htmlFor="embed-metadata-artist"
+          >
             <Switch
+              id="embed-metadata-artist"
               checked={embedItems.embedMetadataArtist}
               onCheckedChange={(checked) => {
                 saveByForm(
@@ -263,8 +273,12 @@ export function DownloadSection() {
               }}
             />
           </SettingRow>
-          <SettingRow label={t('settings.embed_metadata_cover_label')}>
+          <SettingRow
+            label={t('settings.embed_metadata_cover_label')}
+            htmlFor="embed-metadata-cover"
+          >
             <Switch
+              id="embed-metadata-cover"
               checked={embedItems.embedMetadataCover}
               onCheckedChange={(checked) => {
                 saveByForm(

@@ -331,6 +331,29 @@ describe('DownloadSection', () => {
     ).toHaveAttribute('aria-checked', 'true')
   })
 
+  it('associates each embed switch with an accessible name', () => {
+    renderWithProviders(<DownloadSection />)
+
+    expect(
+      screen.getByRole('switch', { name: 'settings.embed_metadata_label' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('switch', {
+        name: 'settings.embed_metadata_title_label',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('switch', {
+        name: 'settings.embed_metadata_artist_label',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('switch', {
+        name: 'settings.embed_metadata_cover_label',
+      }),
+    ).toBeInTheDocument()
+  })
+
   it('shows each per-item embed switch in its persisted state', () => {
     seedSettings({ embedMetadataTitle: true, embedMetadataCover: false })
     renderWithProviders(<DownloadSection />)

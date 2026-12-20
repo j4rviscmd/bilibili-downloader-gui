@@ -19,7 +19,7 @@ pub(crate) fn cover_paths(lib_path: &Path, download_id: &str) -> (PathBuf, PathB
 }
 
 pub(crate) async fn fetch_cover(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
-    let response = client
+    let mut response = client
         .get(url)
         .timeout(Duration::from_secs(COVER_FETCH_TIMEOUT_SECS))
         .send()
@@ -35,14 +35,18 @@ pub(crate) async fn fetch_cover(client: &reqwest::Client, url: &str) -> Result<V
     if !is_image {
         return Err("cover response is not an image".to_string());
     }
-    let body = response
-        .bytes()
+    let mut body: Vec<u8> = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
         .await
-        .map_err(|e| format!("failed to read cover body: {e}"))?;
-    if body.len() > COVER_MAX_BYTES {
-        return Err(format!("cover exceeds {COVER_MAX_BYTES} bytes"));
+        .map_err(|e| format!("failed to read cover body: {e}"))?
+    {
+        if body.len().saturating_add(chunk.len()) > COVER_MAX_BYTES {
+            return Err(format!("cover exceeds {COVER_MAX_BYTES} bytes"));
+        }
+        body.extend_from_slice(&chunk);
     }
-    Ok(body.to_vec())
+    Ok(body)
 }
 
 // Why: the merge embeds the produced file as an MP4 attached_pic (covr)
@@ -129,12 +133,20 @@ pub(crate) async fn prepare_cover(
     };
 
     let normalized = match tokio::fs::write(&raw_path, &bytes).await {
-        Ok(()) => normalize_cover(ffmpeg_path, &raw_path, &jpg_path).await,
+        Ok(()) => tokio::select! {
+            biased;
+            _ = cancel_token.cancelled() => {
+                let _ = tokio::fs::remove_file(&jpg_path).await;
+                Err("ERR::CANCELLED".to_string())
+            }
+            result = normalize_cover(ffmpeg_path, &raw_path, &jpg_path) => result,
+        },
         Err(e) => Err(format!("failed to write cover: {e}")),
     };
     let _ = tokio::fs::remove_file(&raw_path).await;
     match normalized {
         Ok(()) => Ok(Some(jpg_path)),
+        Err(e) if e == "ERR::CANCELLED" => Err(e),
         Err(e) => {
             log::warn!("[BE] embed metadata: cover skipped: {e}");
             Ok(None)
@@ -400,6 +412,34 @@ mod tests {
             "the cancel must interrupt an in-flight fetch"
         );
         assert!(!marker.exists());
+        assert!(cover_leftovers(&lib).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn cancel_during_normalization_stops_ffmpeg_and_reports_cancelled() {
+        let server = wiremock::MockServer::start().await;
+        mount_cover(&server, 200, "image/jpeg", b"jpg-bytes".to_vec()).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let ffmpeg = write_ffmpeg_script(&tmp.path().join("ff"), "#!/bin/sh\nexec sleep 30\n");
+        let lib = tmp.path().join("lib");
+        std::fs::create_dir_all(&lib).unwrap();
+        let token = CancellationToken::new();
+        let cancel_later = token.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            cancel_later.cancel();
+        });
+
+        let err = tokio::time::timeout(
+            Duration::from_secs(15),
+            prepare_cover_from(&server, &ffmpeg, &lib, &token),
+        )
+        .await
+        .expect("a cancel must not wait for the normalization to finish")
+        .unwrap_err();
+
+        assert_eq!(err, "ERR::CANCELLED");
         assert!(cover_leftovers(&lib).is_empty());
     }
 }

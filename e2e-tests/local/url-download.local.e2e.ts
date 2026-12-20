@@ -307,8 +307,10 @@ async function selectLowestVideoQuality(index: number): Promise<string> {
 describe('local real API: URL fetch to download', () => {
   let downloadEnv: DownloadEnv | null = null
   let originalEmbedTags: {
+    embedMetadata?: boolean
     embedMetadataTitle?: boolean
     embedMetadataArtist?: boolean
+    embedMetadataCover?: boolean
   } | null = null
 
   before(async () => {
@@ -318,7 +320,12 @@ describe('local real API: URL fetch to download', () => {
     originalEmbedTags =
       await tauriInvoke<typeof originalEmbedTags>('get_settings')
     await tauriInvoke('patch_settings', {
-      patch: { embedMetadataTitle: true, embedMetadataArtist: true },
+      patch: {
+        embedMetadata: true,
+        embedMetadataTitle: true,
+        embedMetadataArtist: true,
+        embedMetadataCover: true,
+      },
     })
     downloadEnv = await setupDownloadEnv()
   })
@@ -329,8 +336,10 @@ describe('local real API: URL fetch to download', () => {
     try {
       await tauriInvoke('patch_settings', {
         patch: {
+          embedMetadata: originalEmbedTags?.embedMetadata ?? null,
           embedMetadataTitle: originalEmbedTags?.embedMetadataTitle ?? null,
           embedMetadataArtist: originalEmbedTags?.embedMetadataArtist ?? null,
+          embedMetadataCover: originalEmbedTags?.embedMetadataCover ?? null,
         },
       })
     } catch {
