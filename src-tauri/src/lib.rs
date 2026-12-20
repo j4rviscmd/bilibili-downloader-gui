@@ -64,6 +64,7 @@ pub mod handlers;
 pub mod menu;
 pub mod models;
 pub mod store;
+pub mod tray;
 pub mod utils;
 pub mod window;
 pub use utils::wbi;
@@ -161,15 +162,12 @@ pub fn run() {
         // Single instance is now ENABLED: in-app parallel part downloads
         // (maxConcurrentDownloads) replaced the dual-instance workaround
         // for parallelism (issue #560's escape hatch). A second launch
-        // focuses the existing window and exits. The cross-process safety
+        // shows and focuses the existing window and exits. The cross-process safety
         // layers (locked_json stores, output reservation, update lock)
         // stay as defense-in-depth for side-by-side installs with
         // different bundle identifiers.
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            let _ = app
-                .get_webview_window("main")
-                .expect("no main window")
-                .set_focus();
+            tray::show_main_window(app);
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -259,6 +257,8 @@ pub fn run() {
             init::get_init_result,
             #[cfg(debug_assertions)]
             set_simulate_logout,
+            #[cfg(debug_assertions)]
+            tray::request_main_window_close,
         ])
         // Use `_app` because `app` causes build failure outside dev environment
         .setup(|app| {
@@ -376,7 +376,9 @@ pub fn run() {
                 // gets covered or the machine idles (occlusion/inactivity
                 // suspension + App Nap off) — see the fn doc for details.
                 #[cfg(target_os = "macos")]
-                window::apply_e2e_background_tweaks(app.handle());
+                if window::is_e2e_background() {
+                    window::keep_webview_alive(app.handle());
+                }
             } else {
                 // Create the splash window first. The main window is created by
                 // finish_splash once initialization completes, so the maximized
@@ -504,9 +506,22 @@ pub fn run() {
             // geometry is never saved on those exit paths and the window fails to
             // restore on next launch. ExitRequested fires while the main window
             // is still alive, so the current geometry can still be read.
-            if let tauri::RunEvent::ExitRequested { .. } = event {
-                window::save_window_geometry(app_handle);
-                log::info!("[BE] Application exit requested - window geometry saved");
+            match event {
+                tauri::RunEvent::ExitRequested { .. } => {
+                    window::save_window_geometry(app_handle);
+                    log::info!("[BE] Application exit requested - window geometry saved");
+                }
+                // macOS: the Dock icon was clicked while the main window is
+                // hidden in the tray — bring it back.
+                // Note: matching has_visible_windows=false only — a Dock click
+                // with visible windows is plain activation that macOS handles
+                // itself; there is nothing to restore.
+                #[cfg(target_os = "macos")]
+                tauri::RunEvent::Reopen {
+                    has_visible_windows: false,
+                    ..
+                } => tray::show_main_window(app_handle),
+                _ => {}
             }
         });
 }

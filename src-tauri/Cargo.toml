@@ -26,7 +26,7 @@ tauri-build = { version = "2", features = [] }
 # unstable: gates Window::add_child (multiple webviews in one window), used
 # by the preview overlay (handlers/preview_embed.rs) to embed the player
 # page in the main window instead of a separate OS window.
-tauri = { version = "2", features = ["macos-private-api", "unstable"] }
+tauri = { version = "2", features = ["macos-private-api", "unstable", "tray-icon"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"

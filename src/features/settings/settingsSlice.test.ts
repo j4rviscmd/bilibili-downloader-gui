@@ -70,6 +70,12 @@ describe('settingsSlice', () => {
     expect(settingsSlice.getInitialState().showAppBarThemePreset).toBe(true)
   })
 
+  it('defaults closeToTray to on', () => {
+    // Fresh installs: the backend treats an absent value as enabled, so the
+    // switch must show the same state before the persisted settings arrive.
+    expect(settingsSlice.getInitialState().closeToTray).toBe(true)
+  })
+
   it('defaults disabledPages to empty and merges visibility patches', () => {
     // Empty = every page visible; a regression here would hide pages on
     // fresh installs before the persisted settings arrive.

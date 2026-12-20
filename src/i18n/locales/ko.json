@@ -643,6 +643,8 @@
     "taskbar_progress_description": "작업 표시줄에 다운로드 진행률을 표시합니다.",
     "flash_taskbar_on_complete_label": "완료 시 작업 표시줄 깜빡임",
     "flash_taskbar_on_complete_description": "다운로드 완료 시 작업 표시줄 버튼을 깜빡입니다.",
+    "close_to_tray_label": "창을 닫으면 트레이에 보관",
+    "close_to_tray_description": "닫기 버튼을 눌러도 앱이 종료되지 않고 작업 표시줄이나 메뉴 막대에 남습니다. 다운로드는 계속됩니다. 종료하려면 트레이 아이콘을 마우스 오른쪽 버튼으로 누르고 Quit을 선택하세요.",
     "video_codec_priority_label": "비디오 코덱 우선순위",
     "video_codec_priority_description": "다운로드 시 선호하는 비디오 코덱을 선택합니다. 우선순위가 높은 코덱은 더 나은 압축을 제공하지만 모든 비디오에서 사용 가능하지는 않습니다.",
     "video_codec_av1_first": "AV1 우선 (고압축)",

@@ -140,6 +140,7 @@ and remains available after an application update.
 - **Theming** - Light/dark themes, 44 theme presets (incl. tweakcn), and adjustable font size
 - **Startup page** - Choose which page opens at launch
 - **Page visibility** - Hide pages you don't use from the sidebar; hidden pages never mount, saving memory (core download pages stay fixed)
+- **Close to tray** - Closing the window hides it to the tray and keeps downloads running; restore from the tray menu (toggle in Settings → General)
 
 ### Authentication Methods
 

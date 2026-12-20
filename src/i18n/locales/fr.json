@@ -643,6 +643,8 @@
     "taskbar_progress_description": "Affiche la progression du téléchargement dans la barre des tâches.",
     "flash_taskbar_on_complete_label": "Faire clignoter la barre à la fin",
     "flash_taskbar_on_complete_description": "Fait clignoter le bouton de la barre des tâches à la fin des téléchargements.",
+    "close_to_tray_label": "Garder dans la zone de notification",
+    "close_to_tray_description": "Fermer la fenêtre la range dans la zone de notification (barre des menus sur macOS) et les téléchargements continuent. Pour quitter, faites un clic droit sur l'icône et choisissez Quit.",
     "video_codec_priority_label": "Priorité du codec vidéo",
     "video_codec_priority_description": "Choisissez le codec vidéo préféré pour les téléchargements. Les codecs avec une priorité plus élevée offrent une meilleure compression mais peuvent ne pas être disponibles pour toutes les vidéos.",
     "video_codec_av1_first": "AV1 d'abord (Haute Compression)",
