@@ -97,6 +97,31 @@ describe('GeneralSection', () => {
     expect(toastSuccess).not.toHaveBeenCalled()
   })
 
+  it('saves "last" when the last-opened option is chosen', async () => {
+    seedSettings()
+    const { user } = renderWithProviders(<GeneralSection />)
+
+    await user.click(
+      screen.getByRole('combobox', { name: 'settings.startupPage_label' }),
+    )
+    await user.click(
+      screen.getByRole('option', { name: 'settings.startupPage_lastOpened' }),
+    )
+
+    await waitFor(() =>
+      expect(lastSetSettings()).toMatchObject({ startupPage: 'last' }),
+    )
+  })
+
+  it('shows the last-opened label when it is the startup page', () => {
+    seedSettings({ startupPage: 'last' })
+    renderWithProviders(<GeneralSection />)
+
+    expect(
+      screen.getByRole('combobox', { name: 'settings.startupPage_label' }),
+    ).toHaveTextContent('settings.startupPage_lastOpened')
+  })
+
   it('shows the video-search entry as the startup page when unset or legacy', () => {
     // setSettings merges, so undefined must be seeded explicitly (earlier
     // tests leave '/downloads' behind); the trigger must display the
@@ -137,9 +162,12 @@ describe('GeneralSection', () => {
     expect(labels).not.toContain('nav.settings')
     expect(labels).not.toContain('settings.title')
     expect([...labels].sort()).toEqual(
-      PAGE_DEFS.filter((def) => pageKey(def) !== '/settings')
-        .map((def) => def.labelKey)
-        .sort(),
+      [
+        'settings.startupPage_lastOpened',
+        ...PAGE_DEFS.filter((def) => pageKey(def) !== '/settings').map(
+          (def) => def.labelKey,
+        ),
+      ].sort(),
     )
   })
 
@@ -159,6 +187,7 @@ describe('GeneralSection', () => {
     const labels = screen.getAllByRole('option').map((o) => o.textContent)
     expect(labels).not.toContain('nav.videoSearch')
     expect(labels).toContain('nav.search')
+    expect(labels).toContain('settings.startupPage_lastOpened')
   })
 
   it('changing the theme persists the new theme', async () => {

@@ -482,6 +482,7 @@
     "title": "设置",
     "language_label": "语言",
     "startupPage_label": "启动页面",
+    "startupPage_lastOpened": "上次打开的页面",
     "page_visibility_label": "页面显示",
     "page_visibility_description": "可隐藏不使用的页面。隐藏的页面不会显示在侧边栏中，并释放其内存。",
     "page_disabled_toast": "「{{page}}」页面已在设置中隐藏",

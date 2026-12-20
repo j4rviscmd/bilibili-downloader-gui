@@ -1,8 +1,9 @@
 /**
- * LOCAL-REAL E2E: theme onboarding for a pre-preset user whose
- * settings.json still carries the removed `accentColor` key, and the
- * AppBar palette button — end to end against the real backend
- * (settings.json via patch_settings).
+ * LOCAL-REAL E2E: theme onboarding for a pre-preset user seeded with the
+ * removed `accentColor` key, and the AppBar palette button — end to end
+ * against the real backend (settings.json via patch_settings). The app's
+ * launch-time page record (lastOpenedPage) rewrites settings.json through
+ * the typed Settings, so unknown keys are pruned before these tests run.
  *
  * MUST stay ahead of every spec except the first-run one (00- prefix):
  * wdio.local.conf.ts seeds the pre-preset user into the live settings.json
@@ -75,12 +76,15 @@ describe('local real app: theme onboarding (pre-preset user)', () => {
     const dialog = await browser.$(S.DIALOG_CONTENT)
     await dialog.waitForExist({ timeout: 15_000 })
 
-    // Pre-preset state: no themePreset, and the legacy file still carries
-    // the removed accentColor key.
+    // Pre-preset state: no themePreset. The legacy accentColor key is
+    // already gone — recording the launch page pruned it.
     expect((await persisted()).themePreset).to.be.undefined
-    expect(await readPersistedSettings()).to.have.property(
-      'accentColor',
-      'blue',
+    await browser.waitUntil(
+      async () => !('accentColor' in (await readPersistedSettings())),
+      {
+        timeout: 15_000,
+        timeoutMsg: 'accentColor was not pruned from settings.json',
+      },
     )
 
     expect(await isPressed(presetCard('bilibili'))).to.be.true
@@ -121,7 +125,7 @@ describe('local real app: theme onboarding (pre-preset user)', () => {
     await saveScreenshot('theme-onboarding', 'claude-dark-preview')
   })
 
-  it('confirming persists preset + mode, prunes unknown keys, closes', async () => {
+  it('confirming persists preset + mode and closes', async () => {
     await (await browser.$(CTA)).click()
     await (
       await browser.$(S.DIALOG_CONTENT)
@@ -144,8 +148,8 @@ describe('local real app: theme onboarding (pre-preset user)', () => {
     expect(settings.themePreset).to.equal('claude')
     expect(settings.theme).to.equal('dark')
 
-    // settings.json mirrors the type: the seeded unknown key and the
-    // removed accentColor key are pruned.
+    // settings.json mirrors the type: unknown keys stay pruned after the
+    // save.
     const disk = await readPersistedSettings()
     expect(disk).not.to.have.property('e2eStaleKey')
     expect(disk).not.to.have.property('accentColor')

@@ -198,6 +198,8 @@ export const PAGE_PATHS: readonly string[] = PAGE_ROUTES.map(
   (route) => route.path,
 )
 
+export const LAST_OPENED_PAGE = 'last'
+
 /** Pages the user may hide via the Settings page-visibility toggles. */
 export const TOGGLEABLE_PAGES: readonly PageDef[] = PAGE_DEFS.filter(
   (def) => !def.required,

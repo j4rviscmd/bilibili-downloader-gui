@@ -184,10 +184,12 @@ export interface Settings {
   // kept only so this interface mirrors the Rust `Settings` / settings.json
   firefoxPermissionResetDone?: boolean
   /**
-   * Page path opened at startup (e.g. '/popular', '/search'). Defaults
-   * to '/popular'; unknown values fall back to '/popular' at redirect time.
+   * Page path opened at startup (e.g. '/popular', '/search'), or 'last' to
+   * reopen the page recorded in `lastOpenedPage`. Defaults to '/popular';
+   * unknown values fall back to '/popular' at redirect time.
    */
   startupPage?: string
+  lastOpenedPage?: string
   /**
    * Entry paths of pages hidden by the user via the Settings
    * page-visibility toggles (page registry keys, e.g. '/gif'). Required
