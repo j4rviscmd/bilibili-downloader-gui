@@ -204,6 +204,10 @@ function hasFtypHeader(file: string): boolean {
   }
 }
 
+function hasEmbeddedAtom(file: string, atom: string): boolean {
+  return fs.readFileSync(file).includes(Buffer.from(atom, 'latin1'))
+}
+
 /** Resolves the app-managed ffmpeg binary (mirrors ffmpeg_path_in_lib
  * in src-tauri/src/utils/paths.rs). */
 async function resolveFfmpeg(): Promise<string> {
@@ -302,15 +306,45 @@ async function selectLowestVideoQuality(index: number): Promise<string> {
 
 describe('local real API: URL fetch to download', () => {
   let downloadEnv: DownloadEnv | null = null
+  let originalEmbedTags: {
+    embedMetadata?: boolean
+    embedMetadataTitle?: boolean
+    embedMetadataArtist?: boolean
+    embedMetadataCover?: boolean
+  } | null = null
 
   before(async () => {
     ensureScreenshotDir()
     await browser.maximizeWindow()
     await waitForMainUI()
+    originalEmbedTags =
+      await tauriInvoke<typeof originalEmbedTags>('get_settings')
+    await tauriInvoke('patch_settings', {
+      patch: {
+        embedMetadata: true,
+        embedMetadataTitle: true,
+        embedMetadataArtist: true,
+        embedMetadataCover: true,
+      },
+    })
     downloadEnv = await setupDownloadEnv()
   })
 
   after(async () => {
+    // Best-effort restore of the developer's real settings.json; a
+    // restore failure must not mask test failures (teardown convention).
+    try {
+      await tauriInvoke('patch_settings', {
+        patch: {
+          embedMetadata: originalEmbedTags?.embedMetadata ?? null,
+          embedMetadataTitle: originalEmbedTags?.embedMetadataTitle ?? null,
+          embedMetadataArtist: originalEmbedTags?.embedMetadataArtist ?? null,
+          embedMetadataCover: originalEmbedTags?.embedMetadataCover ?? null,
+        },
+      })
+    } catch {
+      /* best-effort */
+    }
     if (downloadEnv) await teardownDownloadEnv(downloadEnv)
   })
 
@@ -482,6 +516,12 @@ describe('local real API: URL fetch to download', () => {
         fs.statSync(file).size,
         `real media size, mock leak if tiny (${file})`,
       ).to.be.at.least(MIN_REAL_MP4_BYTES)
+      expect(hasEmbeddedAtom(file, 'covr'), `embedded cover (${file})`).to.be
+        .true
+      expect(hasEmbeddedAtom(file, '\u00a9nam'), `embedded title (${file})`).to
+        .be.true
+      expect(hasEmbeddedAtom(file, '\u00a9ART'), `embedded uploader (${file})`)
+        .to.be.true
     }
     // All parts of one video land together in a single folder under the
     // output dir (video-title directory convention).

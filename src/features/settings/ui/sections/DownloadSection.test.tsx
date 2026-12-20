@@ -41,6 +41,10 @@ const baseline: Settings = {
   downloadSpeedLimitKbps: 1000,
   // Reset a priority list saved by another test (singleton store).
   defaultSubtitleHardLans: undefined,
+  embedMetadata: undefined,
+  embedMetadataTitle: undefined,
+  embedMetadataArtist: undefined,
+  embedMetadataCover: undefined,
 }
 
 /** Returns the latest patch_settings payload (changed fields), or undefined. */
@@ -60,6 +64,13 @@ function seedSettings(partial: Partial<Settings> = {}) {
 function getLimitSwitch(): HTMLElement {
   return screen
     .getByText('settings.download_speed_limit_label')
+    .closest('div.flex.items-center.justify-between')!
+    .querySelector('button[role="switch"]') as HTMLElement
+}
+
+function getEmbedSwitch(label: string): HTMLElement {
+  return screen
+    .getByText(label)
     .closest('div.flex.items-center.justify-between')!
     .querySelector('button[role="switch"]') as HTMLElement
 }
@@ -213,6 +224,163 @@ describe('DownloadSection', () => {
       }),
     )
     expect(videoApiMock.util.resetApiState).toHaveBeenCalled()
+  })
+
+  it('toggling embed metadata persists it', async () => {
+    const { user } = renderWithProviders(<DownloadSection />)
+
+    const section = screen
+      .getByText('settings.embed_metadata_label')
+      .closest('div.flex.items-center.justify-between')!
+    await user.click(
+      section.querySelector('button[role="switch"]') as HTMLElement,
+    )
+
+    await waitFor(() =>
+      expect(lastSetSettings()).toMatchObject({ embedMetadata: false }),
+    )
+  })
+
+  it('hides the per-item embed switches while the master switch is off', () => {
+    seedSettings({ embedMetadata: false })
+    renderWithProviders(<DownloadSection />)
+
+    expect(screen.queryByText('settings.embed_metadata_cover_label')).toBeNull()
+  })
+
+  it('toggling a per-item embed switch persists it', async () => {
+    const { user } = renderWithProviders(<DownloadSection />)
+
+    const section = screen
+      .getByText('settings.embed_metadata_cover_label')
+      .closest('div.flex.items-center.justify-between')!
+    await user.click(
+      section.querySelector('button[role="switch"]') as HTMLElement,
+    )
+
+    await waitFor(() =>
+      expect(lastSetSettings()).toMatchObject({
+        embedMetadataCover: false,
+        embedMetadata: false,
+      }),
+    )
+  })
+
+  it('turns the master switch off when the last per-item switch goes off', async () => {
+    seedSettings({ embedMetadataTitle: true, embedMetadataCover: false })
+    const { user } = renderWithProviders(<DownloadSection />)
+
+    await user.click(getEmbedSwitch('settings.embed_metadata_title_label'))
+
+    await waitFor(() =>
+      expect(lastSetSettings()).toMatchObject({
+        embedMetadataTitle: false,
+        embedMetadata: false,
+      }),
+    )
+    expect(screen.queryByText('settings.embed_metadata_cover_label')).toBeNull()
+  })
+
+  it('restores cover-only when the master switch is turned back on', async () => {
+    seedSettings({
+      embedMetadata: false,
+      embedMetadataTitle: false,
+      embedMetadataArtist: false,
+      embedMetadataCover: false,
+    })
+    const { user } = renderWithProviders(<DownloadSection />)
+
+    await user.click(getEmbedSwitch('settings.embed_metadata_label'))
+
+    await waitFor(() =>
+      expect(lastSetSettings()).toMatchObject({
+        embedMetadata: true,
+        embedMetadataCover: true,
+      }),
+    )
+    expect(
+      getEmbedSwitch('settings.embed_metadata_cover_label'),
+    ).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('reveals the per-item embed switches once the master switch is back on', async () => {
+    seedSettings({ embedMetadata: false })
+    const { user } = renderWithProviders(<DownloadSection />)
+
+    await user.click(getEmbedSwitch('settings.embed_metadata_label'))
+
+    await waitFor(() =>
+      expect(lastSetSettings()).toMatchObject({ embedMetadata: true }),
+    )
+    expect(
+      screen.getByText('settings.embed_metadata_cover_label'),
+    ).toBeInTheDocument()
+  })
+
+  it('defaults to cover-only embedding', () => {
+    renderWithProviders(<DownloadSection />)
+
+    expect(
+      getEmbedSwitch('settings.embed_metadata_title_label'),
+    ).toHaveAttribute('aria-checked', 'false')
+    expect(
+      getEmbedSwitch('settings.embed_metadata_artist_label'),
+    ).toHaveAttribute('aria-checked', 'false')
+    expect(
+      getEmbedSwitch('settings.embed_metadata_cover_label'),
+    ).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('associates each embed switch with an accessible name', () => {
+    renderWithProviders(<DownloadSection />)
+
+    expect(
+      screen.getByRole('switch', { name: 'settings.embed_metadata_label' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('switch', {
+        name: 'settings.embed_metadata_title_label',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('switch', {
+        name: 'settings.embed_metadata_artist_label',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('switch', {
+        name: 'settings.embed_metadata_cover_label',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('shows each per-item embed switch in its persisted state', () => {
+    seedSettings({ embedMetadataTitle: true, embedMetadataCover: false })
+    renderWithProviders(<DownloadSection />)
+
+    expect(
+      getEmbedSwitch('settings.embed_metadata_title_label'),
+    ).toHaveAttribute('aria-checked', 'true')
+    expect(
+      getEmbedSwitch('settings.embed_metadata_artist_label'),
+    ).toHaveAttribute('aria-checked', 'false')
+    expect(
+      getEmbedSwitch('settings.embed_metadata_cover_label'),
+    ).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('persists the title and uploader embed switches under their own keys', async () => {
+    const { user } = renderWithProviders(<DownloadSection />)
+
+    for (const [label, key] of [
+      ['settings.embed_metadata_title_label', 'embedMetadataTitle'],
+      ['settings.embed_metadata_artist_label', 'embedMetadataArtist'],
+    ] as const) {
+      await user.click(getEmbedSwitch(label))
+      await waitFor(() =>
+        expect(lastSetSettings()).toMatchObject({ [key]: true }),
+      )
+    }
   })
 
   it('adding a title replacement rule persists the expanded list', async () => {

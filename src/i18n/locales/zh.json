@@ -606,6 +606,11 @@
     },
     "omit_duplicate_part_title_label": "省略重复分P名",
     "omit_duplicate_part_title_description": "当分P名与视频标题相同时，下载文件名不再重复拼接（例如：标题 标题 → 标题）。关闭时，文件名保持「标题 分P名」的形式",
+    "embed_metadata_label": "写入标题、UP主和封面",
+    "embed_metadata_description": "将标题、UP主名和封面图片写入下载的MP4文件，让播放器的媒体库可以显示它们。如果其他工具无法处理嵌入的封面，请关闭",
+    "embed_metadata_title_label": "标题",
+    "embed_metadata_artist_label": "UP主",
+    "embed_metadata_cover_label": "封面",
     "title_replacement": {
       "section_label": "标题字符替换",
       "description": "自定义视频标题中的特殊字符在文件名中如何替换。",

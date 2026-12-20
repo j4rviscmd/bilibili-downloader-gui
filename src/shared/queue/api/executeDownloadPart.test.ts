@@ -22,6 +22,8 @@ describe('executeDownloadPart', () => {
       audioQuality: 30216,
       durationSeconds: 60,
       thumbnailUrl: 'https://img/t.jpg',
+      rawTitle: 'Test Video: Part 1',
+      ownerName: 'Uploader',
       page: 3,
       epId: 42,
       subtitle: { mode: 'soft' as const, selectedLans: ['zh'], subtitles: [] },
@@ -43,6 +45,8 @@ describe('executeDownloadPart', () => {
         parentId: 'BV1test-uuid',
         durationSeconds: 60,
         thumbnailUrl: 'https://img/t.jpg',
+        rawTitle: 'Test Video: Part 1',
+        ownerName: 'Uploader',
         page: 3,
         epId: 42,
         outputDir: null,
@@ -71,5 +75,8 @@ describe('executeDownloadPart', () => {
         { downloadId: 'd1', parentId: 'p1' },
       ),
     ).rejects.toThrow('ERR::CANCELLED')
+    expect(mockInvoke).toHaveBeenCalledWith('download_video', {
+      options: expect.objectContaining({ rawTitle: null, ownerName: null }),
+    })
   })
 })

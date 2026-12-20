@@ -606,6 +606,11 @@
     },
     "omit_duplicate_part_title_label": "Omettre le nom de partie dupliqué",
     "omit_duplicate_part_title_description": "Quand le nom d'une partie est identique au titre de la vidéo, le nom de fichier téléchargé évite de le répéter (p. ex., Titre Titre → Titre). Désactivé, le nom conserve la forme « Titre Nom de la partie »",
+    "embed_metadata_label": "Incorporer le titre, l'auteur et la pochette",
+    "embed_metadata_description": "Écrit le titre, le nom de l'auteur et l'image de pochette dans les MP4 téléchargés pour que les lecteurs puissent les afficher dans leur bibliothèque. Désactivez-le si un autre outil a des problèmes avec la pochette incorporée",
+    "embed_metadata_title_label": "Titre",
+    "embed_metadata_artist_label": "Auteur",
+    "embed_metadata_cover_label": "Pochette",
     "title_replacement": {
       "section_label": "Remplacement de caractères du titre",
       "description": "Personnalisez comment les caractères spéciaux dans les titres de vidéos sont remplacés dans les noms de fichiers.",

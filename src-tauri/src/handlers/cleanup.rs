@@ -60,6 +60,8 @@ pub fn cleanup_temp_files(app: &AppHandle, max_age_hours: Option<u64>) -> Cleanu
 ///   (e.g. a crash between payload removal and sidecar removal) are swept.
 /// - `temp_sub_*.srt`: no lock is held on these; they keep the legacy
 ///   "older than max_age" rule.
+/// - `temp_cover_*.jpg` / `temp_cover_*.bin`: cover art for embedded
+///   metadata; unlocked as well, so the same "older than max_age" rule.
 pub fn cleanup_temp_files_in_dir(dir: &Path, max_age_hours: Option<u64>) -> CleanupResult {
     let max_age = max_age_hours.unwrap_or(DEFAULT_MAX_AGE_HOURS);
     let threshold = SystemTime::now() - Duration::from_secs(max_age * 60 * 60);
@@ -303,6 +305,7 @@ fn is_part_file(path: &Path) -> bool {
 /// - `temp_video_*.m4s` - Temporary video segments
 /// - `temp_audio_*.m4s` - Temporary audio segments
 /// - `temp_sub_*.srt` - Temporary subtitle files
+/// - `temp_cover_*.jpg` / `temp_cover_*.bin` - Temporary cover art (embedded metadata)
 ///
 /// # Arguments
 ///
@@ -332,14 +335,23 @@ fn is_temp_file(path: &Path) -> bool {
     let is_video = file_name.starts_with("temp_video_") && file_name.ends_with(".m4s");
     let is_audio = file_name.starts_with("temp_audio_") && file_name.ends_with(".m4s");
     let is_subtitle = file_name.starts_with("temp_sub_") && file_name.ends_with(".srt");
+    let is_cover = file_name.starts_with("temp_cover_")
+        && (file_name.ends_with(".jpg") || file_name.ends_with(".bin"));
 
-    is_video || is_audio || is_subtitle
+    is_video || is_audio || is_subtitle || is_cover
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn is_temp_file_matches_temp_cover_files() {
+        assert!(is_temp_file(Path::new("temp_cover_dl-1.jpg")));
+        assert!(is_temp_file(Path::new("temp_cover_dl-1.bin")));
+        assert!(!is_temp_file(Path::new("temp_cover_dl-1.txt")));
+    }
 
     #[test]
     fn is_temp_file_matches_temp_prefixes() {
@@ -543,6 +555,23 @@ mod tests {
             "subtitle temps use the age rule only"
         );
         assert!(dir.path().join("temp_sub_dl-3.srt").exists());
+    }
+
+    #[test]
+    fn cover_temps_follow_the_age_rule() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["temp_cover_dl-4.jpg", "temp_cover_dl-4.bin"] {
+            fs::write(dir.path().join(name), b"x").unwrap();
+        }
+
+        let fresh = cleanup_temp_files_in_dir(dir.path(), None);
+        assert_eq!(fresh.deleted_count, 0, "fresh cover temps survive");
+        assert!(dir.path().join("temp_cover_dl-4.jpg").exists());
+
+        let stale = cleanup_temp_files_in_dir(dir.path(), Some(0));
+        assert_eq!(stale.deleted_count, 2, "stale cover temps are swept");
+        assert!(!dir.path().join("temp_cover_dl-4.jpg").exists());
+        assert!(!dir.path().join("temp_cover_dl-4.bin").exists());
     }
 
     #[test]

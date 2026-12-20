@@ -40,6 +40,8 @@ export const executeDownloadPart: PartExecutor = async (payload, ids) => {
       parentId: ids.parentId,
       durationSeconds: payload.durationSeconds,
       thumbnailUrl: payload.thumbnailUrl,
+      rawTitle: payload.rawTitle ?? null,
+      ownerName: payload.ownerName ?? null,
       page: payload.page,
       epId: payload.epId,
       subtitle: payload.subtitle,

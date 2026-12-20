@@ -104,6 +104,8 @@ pub struct VideoPart {
     /// per the `omitDuplicatePartTitle` setting.
     #[serde(default)]
     pub default_title: String,
+    #[serde(default)]
+    pub raw_title: String,
     pub duration: i64,
     pub thumbnail: Thumbnail,
     pub video_qualities: Vec<Quality>,
@@ -367,6 +369,7 @@ mod tests {
                 part: "P1".into(),
                 sanitized_part: None,
                 default_title: "t P1".into(),
+                raw_title: "t: P1".into(),
                 duration: 60,
                 thumbnail: Thumbnail {
                     url: "http://thumb".into(),
@@ -410,6 +413,7 @@ mod tests {
         let part = &out["parts"][0];
         assert_eq!(part["cid"], 11);
         assert_eq!(part["sanitizedPart"], serde_json::Value::Null);
+        assert_eq!(part["rawTitle"], "t: P1");
         assert_eq!(part["defaultTitle"], "t P1");
         assert_eq!(part["subtitles"][0]["subtitleUrl"], "http://sub.bcc");
         assert_eq!(part["subtitles"][0]["aiType"], 0);

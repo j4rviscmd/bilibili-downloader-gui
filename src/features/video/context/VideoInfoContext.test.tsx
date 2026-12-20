@@ -58,6 +58,7 @@ function partOf(overrides: Partial<Video['parts'][number]>) {
     part: 'Part 1',
     sanitizedPart: 'Part 1',
     defaultTitle: 'Test Video Part 1',
+    rawTitle: 'Test Video: Part 1',
     page: 1,
     cid: 100,
     duration: 60,
@@ -71,6 +72,7 @@ function partOf(overrides: Partial<Video['parts'][number]>) {
 
 const videoPayload: Video = {
   title: 'Test Video',
+  ownerName: 'Uploader',
   bvid: 'BV1xx411c7XD',
   isLimitedQuality: false,
   contentType: 'video',
@@ -646,6 +648,8 @@ describe('download', () => {
       audioQuality: 30216,
       durationSeconds: 60,
       thumbnailUrl: 'thumb',
+      rawTitle: 'Test Video: Part 1',
+      ownerName: 'Uploader',
       page: 1,
       epId: null,
     })

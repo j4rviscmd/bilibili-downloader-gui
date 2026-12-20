@@ -46,6 +46,10 @@ export interface Settings {
    * Defaults to true if not specified.
    */
   omitDuplicatePartTitle?: boolean
+  embedMetadata?: boolean
+  embedMetadataTitle?: boolean
+  embedMetadataArtist?: boolean
+  embedMetadataCover?: boolean
   /**
    * Whether to show GitHub stars in the app bar.
    *

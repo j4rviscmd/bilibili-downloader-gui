@@ -57,6 +57,13 @@ pub enum MergeMode {
     HardSub(SubtitleMergeOptions),
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileTags {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub cover_path: Option<PathBuf>,
+}
+
 /// Validates whether ffmpeg is properly installed and functional.
 ///
 /// This function checks if:
@@ -689,6 +696,7 @@ pub async fn merge_av(
     output_path: &std::path::Path,
     download_id: Option<String>,
     duration_ms: Option<u64>,
+    tags: Option<FileTags>,
 ) -> Result<(), String> {
     merge_avs(
         app,
@@ -699,6 +707,7 @@ pub async fn merge_av(
         duration_ms,
         MergeMode::None,
         None,
+        tags,
     )
     .await
 }
@@ -733,12 +742,16 @@ impl AudioCodec {
 ///
 /// `audio_path: None` builds a video-only invocation (silent sources,
 /// issue #446): a single input, no `-c:a`, and mappings without `1:a`.
+///
+/// `tags` adds global `-metadata` entries and, when it carries a cover path,
+/// the cover as the last input mapped to an attached-picture stream.
 fn build_merge_args(
     video_path: &str,
     audio_path: Option<&str>,
     output_path: &str,
     subtitle_mode: &MergeMode,
     audio_codec: AudioCodec,
+    tags: Option<&FileTags>,
 ) -> Result<Vec<String>, String> {
     let to_str_err = || "Invalid path".to_string();
 
@@ -746,85 +759,43 @@ fn build_merge_args(
     // `-c:a`, so the copy→AAC codec distinction collapses — reuse the copy
     // shape for both attempts in that case.
     let Some(audio_path) = audio_path else {
-        return build_video_only_args(video_path, output_path, subtitle_mode);
+        return build_video_only_args(video_path, output_path, subtitle_mode, tags);
     };
     let audio = audio_codec.as_str();
 
-    let mut args = Vec::new();
+    let mut args: Vec<String> = vec![
+        "-i".to_string(),
+        video_path.to_string(),
+        "-i".to_string(),
+        audio_path.to_string(),
+    ];
+    let mut maps = vec!["0:v".to_string(), "1:a".to_string()];
+    let mut stream_meta = Vec::new();
+    let mut always_map = false;
 
-    match subtitle_mode {
-        MergeMode::None => {
-            args.extend(
-                [
-                    "-i",
-                    video_path,
-                    "-i",
-                    audio_path,
-                    "-c:v",
-                    "copy",
-                    "-c:a",
-                    audio,
-                    "-progress",
-                    "pipe:1",
-                    "-y",
-                    output_path,
-                ]
-                .iter()
-                .map(|s| s.to_string()),
-            );
-        }
+    let codecs: Vec<String> = match subtitle_mode {
+        MergeMode::None => ["-c:v", "copy", "-c:a", audio]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
         MergeMode::SoftSub(subtitles) => {
-            let mut input_args: Vec<String> = vec![
-                "-i".to_string(),
-                video_path.to_string(),
-                "-i".to_string(),
-                audio_path.to_string(),
-            ];
-
-            for sub in subtitles {
-                let sub_str = sub.path.to_str().ok_or_else(to_str_err)?;
-                input_args.push("-i".to_string());
-                input_args.push(sub_str.to_string());
-            }
-
-            let mut map_args: Vec<String> = vec![
-                "-map".to_string(),
-                "0:v".to_string(),
-                "-map".to_string(),
-                "1:a".to_string(),
-            ];
-
-            for i in 0..subtitles.len() {
-                map_args.push("-map".to_string());
-                map_args.push(format!("{}:0", i + 2));
-            }
-
-            let mut metadata_args: Vec<String> = Vec::new();
+            always_map = true;
             for (i, sub) in subtitles.iter().enumerate() {
-                metadata_args.push(format!("-metadata:s:s:{}", i));
-                metadata_args.push(format!("language={}", sub.language));
-                metadata_args.push(format!("-metadata:s:s:{}", i));
-                metadata_args.push(format!("title={}", sub.title));
+                let sub_str = sub.path.to_str().ok_or_else(to_str_err)?;
+                args.push("-i".to_string());
+                args.push(sub_str.to_string());
+                maps.push(format!("{}:0", i + 2));
+
+                stream_meta.push(format!("-metadata:s:s:{i}"));
+                stream_meta.push(format!("language={}", sub.language));
+                stream_meta.push(format!("-metadata:s:s:{i}"));
+                stream_meta.push(format!("title={}", sub.title));
             }
 
-            let codec_args: Vec<String> = vec![
-                "-c:v".to_string(),
-                "copy".to_string(),
-                "-c:a".to_string(),
-                audio.to_string(),
-                "-c:s".to_string(),
-                "mov_text".to_string(),
-            ];
-
-            args.extend(input_args);
-            args.extend(map_args);
-            args.extend(metadata_args);
-            args.extend(codec_args);
-            args.extend(
-                ["-progress", "pipe:1", "-y", output_path]
-                    .iter()
-                    .map(|s| s.to_string()),
-            );
+            ["-c:v", "copy", "-c:a", audio, "-c:s", "mov_text"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect()
         }
         MergeMode::HardSub(subtitle) => {
             let sub_str = subtitle.path.to_str().ok_or_else(to_str_err)?;
@@ -836,30 +807,28 @@ fn build_merge_args(
 
             let filter = format!("subtitles='{}'", escaped_sub);
 
-            args.extend(
-                [
-                    "-i",
-                    video_path,
-                    "-i",
-                    audio_path,
-                    "-vf",
-                    &filter,
-                    "-c:v",
-                    "libx264",
-                    "-preset",
-                    "fast",
-                    "-c:a",
-                    audio,
-                    "-progress",
-                    "pipe:1",
-                    "-y",
-                    output_path,
-                ]
-                .iter()
-                .map(|s| s.to_string()),
-            );
+            vec![
+                "-vf".to_string(),
+                filter,
+                "-c:v".to_string(),
+                "libx264".to_string(),
+                "-preset".to_string(),
+                "fast".to_string(),
+                "-c:a".to_string(),
+                audio.to_string(),
+            ]
         }
-    }
+    };
+
+    attach_tags(
+        &mut args,
+        &maps,
+        always_map,
+        &stream_meta,
+        codecs,
+        output_path,
+        tags,
+    )?;
 
     Ok(args)
 }
@@ -872,54 +841,35 @@ fn build_video_only_args(
     video_path: &str,
     output_path: &str,
     subtitle_mode: &MergeMode,
+    tags: Option<&FileTags>,
 ) -> Result<Vec<String>, String> {
     let to_str_err = || "Invalid path".to_string();
     let mut args: Vec<String> = vec!["-i".to_string(), video_path.to_string()];
+    let mut maps = vec!["0:v".to_string()];
+    let mut stream_meta = Vec::new();
+    let mut always_map = false;
 
-    match subtitle_mode {
-        MergeMode::None => {
-            args.extend(
-                ["-c:v", "copy", "-progress", "pipe:1", "-y", output_path]
-                    .iter()
-                    .map(|s| s.to_string()),
-            );
-        }
+    let codecs: Vec<String> = match subtitle_mode {
+        MergeMode::None => ["-c:v", "copy"].iter().map(|s| s.to_string()).collect(),
         MergeMode::SoftSub(subtitles) => {
-            for sub in subtitles {
+            always_map = true;
+            for (i, sub) in subtitles.iter().enumerate() {
                 let sub_str = sub.path.to_str().ok_or_else(to_str_err)?;
                 args.push("-i".to_string());
                 args.push(sub_str.to_string());
+
+                // Subtitle inputs start at index 1 (no audio input).
+                maps.push(format!("{}:0", i + 1));
+                stream_meta.push(format!("-metadata:s:s:{i}"));
+                stream_meta.push(format!("language={}", sub.language));
+                stream_meta.push(format!("-metadata:s:s:{i}"));
+                stream_meta.push(format!("title={}", sub.title));
             }
 
-            // Subtitle inputs start at index 1 (no audio input).
-            args.push("-map".to_string());
-            args.push("0:v".to_string());
-            for i in 0..subtitles.len() {
-                args.push("-map".to_string());
-                args.push(format!("{}:0", i + 1));
-            }
-
-            for (i, sub) in subtitles.iter().enumerate() {
-                args.push(format!("-metadata:s:s:{}", i));
-                args.push(format!("language={}", sub.language));
-                args.push(format!("-metadata:s:s:{}", i));
-                args.push(format!("title={}", sub.title));
-            }
-
-            args.extend(
-                [
-                    "-c:v",
-                    "copy",
-                    "-c:s",
-                    "mov_text",
-                    "-progress",
-                    "pipe:1",
-                    "-y",
-                    output_path,
-                ]
+            ["-c:v", "copy", "-c:s", "mov_text"]
                 .iter()
-                .map(|s| s.to_string()),
-            );
+                .map(|s| s.to_string())
+                .collect()
         }
         MergeMode::HardSub(subtitle) => {
             let sub_str = subtitle.path.to_str().ok_or_else(to_str_err)?;
@@ -931,26 +881,113 @@ fn build_video_only_args(
 
             let filter = format!("subtitles='{}'", escaped_sub);
 
-            args.extend(
-                [
-                    "-vf",
-                    &filter,
-                    "-c:v",
-                    "libx264",
-                    "-preset",
-                    "fast",
-                    "-progress",
-                    "pipe:1",
-                    "-y",
-                    output_path,
-                ]
-                .iter()
-                .map(|s| s.to_string()),
-            );
+            vec![
+                "-vf".to_string(),
+                filter,
+                "-c:v".to_string(),
+                "libx264".to_string(),
+                "-preset".to_string(),
+                "fast".to_string(),
+            ]
         }
-    }
+    };
+
+    attach_tags(
+        &mut args,
+        &maps,
+        always_map,
+        &stream_meta,
+        codecs,
+        output_path,
+        tags,
+    )?;
 
     Ok(args)
+}
+
+/// Appends the tail shared by both builders: the optional cover input with
+/// explicit stream maps, per-stream metadata, codecs, the attached-picture
+/// stream, global tags and the progress/output options.
+///
+/// `args` holds only `-i <input>` pairs on entry and `codecs` uses the
+/// generic `-c:v` / `-vf` flags. With a cover the video flags are narrowed to
+/// the first video stream (`-c:v:0` / `-filter:v:0`) so the attached picture
+/// is neither re-encoded nor filtered.
+#[allow(clippy::too_many_arguments)]
+fn attach_tags(
+    args: &mut Vec<String>,
+    maps: &[String],
+    always_map: bool,
+    stream_meta: &[String],
+    mut codecs: Vec<String>,
+    output_path: &str,
+    tags: Option<&FileTags>,
+) -> Result<(), String> {
+    let cover = tags
+        .and_then(|t| t.cover_path.as_deref())
+        .map(|path| {
+            path.to_str()
+                .map(|cover| (args.len() / 2, cover))
+                .ok_or_else(|| "Invalid path".to_string())
+        })
+        .transpose()?;
+    let has_cover = cover.is_some();
+
+    if let Some((_, cover_path)) = cover {
+        args.push("-i".to_string());
+        args.push(cover_path.to_string());
+    }
+    if has_cover || always_map {
+        for stream in maps {
+            args.push("-map".to_string());
+            args.push(stream.clone());
+        }
+        if let Some((cover_index, _)) = cover {
+            args.push("-map".to_string());
+            args.push(format!("{cover_index}:v"));
+        }
+    }
+    args.extend_from_slice(stream_meta);
+    if has_cover {
+        for flag in &mut codecs {
+            *flag = match flag.as_str() {
+                "-c:v" => "-c:v:0".to_string(),
+                "-vf" => "-filter:v:0".to_string(),
+                _ => continue,
+            };
+        }
+    }
+    args.extend(codecs);
+    if has_cover {
+        args.extend(
+            ["-c:v:1", "copy", "-disposition:v:1", "attached_pic"]
+                .iter()
+                .map(|s| s.to_string()),
+        );
+    }
+    args.extend(tag_args(tags));
+    args.extend(
+        ["-progress", "pipe:1", "-y", output_path]
+            .iter()
+            .map(|s| s.to_string()),
+    );
+    Ok(())
+}
+
+/// `-metadata title=…` / `-metadata artist=…` for the tags that are set.
+fn tag_args(tags: Option<&FileTags>) -> Vec<String> {
+    let Some(tags) = tags else {
+        return Vec::new();
+    };
+    [("title", &tags.title), ("artist", &tags.artist)]
+        .into_iter()
+        .filter_map(|(key, value)| {
+            value
+                .as_deref()
+                .map(|value| ["-metadata".to_string(), format!("{key}={value}")])
+        })
+        .flatten()
+        .collect()
 }
 
 /// Merges video, audio, and optional subtitles into a single MP4 file.
@@ -979,6 +1016,7 @@ fn build_video_only_args(
 /// * `download_id` - Optional download ID for progress tracking
 /// * `duration_ms` - Optional video duration in milliseconds for accurate progress
 /// * `subtitle_mode` - Controls how subtitles are handled during the merge
+/// * `tags` - Title/artist tags and cover art embedded in the output (none when `None`)
 ///
 /// # Returns
 ///
@@ -1001,6 +1039,7 @@ pub async fn merge_avs(
     duration_ms: Option<u64>,
     subtitle_mode: MergeMode,
     cancel_token: Option<CancellationToken>,
+    tags: Option<FileTags>,
 ) -> Result<(), String> {
     merge_avs_with_ffmpeg(
         &get_ffmpeg_path(app),
@@ -1012,6 +1051,7 @@ pub async fn merge_avs(
         duration_ms,
         subtitle_mode,
         cancel_token,
+        tags.as_ref(),
     )
     .await
 }
@@ -1034,13 +1074,17 @@ pub(crate) async fn merge_avs_with_ffmpeg<R: Runtime>(
     duration_ms: Option<u64>,
     subtitle_mode: MergeMode,
     cancel_token: Option<CancellationToken>,
+    tags: Option<&FileTags>,
 ) -> Result<(), String> {
     log::info!(
-        "[BE] merge_avs: starting merge download_id={:?}, output={:?}, subtitle_mode={:?}, audio={:?}",
+        "[BE] merge_avs: starting merge download_id={:?}, output={:?}, subtitle_mode={:?}, audio={:?}, title={:?}, artist={:?}, cover={:?}",
         download_id,
         output_path,
         subtitle_mode,
-        audio_path
+        audio_path,
+        tags.and_then(|t| t.title.as_deref()),
+        tags.and_then(|t| t.artist.as_deref()),
+        tags.and_then(|t| t.cover_path.as_deref()),
     );
     let filename = output_path
         .file_stem()
@@ -1147,6 +1191,7 @@ pub(crate) async fn merge_avs_with_ffmpeg<R: Runtime>(
         output_str,
         &subtitle_mode,
         AudioCodec::Copy,
+        tags,
     )?;
     let copy_result = run_merge_ffmpeg(
         ffmpeg_path,
@@ -1192,6 +1237,7 @@ pub(crate) async fn merge_avs_with_ffmpeg<R: Runtime>(
         output_str,
         &subtitle_mode,
         AudioCodec::Aac,
+        tags,
     )?;
     match run_merge_ffmpeg(
         ffmpeg_path,
@@ -1547,6 +1593,7 @@ mod tests {
             "out.mp4",
             &MergeMode::None,
             AudioCodec::Copy,
+            None,
         )
         .unwrap();
         assert_audio_codec_pair(&args, "copy");
@@ -1560,6 +1607,7 @@ mod tests {
             "out.mp4",
             &MergeMode::None,
             AudioCodec::Aac,
+            None,
         )
         .unwrap();
         assert_audio_codec_pair(&args, "aac");
@@ -1578,6 +1626,7 @@ mod tests {
             "out.mp4",
             &MergeMode::SoftSub(subtitles),
             AudioCodec::Copy,
+            None,
         )
         .unwrap();
         assert_audio_codec_pair(&args, "copy");
@@ -1599,6 +1648,7 @@ mod tests {
             "out.mp4",
             &MergeMode::SoftSub(subtitles),
             AudioCodec::Aac,
+            None,
         )
         .unwrap();
         assert_audio_codec_pair(&args, "aac");
@@ -1617,6 +1667,7 @@ mod tests {
             "out.mp4",
             &MergeMode::HardSub(subtitle),
             AudioCodec::Copy,
+            None,
         )
         .unwrap();
         assert_audio_codec_pair(&args, "copy");
@@ -1638,6 +1689,7 @@ mod tests {
             "out.mp4",
             &MergeMode::HardSub(subtitle),
             AudioCodec::Aac,
+            None,
         )
         .unwrap();
         assert_audio_codec_pair(&args, "aac");
@@ -1660,6 +1712,7 @@ mod tests {
             "out.mp4",
             &MergeMode::None,
             AudioCodec::Copy,
+            None,
         )
         .unwrap();
         let joined = args.join(" ");
@@ -1672,9 +1725,17 @@ mod tests {
 
     #[test]
     fn merge_args_aac_fallback_only_changes_audio_codec() {
-        let copy =
-            build_merge_args("v", Some("a"), "o", &MergeMode::None, AudioCodec::Copy).unwrap();
-        let aac = build_merge_args("v", Some("a"), "o", &MergeMode::None, AudioCodec::Aac).unwrap();
+        let copy = build_merge_args(
+            "v",
+            Some("a"),
+            "o",
+            &MergeMode::None,
+            AudioCodec::Copy,
+            None,
+        )
+        .unwrap();
+        let aac =
+            build_merge_args("v", Some("a"), "o", &MergeMode::None, AudioCodec::Aac, None).unwrap();
         assert!(copy.contains(&"-c:a".to_string()) && copy.contains(&"copy".to_string()));
         assert!(aac.contains(&"-c:a".to_string()) && aac.contains(&"aac".to_string()));
         // Only the codec token differs: identical arg count and layout
@@ -1687,7 +1748,8 @@ mod tests {
             sub("/s/eng.ass", "eng", "English"),
             sub("/s/chi.ass", "chi", "Chinese"),
         ]);
-        let args = build_merge_args("v", Some("a"), "out.mp4", &mode, AudioCodec::Copy).unwrap();
+        let args =
+            build_merge_args("v", Some("a"), "out.mp4", &mode, AudioCodec::Copy, None).unwrap();
         let joined = args.join(" ");
 
         // two extra inputs after video+audio
@@ -1709,8 +1771,15 @@ mod tests {
     #[test]
     fn merge_args_video_only_none_mode_is_single_input_stream_copy() {
         // Silent source (issue #446): no audio input, no -c:a.
-        let args =
-            build_merge_args("v.m4s", None, "out.mp4", &MergeMode::None, AudioCodec::Copy).unwrap();
+        let args = build_merge_args(
+            "v.m4s",
+            None,
+            "out.mp4",
+            &MergeMode::None,
+            AudioCodec::Copy,
+            None,
+        )
+        .unwrap();
         let joined = args.join(" ");
         assert!(joined.contains("-c:v copy"));
         assert!(!joined.contains("-c:a"));
@@ -1721,7 +1790,7 @@ mod tests {
     #[test]
     fn merge_args_video_only_softsub_maps_subtitles_from_index_one() {
         let mode = MergeMode::SoftSub(vec![sub("/s/eng.ass", "eng", "English")]);
-        let args = build_merge_args("v", None, "out.mp4", &mode, AudioCodec::Copy).unwrap();
+        let args = build_merge_args("v", None, "out.mp4", &mode, AudioCodec::Copy, None).unwrap();
         let joined = args.join(" ");
         assert!(!joined.contains("-map 1:a"));
         assert!(joined.contains("-map 0:v"));
@@ -1732,7 +1801,7 @@ mod tests {
     #[test]
     fn merge_args_hardsub_escapes_filter_specials() {
         let mode = MergeMode::HardSub(sub(r"/tmp/C:\subs'x.ass", "eng", "English"));
-        let args = build_merge_args("v", Some("a"), "o", &mode, AudioCodec::Aac).unwrap();
+        let args = build_merge_args("v", Some("a"), "o", &mode, AudioCodec::Aac, None).unwrap();
 
         // Exact filter assertion: loose contains-checks pass even when the
         // escape ORDER regresses (colon-before-backslash still contains
@@ -1745,6 +1814,158 @@ mod tests {
         );
         assert!(args.contains(&"libx264".to_string()));
         assert!(args.contains(&"-preset".to_string()) && args.contains(&"fast".to_string()));
+    }
+
+    fn tags(title: Option<&str>, artist: Option<&str>, cover: Option<&str>) -> FileTags {
+        FileTags {
+            title: title.map(String::from),
+            artist: artist.map(String::from),
+            cover_path: cover.map(std::path::PathBuf::from),
+        }
+    }
+
+    fn joined(args: &[String]) -> String {
+        args.join("\u{1f}")
+    }
+
+    #[test]
+    fn merge_args_tags_write_title_and_artist_only() {
+        let t = tags(Some("題名: 1/2?"), Some("UP主"), None);
+        let args = build_merge_args(
+            "v",
+            Some("a"),
+            "out.mp4",
+            &MergeMode::None,
+            AudioCodec::Copy,
+            Some(&t),
+        )
+        .unwrap();
+        let joined = joined(&args);
+        assert!(joined.contains("-metadata\u{1f}title=題名: 1/2?\u{1f}-metadata\u{1f}artist=UP主"));
+        assert!(joined.contains("-c:v\u{1f}copy"));
+        assert!(!joined.contains("-map"));
+    }
+
+    #[test]
+    fn merge_args_tags_pass_option_like_title_as_single_argv() {
+        let t = tags(Some("-metadata x=y\n第二行"), None, None);
+        let args = build_merge_args(
+            "v",
+            Some("a"),
+            "out.mp4",
+            &MergeMode::None,
+            AudioCodec::Copy,
+            Some(&t),
+        )
+        .unwrap();
+        let i = args.iter().position(|a| a == "-metadata").unwrap();
+        assert_eq!(args[i + 1], "title=-metadata x=y\n第二行");
+        assert_eq!(
+            joined(&args[i + 2..]),
+            "-progress\u{1f}pipe:1\u{1f}-y\u{1f}out.mp4"
+        );
+    }
+
+    #[test]
+    fn merge_args_cover_is_last_input_and_attached_pic() {
+        let t = tags(None, None, Some("/lib/temp_cover_dl-1.jpg"));
+        let args = build_merge_args(
+            "v",
+            Some("a"),
+            "out.mp4",
+            &MergeMode::None,
+            AudioCodec::Copy,
+            Some(&t),
+        )
+        .unwrap();
+        let joined = joined(&args);
+        assert!(joined
+            .starts_with("-i\u{1f}v\u{1f}-i\u{1f}a\u{1f}-i\u{1f}/lib/temp_cover_dl-1.jpg\u{1f}"));
+        assert!(joined.contains("-map\u{1f}0:v\u{1f}-map\u{1f}1:a\u{1f}-map\u{1f}2:v"));
+        assert!(joined.contains("-c:v:0\u{1f}copy"));
+        assert!(joined.contains("-c:v:1\u{1f}copy\u{1f}-disposition:v:1\u{1f}attached_pic"));
+        assert!(!joined.contains("-c:v\u{1f}"));
+        assert_eq!(args.last().unwrap(), "out.mp4");
+    }
+
+    #[test]
+    fn merge_args_softsub_cover_input_index_follows_subtitles() {
+        let mode = MergeMode::SoftSub(vec![
+            sub("/s/eng.ass", "eng", "English"),
+            sub("/s/chi.ass", "chi", "Chinese"),
+        ]);
+        let t = tags(None, None, Some("/lib/c.jpg"));
+        let args =
+            build_merge_args("v", Some("a"), "out.mp4", &mode, AudioCodec::Copy, Some(&t)).unwrap();
+        let joined = joined(&args);
+        assert_eq!(joined.matches("-i\u{1f}").count(), 5);
+        assert!(joined.contains(
+            "-map\u{1f}0:v\u{1f}-map\u{1f}1:a\u{1f}-map\u{1f}2:0\u{1f}-map\u{1f}3:0\u{1f}-map\u{1f}4:v"
+        ));
+        assert!(joined.contains("-c:v:0\u{1f}copy\u{1f}-c:a\u{1f}copy\u{1f}-c:s\u{1f}mov_text"));
+    }
+
+    #[test]
+    fn merge_args_video_only_softsub_cover_index_is_one_plus_subs() {
+        let mode = MergeMode::SoftSub(vec![sub("/s/eng.ass", "eng", "English")]);
+        let t = tags(None, None, Some("/lib/c.jpg"));
+        let args =
+            build_merge_args("v", None, "out.mp4", &mode, AudioCodec::Copy, Some(&t)).unwrap();
+        let joined = joined(&args);
+        assert!(
+            joined.starts_with("-i\u{1f}v\u{1f}-i\u{1f}/s/eng.ass\u{1f}-i\u{1f}/lib/c.jpg\u{1f}")
+        );
+        assert!(joined.contains("-map\u{1f}0:v\u{1f}-map\u{1f}1:0\u{1f}-map\u{1f}2:v"));
+        assert!(!joined.contains("-c:a"));
+    }
+
+    #[test]
+    fn merge_args_video_only_none_cover_is_second_input() {
+        let t = tags(None, None, Some("/lib/c.jpg"));
+        let args = build_merge_args(
+            "v",
+            None,
+            "out.mp4",
+            &MergeMode::None,
+            AudioCodec::Copy,
+            Some(&t),
+        )
+        .unwrap();
+        assert_eq!(
+            joined(&args),
+            "-i\u{1f}v\u{1f}-i\u{1f}/lib/c.jpg\u{1f}-map\u{1f}0:v\u{1f}-map\u{1f}1:v\u{1f}\
+             -c:v:0\u{1f}copy\u{1f}-c:v:1\u{1f}copy\u{1f}-disposition:v:1\u{1f}attached_pic\u{1f}\
+             -progress\u{1f}pipe:1\u{1f}-y\u{1f}out.mp4"
+        );
+    }
+
+    #[test]
+    fn merge_args_hardsub_cover_targets_first_video_stream_only() {
+        let mode = MergeMode::HardSub(sub("/s/eng.ass", "eng", "English"));
+        let t = tags(None, None, Some("/lib/c.jpg"));
+        let args =
+            build_merge_args("v", Some("a"), "out.mp4", &mode, AudioCodec::Copy, Some(&t)).unwrap();
+        let joined = joined(&args);
+        assert!(joined.contains("-map\u{1f}0:v\u{1f}-map\u{1f}1:a\u{1f}-map\u{1f}2:v"));
+        assert!(joined.contains("-filter:v:0\u{1f}subtitles='/s/eng.ass'\u{1f}-c:v:0\u{1f}libx264"));
+        assert!(!joined.contains("-vf\u{1f}"));
+        assert!(joined.contains("-c:v:1\u{1f}copy"));
+    }
+
+    #[test]
+    fn merge_args_tags_identical_across_audio_codec_fallback() {
+        let t = tags(Some("T"), Some("U"), Some("/lib/c.jpg"));
+        let mode = MergeMode::SoftSub(vec![sub("/s/e.ass", "eng", "English")]);
+        let copy =
+            build_merge_args("v", Some("a"), "o", &mode, AudioCodec::Copy, Some(&t)).unwrap();
+        let aac = build_merge_args("v", Some("a"), "o", &mode, AudioCodec::Aac, Some(&t)).unwrap();
+        let tail = "-c:v:1\u{1f}copy\u{1f}-disposition:v:1\u{1f}attached_pic\u{1f}-metadata\u{1f}title=T\u{1f}-metadata\u{1f}artist=U\u{1f}-progress\u{1f}pipe:1\u{1f}-y\u{1f}o";
+        assert_eq!(copy.len(), aac.len());
+        assert!(joined(&copy).contains("-map\u{1f}3:v"));
+        assert!(joined(&copy).ends_with(tail));
+        assert!(joined(&aac).ends_with(tail));
+        assert_audio_codec_pair(&copy, "copy");
+        assert_audio_codec_pair(&aac, "aac");
     }
 
     #[test]
@@ -2126,6 +2347,7 @@ mod tests {
             Some(2000),
             MergeMode::None,
             None,
+            None,
         )
         .await
         .unwrap();
@@ -2153,6 +2375,7 @@ mod tests {
             Some(2000),
             MergeMode::None,
             None,
+            None,
         )
         .await
         .unwrap();
@@ -2175,6 +2398,7 @@ mod tests {
             None,
             None,
             MergeMode::None,
+            None,
             None,
         )
         .await
@@ -2201,6 +2425,7 @@ mod tests {
             None,
             None,
             MergeMode::None,
+            None,
             None,
         )
         .await
@@ -2236,6 +2461,7 @@ mod tests {
             None,
             MergeMode::None,
             Some(token),
+            None,
         )
         .await
         .unwrap_err();
@@ -2312,5 +2538,45 @@ mod tests {
         );
         assert!(!to.exists(), "failed copy is cleaned up");
         assert!(from.exists(), "source kept for retry");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    #[serial]
+    async fn merge_avs_passes_tags_to_both_codec_attempts() {
+        let app = tauri::test::mock_app();
+        let tmp = tempfile::tempdir().unwrap();
+        let args_log = tmp.path().join("args.txt");
+        let ffmpeg = write_ffmpeg_script(
+            &tmp.path().join("ff"),
+            &format!(
+                "#!/bin/sh\necho \"$@\" >> {}\n{}",
+                args_log.display(),
+                MERGE_COPY_FAIL_SCRIPT
+            ),
+        );
+        std::fs::write(tmp.path().join("v.m4s"), b"video-bytes").unwrap();
+        std::fs::write(tmp.path().join("a.m4s"), b"audio-bytes").unwrap();
+
+        merge_avs_with_ffmpeg(
+            &ffmpeg,
+            app.handle(),
+            &tmp.path().join("v.m4s"),
+            Some(&tmp.path().join("a.m4s")),
+            &tmp.path().join("out.mp4"),
+            Some("merge-tags".into()),
+            Some(2000),
+            MergeMode::None,
+            None,
+            Some(&FileTags {
+                title: Some("T".into()),
+                ..Default::default()
+            }),
+        )
+        .await
+        .unwrap();
+
+        let log = std::fs::read_to_string(&args_log).unwrap();
+        assert_eq!(log.matches("title=T").count(), 2);
     }
 }

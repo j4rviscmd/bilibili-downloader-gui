@@ -606,6 +606,11 @@
     },
     "omit_duplicate_part_title_label": "Omit duplicate part name",
     "omit_duplicate_part_title_description": "When a part name matches the video title, the download filename omits the repetition (e.g., Title Title → Title). When off, the filename keeps the \"Title Part Name\" form",
+    "embed_metadata_label": "Embed Title, Uploader, and Cover",
+    "embed_metadata_description": "Write the title, uploader name, and cover image into downloaded MP4 files so media players can show them in their library. Turn off if another tool has trouble with the embedded cover",
+    "embed_metadata_title_label": "Title",
+    "embed_metadata_artist_label": "Uploader",
+    "embed_metadata_cover_label": "Cover",
     "title_replacement": {
       "section_label": "Title Character Replacement",
       "description": "Customize how special characters in video titles are replaced in filenames.",

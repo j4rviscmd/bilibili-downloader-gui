@@ -33,6 +33,7 @@ export type PartInput = {
   duration: number
   /** Thumbnail URL for this part */
   thumbnailUrl?: string
+  rawTitle?: string
   /** Subtitle configuration */
   subtitle: SubtitleConfig
   /** True when the USER chose this part's video quality (not the auto-seeded ladder default). */
@@ -153,6 +154,7 @@ export type VideoPart = {
    * `omitDuplicatePartTitle` setting.
    */
   defaultTitle: string
+  rawTitle?: string
   /** Page number (1-indexed) */
   page: number
   /** Part CID (unique identifier) */

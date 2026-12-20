@@ -20,6 +20,7 @@ pub mod cleanup;
 pub mod concat;
 pub mod concurrency;
 pub mod cookie;
+pub mod cover;
 pub mod favorites;
 pub mod ffmpeg;
 pub mod gif;
