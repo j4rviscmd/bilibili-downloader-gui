@@ -52,7 +52,7 @@ describe('useRecordLastOpenedPage', () => {
     expect(recordedPatches()).toEqual([{ lastOpenedPage: '/downloads' }])
   })
 
-  it('records again on every page change', () => {
+  it('records again on every page change', async () => {
     const { result } = renderHook(
       () => {
         useRecordLastOpenedPage()
@@ -64,10 +64,45 @@ describe('useRecordLastOpenedPage', () => {
     act(() => result.current('/downloads'))
     act(() => result.current('/video-search?q=cat'))
 
+    await waitFor(() => {
+      expect(recordedPatches()).toEqual([
+        { lastOpenedPage: '/popular' },
+        { lastOpenedPage: '/downloads' },
+        { lastOpenedPage: '/popular' },
+      ])
+    })
+  })
+  it('queues the next save behind an unsettled earlier one', async () => {
+    const { promise: firstSave, resolve: releaseFirstSave } =
+      Promise.withResolvers<void>()
+    mockInvoke.mockImplementationOnce(() => firstSave)
+
+    const { result } = renderHook(
+      () => {
+        useRecordLastOpenedPage()
+        return useNavigate()
+      },
+      { wrapper: wrapperAt('/popular') },
+    )
+
+    act(() => result.current('/downloads'))
+    act(() => result.current('/search'))
+
+    expect(
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === 'patch_settings'),
+    ).toHaveLength(1)
+
+    await act(async () => releaseFirstSave())
+    await waitFor(() => {
+      expect(
+        mockInvoke.mock.calls.filter(([cmd]) => cmd === 'patch_settings'),
+      ).toHaveLength(3)
+    })
+
     expect(recordedPatches()).toEqual([
       { lastOpenedPage: '/popular' },
       { lastOpenedPage: '/downloads' },
-      { lastOpenedPage: '/popular' },
+      { lastOpenedPage: '/search' },
     ])
   })
 

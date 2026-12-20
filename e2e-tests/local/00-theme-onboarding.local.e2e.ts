@@ -79,7 +79,13 @@ describe('local real app: theme onboarding (pre-preset user)', () => {
     // Pre-preset state: no themePreset. The legacy accentColor key is
     // already gone — recording the launch page pruned it.
     expect((await persisted()).themePreset).to.be.undefined
-    expect(await readPersistedSettings()).not.to.have.property('accentColor')
+    await browser.waitUntil(
+      async () => !('accentColor' in (await readPersistedSettings())),
+      {
+        timeout: 15_000,
+        timeoutMsg: 'accentColor was not pruned from settings.json',
+      },
+    )
 
     expect(await isPressed(presetCard('bilibili'))).to.be.true
     expect(await isPressed(presetCard('bilibili-blue'))).to.be.false

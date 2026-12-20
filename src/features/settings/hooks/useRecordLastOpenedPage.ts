@@ -1,11 +1,16 @@
 import { callPatchSettings } from '@/features/settings/api/settingApi'
 import { pageDefForPath, pageKey } from '@/shared/layout/pages'
 import { logger } from '@/shared/lib/logger'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router'
 
 export function useRecordLastOpenedPage(): void {
   const { pathname } = useLocation()
+  // Ref (one hook instance in App) so navigation saves queue instead of
+  // racing: patch_settings lock waiters poll rather than queue FIFO, so
+  // overlapping saves could commit out of order and leave a stale page
+  // behind. null keeps the first save synchronous
+  const pendingSave = useRef<Promise<void> | null>(null)
 
   useEffect(() => {
     // Why: record on every navigation rather than at exit — Cmd+Q (macOS)
@@ -20,7 +25,11 @@ export function useRecordLastOpenedPage(): void {
     // Why: the def's entry path (pageKey) is recorded, not the raw
     // pathname — /video-search (the results view) shares the /popular
     // def, so its keyword is not resumed on the next launch (issue #1037)
-    callPatchSettings({ lastOpenedPage: pageKey(def) }).catch((e: unknown) => {
+    const save =
+      pendingSave.current?.then(() =>
+        callPatchSettings({ lastOpenedPage: pageKey(def) }),
+      ) ?? callPatchSettings({ lastOpenedPage: pageKey(def) })
+    pendingSave.current = save.catch((e: unknown) => {
       logger.warn(`useRecordLastOpenedPage: save failed: ${String(e)}`)
     })
   }, [pathname])
