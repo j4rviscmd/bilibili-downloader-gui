@@ -39,9 +39,10 @@ export const SIDEBAR_FOOTER = '[data-slot="sidebar-footer"]'
 
 // Navigation buttons (aria-labels from i18n en.json)
 
-/** Sidebar navigation button for the URL search page ("Fetch Video" since
- * the video-search rename; formerly "Navigate to search page"). */
-export const NAV_SEARCH = '[aria-label="Fetch a video by URL"]'
+/** Sidebar navigation button for the URL search page, by testid: the
+ * local-real suite runs in the developer's language, where the localized
+ * aria-label differs. */
+export const NAV_SEARCH = '[data-testid="nav-search"]'
 
 /** Sidebar navigation button for the downloads (queue) page. */
 export const NAV_DOWNLOADS = '[aria-label="Navigate to downloads page"]'

@@ -482,6 +482,7 @@
     "title": "Settings",
     "language_label": "Language",
     "startupPage_label": "Startup page",
+    "startupPage_lastOpened": "Last opened page",
     "page_visibility_label": "Page visibility",
     "page_visibility_description": "Hide pages you don't use. Hidden pages disappear from the sidebar and free their memory.",
     "page_disabled_toast": "{{page}} page is hidden in Settings",

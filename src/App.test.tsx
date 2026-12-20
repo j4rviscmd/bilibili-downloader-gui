@@ -97,6 +97,16 @@ describe('App routing', () => {
   })
 })
 
+describe('App last opened page', () => {
+  it('records the open page as the last opened page', () => {
+    renderWithProviders(<App />, { route: '/downloads' })
+
+    expect(mockInvoke).toHaveBeenCalledWith('patch_settings', {
+      patch: { lastOpenedPage: '/downloads' },
+    })
+  })
+})
+
 describe('App window reveal', () => {
   it('invokes show_main on mount to reveal the hidden main window', () => {
     renderWithProviders(<App />)

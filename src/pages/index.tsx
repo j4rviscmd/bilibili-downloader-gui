@@ -1,7 +1,11 @@
 import type { RootState } from '@/app/store'
 import { useSelector } from '@/app/store'
 import { useInit } from '@/features/init'
-import { PAGE_PATHS, isPathEnabled } from '@/shared/layout/pages'
+import {
+  LAST_OPENED_PAGE,
+  PAGE_PATHS,
+  isPathEnabled,
+} from '@/shared/layout/pages'
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router'
 
@@ -9,7 +13,8 @@ import { useNavigate } from 'react-router'
  * Index page component (root route).
  *
  * Redirects to the configured startup page (settings.startupPage, default
- * /popular) if initialized, otherwise to /init. Unknown stored paths fall
+ * /popular, or the page recorded in settings.lastOpenedPage when it is
+ * "last") if initialized, otherwise to /init. Unknown stored paths fall
  * back to /popular. Does not render any UI.
  *
  * @example
@@ -26,6 +31,9 @@ function IndexPage() {
   const disabledPages = useSelector(
     (state: RootState) => state.settings.disabledPages,
   )
+  const lastOpenedPage = useSelector(
+    (state: RootState) => state.settings.lastOpenedPage,
+  )
 
   useEffect(() => {
     if (!initiated) {
@@ -34,21 +42,23 @@ function IndexPage() {
     }
     // Why: a stale settings.json can name a removed/renamed route; an
     // unknown path would land on the invalid-route screen, so fall back.
+    const requested =
+      startupPage === LAST_OPENED_PAGE ? lastOpenedPage : startupPage
     const known =
-      startupPage !== undefined &&
-      (PAGE_PATHS as readonly string[]).includes(startupPage)
+      requested !== undefined &&
+      (PAGE_PATHS as readonly string[]).includes(requested)
     // A page hidden via the visibility toggles may not be the launch
     // target either; /search is required, so it is the final fallback.
-    const usable = known && isPathEnabled(startupPage, disabledPages)
+    const usable = known && isPathEnabled(requested, disabledPages)
     const fallback = isPathEnabled('/popular', disabledPages)
       ? '/popular'
       : '/search'
-    const target = usable ? startupPage : fallback
+    const target = usable ? requested : fallback
     // Why: replace instead of push so the transient `/` entry does not
     // stay in the history stack — otherwise the app bar back button
     // (issue #692) returns here and this redirect bounces forward again.
     navigate(target, { replace: true })
-  }, [initiated, startupPage, disabledPages, navigate])
+  }, [initiated, startupPage, lastOpenedPage, disabledPages, navigate])
 
   return null
 }

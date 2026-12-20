@@ -7,6 +7,7 @@ import {
 } from '@/features/notifications'
 import { useFontSizeEffect } from '@/features/settings/hooks/useFontSizeEffect'
 import { useFontSizeShortcuts } from '@/features/settings/hooks/useFontSizeShortcuts'
+import { useRecordLastOpenedPage } from '@/features/settings/hooks/useRecordLastOpenedPage'
 import { useThemeEffect } from '@/features/settings/hooks/useThemeEffect'
 import { UpdateNotification } from '@/features/updater'
 import IndexPage from '@/pages'
@@ -24,6 +25,7 @@ function App() {
   useThemeEffect()
   useFontSizeEffect()
   useFontSizeShortcuts()
+  useRecordLastOpenedPage()
   useTaskbarProgress()
   useDownloadCompletionNotifications()
   useRevealMainWindow()

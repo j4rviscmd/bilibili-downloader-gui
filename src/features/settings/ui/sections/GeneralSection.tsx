@@ -14,6 +14,7 @@ import { ThemePresetPicker } from '@/features/settings/ui/ThemePresetPicker'
 import { useSettings } from '@/features/settings/useSettings'
 import {
   isPageEnabled,
+  LAST_OPENED_PAGE,
   PAGE_DEFS,
   pageKey,
   TOGGLEABLE_PAGES,
@@ -42,8 +43,8 @@ export function GeneralSection() {
   const disabledPages = settings.disabledPages
   // Startup-page Select options: every page except /settings itself,
   // limited to enabled pages (labels reuse the sidebar nav keys).
-  // Registry order keeps the '/popular' default on top; no test pins the
-  // order (the options test sorts both sides).
+  // Registry order keeps the '/popular' default first among the pages; no
+  // test pins the order (the options test sorts both sides).
   const startupOptions = PAGE_DEFS.filter(
     (def) => pageKey(def) !== '/settings' && isPageEnabled(def, disabledPages),
   )
@@ -58,11 +59,11 @@ export function GeneralSection() {
       : (settings.startupPage ?? '/popular')
   // The list is never empty: /search and /downloads are required (never
   // hideable), so the fallback option always exists.
-  const startupPageValue = startupOptions.some(
-    (def) => pageKey(def) === normalizedStartupPage,
-  )
-    ? normalizedStartupPage
-    : pageKey(startupOptions[0])
+  const startupPageValue =
+    normalizedStartupPage === LAST_OPENED_PAGE ||
+    startupOptions.some((def) => pageKey(def) === normalizedStartupPage)
+      ? normalizedStartupPage
+      : pageKey(startupOptions[0])
 
   // Show the platform-native modifier in shortcut hints (Cmd on macOS,
   // Ctrl elsewhere). `userAgent` is used because `navigator.platform` is
@@ -142,6 +143,9 @@ export function GeneralSection() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
+            <SelectItem value={LAST_OPENED_PAGE}>
+              {t('settings.startupPage_lastOpened')}
+            </SelectItem>
             {startupOptions.map((def) => (
               <SelectItem key={pageKey(def)} value={pageKey(def)}>
                 {t(def.labelKey)}

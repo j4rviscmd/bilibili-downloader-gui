@@ -297,7 +297,8 @@ pub struct Settings {
         skip_serializing_if = "Option::is_none"
     )]
     pub firefox_permission_reset_done: Option<bool>,
-    /// Page path the app opens on launch (e.g. "/popular", "/search").
+    /// Page path the app opens on launch (e.g. "/popular", "/search"), or
+    /// "last" to reopen the page recorded in `last_opened_page`.
     /// Defaults to "/popular" when absent; the frontend validates it against
     /// its route table and falls back to "/popular" for unknown values.
     #[serde(
@@ -306,6 +307,12 @@ pub struct Settings {
         skip_serializing_if = "Option::is_none"
     )]
     pub startup_page: Option<String>,
+    #[serde(
+        rename = "lastOpenedPage",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub last_opened_page: Option<String>,
     /// Entry paths of pages the user hid via the Settings page-visibility
     /// toggles (e.g. "/gif"). Required pages ("/search", "/downloads",
     /// "/settings") are never stored here — the frontend guards them; the
@@ -516,6 +523,18 @@ mod tests {
         .unwrap();
         assert_eq!(s.theme_preset.as_deref(), Some("catppuccin"));
         assert_eq!(s.show_app_bar_theme_preset, Some(false));
+    }
+
+    #[test]
+    fn test_last_opened_page_roundtrip() {
+        let s: Settings = serde_json::from_str(
+            r#"{"dlOutputPath": "/tmp/a", "language": "en", "startupPage": "last", "lastOpenedPage": "/downloads"}"#,
+        )
+        .unwrap();
+        assert_eq!(s.startup_page.as_deref(), Some("last"));
+        assert_eq!(s.last_opened_page.as_deref(), Some("/downloads"));
+        let json = serde_json::to_value(Settings::default()).unwrap();
+        assert!(json.get("lastOpenedPage").is_none());
     }
 
     #[test]

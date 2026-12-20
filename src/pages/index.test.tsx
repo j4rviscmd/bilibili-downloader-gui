@@ -31,7 +31,13 @@ describe('IndexPage', () => {
   beforeEach(() => {
     // Isolate tests from each other's startup-page mutations on the real
     // singleton store.
-    store.dispatch(setSettings({ startupPage: '/popular', disabledPages: [] }))
+    store.dispatch(
+      setSettings({
+        startupPage: '/popular',
+        disabledPages: [],
+        lastOpenedPage: undefined,
+      }),
+    )
   })
 
   it('redirects to /popular when initialized with the default startup page', () => {
@@ -122,5 +128,88 @@ describe('IndexPage', () => {
 
     expect(screen.getByText('init-route')).toBeInTheDocument()
     expect(screen.queryByText('popular-route')).not.toBeInTheDocument()
+  })
+
+  it('opens the last opened page when the startup page is "last"', () => {
+    vi.mocked(useInit).mockReturnValue({
+      initiated: true,
+    } as ReturnType<typeof useInit>)
+    store.dispatch(
+      setSettings({ startupPage: 'last', lastOpenedPage: '/search' }),
+    )
+
+    renderWithProviders(<Harness />, { route: '/' })
+
+    expect(screen.getByText('search-route')).toBeInTheDocument()
+  })
+
+  it('falls back to /popular when "last" is selected without a record', () => {
+    vi.mocked(useInit).mockReturnValue({
+      initiated: true,
+    } as ReturnType<typeof useInit>)
+    store.dispatch(setSettings({ startupPage: 'last' }))
+
+    renderWithProviders(<Harness />, { route: '/' })
+
+    expect(screen.getByText('popular-route')).toBeInTheDocument()
+  })
+
+  it('falls back to /popular when the last opened page is unknown', () => {
+    vi.mocked(useInit).mockReturnValue({
+      initiated: true,
+    } as ReturnType<typeof useInit>)
+    store.dispatch(
+      setSettings({ startupPage: 'last', lastOpenedPage: '/deleted-page' }),
+    )
+
+    renderWithProviders(<Harness />, { route: '/' })
+
+    expect(screen.getByText('popular-route')).toBeInTheDocument()
+  })
+
+  it('falls back like a fixed page when the last opened page is disabled', () => {
+    vi.mocked(useInit).mockReturnValue({
+      initiated: true,
+    } as ReturnType<typeof useInit>)
+    store.dispatch(
+      setSettings({
+        startupPage: 'last',
+        lastOpenedPage: '/popular',
+        disabledPages: ['/popular'],
+      }),
+    )
+
+    renderWithProviders(<Harness />, { route: '/' })
+
+    expect(screen.getByText('search-route')).toBeInTheDocument()
+  })
+
+  it('opens the configured page, not the recorded one, for a fixed startup page', () => {
+    vi.mocked(useInit).mockReturnValue({
+      initiated: true,
+    } as ReturnType<typeof useInit>)
+    store.dispatch(
+      setSettings({ startupPage: '/search', lastOpenedPage: '/downloads' }),
+    )
+
+    renderWithProviders(<Harness />, { route: '/' })
+
+    expect(screen.getByText('search-route')).toBeInTheDocument()
+  })
+
+  it('falls back to /popular, not the recorded page, for an unknown startup page', () => {
+    vi.mocked(useInit).mockReturnValue({
+      initiated: true,
+    } as ReturnType<typeof useInit>)
+    store.dispatch(
+      setSettings({
+        startupPage: '/deleted-page',
+        lastOpenedPage: '/downloads',
+      }),
+    )
+
+    renderWithProviders(<Harness />, { route: '/' })
+
+    expect(screen.getByText('popular-route')).toBeInTheDocument()
   })
 })

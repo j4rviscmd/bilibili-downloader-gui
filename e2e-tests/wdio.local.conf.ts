@@ -272,9 +272,10 @@ function restoreSettings(): void {
  * the seeded state has to be on disk before the first launch — here, in
  * onPrepare. It rewrites the pre-preset user the onboarding targets: no
  * themePreset, the `accentColor` key that pre-preset releases wrote (it
- * must be ignored and pruned), plus an unknown key to prove the
- * save-time pruning. The onboarding spec must complete the dialog before
- * the other specs' instances launch, or they open blocked by it.
+ * must be ignored and pruned), plus an unknown key to prove the pruning
+ * (the app's launch-time page record already rewrites the file through
+ * the typed Settings). The onboarding spec must complete the dialog
+ * before the other specs' instances launch, or they open blocked by it.
  * restoreSettings puts the original file back.
  */
 function seedLegacyThemeUser(): void {
