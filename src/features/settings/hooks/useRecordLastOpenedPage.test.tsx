@@ -73,8 +73,10 @@ describe('useRecordLastOpenedPage', () => {
     })
   })
   it('queues the next save behind an unsettled earlier one', async () => {
-    const { promise: firstSave, resolve: releaseFirstSave } =
-      Promise.withResolvers<void>()
+    let releaseFirstSave!: () => void
+    const firstSave = new Promise<void>((resolve) => {
+      releaseFirstSave = resolve
+    })
     mockInvoke.mockImplementationOnce(() => firstSave)
 
     const { result } = renderHook(
