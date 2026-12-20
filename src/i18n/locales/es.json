@@ -606,6 +606,11 @@
     },
     "omit_duplicate_part_title_label": "Omitir nombre de parte duplicado",
     "omit_duplicate_part_title_description": "Cuando el nombre de una parte coincide con el título del video, el nombre del archivo evita repetirlo (p. ej., Título Título → Título). Desactivado, el nombre conserva la forma «Título Nombre de la parte»",
+    "embed_metadata_label": "Incluir título, autor y portada",
+    "embed_metadata_description": "Escribe el título, el nombre del autor y la imagen de portada en los MP4 descargados para que los reproductores puedan mostrarlos en su biblioteca. Desactívalo si otra herramienta tiene problemas con la portada incluida",
+    "embed_metadata_title_label": "Título",
+    "embed_metadata_artist_label": "Autor",
+    "embed_metadata_cover_label": "Portada",
     "title_replacement": {
       "section_label": "Reemplazo de caracteres del título",
       "description": "Personaliza cómo los caracteres especiales en los títulos de videos se reemplazan en los nombres de archivo.",

@@ -95,6 +95,7 @@ Extrayez l'intégralité du ZIP avant d'exécuter le programme. Les deux éditio
 - **File de téléchargements** - Continuez à rechercher et à mettre en file pendant les téléchargements ; la file est traitée sur la page des téléchargements avec jusqu'à 4 parties en parallèle et une barre de progression en bas
 - **Limite de vitesse** - Plafonne le débit de téléchargement ; les changements s'appliquent immédiatement aux téléchargements en cours
 - **Incorporation de sous-titres** - Sélection de sous-titres souples/durs avec support multilingue et sous-titres IA, plus un mode par défaut configurable avec priorité de langue pour les sous-titres durs
+- **Incorporation de métadonnées** - Titre, auteur et pochette écrits dans les MP4 téléchargés pour que les lecteurs puissent les afficher, avec interrupteurs par élément
 - **Audio haute résolution** - Prise en charge Dolby Atmos et Hi-Res Lossless
 
 ### Outils MP4 locaux

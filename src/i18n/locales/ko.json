@@ -606,6 +606,11 @@
     },
     "omit_duplicate_part_title_label": "중복 파트명 생략",
     "omit_duplicate_part_title_description": "파트 이름이 영상 제목과 같으면 다운로드 파일명에 중복을 생략합니다 (예: 제목 제목 → 제목). 끄면 '제목 파트 이름' 형식이 그대로 유지됩니다",
+    "embed_metadata_label": "제목, 업로더, 표지 포함",
+    "embed_metadata_description": "다운로드한 MP4 파일에 제목, 업로더 이름, 표지 이미지를 넣어 미디어 플레이어 라이브러리에 표시되도록 합니다. 다른 도구에서 포함된 표지에 문제가 있으면 끄세요",
+    "embed_metadata_title_label": "제목",
+    "embed_metadata_artist_label": "업로더",
+    "embed_metadata_cover_label": "표지",
     "title_replacement": {
       "section_label": "제목 문자 치환",
       "description": "비디오 제목의 특수 문자가 파일명에서 어떻게 치환되는지 사용자 정의합니다.",

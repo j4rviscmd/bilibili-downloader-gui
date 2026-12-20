@@ -71,6 +71,16 @@ export function DownloadSection() {
   const [pathError, setPathError] = useState<string | null>(null)
   const speedLimit = useSpeedLimitKbps()
 
+  const embedItems = {
+    embedMetadataTitle: settings.embedMetadataTitle ?? false,
+    embedMetadataArtist: settings.embedMetadataArtist ?? false,
+    embedMetadataCover: settings.embedMetadataCover ?? true,
+  }
+  const anyOtherEmbedOn = (key: keyof typeof embedItems): boolean =>
+    (Object.keys(embedItems) as Array<keyof typeof embedItems>).some(
+      (other) => other !== key && embedItems[other],
+    )
+
   /** Handles download output path selection. */
   const handleDlOutputPathChange = async () => {
     setIsUpdatingDlOutputPath(true)
@@ -207,6 +217,66 @@ export function DownloadSection() {
         />
       </SettingRow>
       <Separator />
+      <SettingRow
+        label={t('settings.embed_metadata_label')}
+        description={t('settings.embed_metadata_description')}
+      >
+        {/* Constraint: the `?? …` defaults mirror the backend resolver
+            (`Settings::resolve_embed_metadata`: master and cover default to
+            on, title and artist to off); a divergence would make the
+            switches display a state the backend does not implement. */}
+        <Switch
+          checked={settings.embedMetadata ?? true}
+          onCheckedChange={(checked) => {
+            const allOff = !Object.values(embedItems).some(Boolean)
+            saveByForm(
+              checked && allOff
+                ? { embedMetadata: true, embedMetadataCover: true }
+                : { embedMetadata: checked },
+            )
+          }}
+        />
+      </SettingRow>
+      {(settings.embedMetadata ?? true) && (
+        <div className="space-y-6 pl-6">
+          <SettingRow label={t('settings.embed_metadata_title_label')}>
+            <Switch
+              checked={embedItems.embedMetadataTitle}
+              onCheckedChange={(checked) => {
+                saveByForm(
+                  checked || anyOtherEmbedOn('embedMetadataTitle')
+                    ? { embedMetadataTitle: checked }
+                    : { embedMetadataTitle: checked, embedMetadata: false },
+                )
+              }}
+            />
+          </SettingRow>
+          <SettingRow label={t('settings.embed_metadata_artist_label')}>
+            <Switch
+              checked={embedItems.embedMetadataArtist}
+              onCheckedChange={(checked) => {
+                saveByForm(
+                  checked || anyOtherEmbedOn('embedMetadataArtist')
+                    ? { embedMetadataArtist: checked }
+                    : { embedMetadataArtist: checked, embedMetadata: false },
+                )
+              }}
+            />
+          </SettingRow>
+          <SettingRow label={t('settings.embed_metadata_cover_label')}>
+            <Switch
+              checked={embedItems.embedMetadataCover}
+              onCheckedChange={(checked) => {
+                saveByForm(
+                  checked || anyOtherEmbedOn('embedMetadataCover')
+                    ? { embedMetadataCover: checked }
+                    : { embedMetadataCover: checked, embedMetadata: false },
+                )
+              }}
+            />
+          </SettingRow>
+        </div>
+      )}
       {/* id is the deep-link anchor for /settings?category=download&anchor=
           speed-limit (the download status bar's limit link, issue #421). */}
       <div id="setting-speed-limit">

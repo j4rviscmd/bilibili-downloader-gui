@@ -94,6 +94,7 @@ Extrae el ZIP completo antes de ejecutar el programa. Ambas ediciones requieren 
 - **Cola de descargas** - Sigue buscando y añadiendo descargas mientras se ejecutan; la cola se procesa en la página de descargas con hasta 4 partes en paralelo y una barra de progreso inferior
 - **Límite de velocidad** - Limita la tasa de transferencia de descarga; los cambios se aplican de inmediato a las descargas en curso
 - **Incrustación de subtítulos** - Selección de subtítulos blandos/duros con soporte multiidioma y subtítulos con IA, además de un modo predeterminado configurable con prioridad de idioma para los subtítulos duros
+- **Incrustación de metadatos** - Título, autor y portada escritos en los MP4 descargados para que los reproductores puedan mostrarlos, con interruptores por elemento
 - **Audio de alta resolución** - Compatible con Dolby Atmos y Hi-Res Lossless
 
 ### Herramientas locales de MP4

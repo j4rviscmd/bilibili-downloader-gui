@@ -123,6 +123,30 @@ pub struct Settings {
         skip_serializing_if = "Option::is_none"
     )]
     pub omit_duplicate_part_title: Option<bool>,
+    #[serde(
+        rename = "embedMetadata",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub embed_metadata: Option<bool>,
+    #[serde(
+        rename = "embedMetadataTitle",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub embed_metadata_title: Option<bool>,
+    #[serde(
+        rename = "embedMetadataArtist",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub embed_metadata_artist: Option<bool>,
+    #[serde(
+        rename = "embedMetadataCover",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub embed_metadata_cover: Option<bool>,
     /// Whether to show GitHub stars in the app bar. Defaults to true.
     #[serde(
         rename = "showGithubStars",
@@ -503,6 +527,35 @@ impl Settings {
         let kbps = kbps.clamp(SPEED_LIMIT_MIN_KBPS, SPEED_LIMIT_MAX_KBPS);
         u64::from(kbps) * 1000
     }
+
+    // Why: the defaults are cover-only (master and cover on, title/artist
+    // off): cover art makes downloads show up properly in players' libraries,
+    // while the `title` tag stays off because VLC displays it in the window
+    // title bar in place of the file name. The `?? …` defaults in
+    // src/features/settings/ui/sections/DownloadSection.tsx mirror these.
+    pub fn resolve_embed_metadata(settings: &Option<Settings>) -> EmbedMetadata {
+        let enabled = settings
+            .as_ref()
+            .and_then(|s| s.embed_metadata)
+            .unwrap_or(true);
+        let item = |field: fn(&Settings) -> Option<bool>, default| {
+            enabled && settings.as_ref().and_then(field).unwrap_or(default)
+        };
+        EmbedMetadata {
+            enabled,
+            title: item(|s| s.embed_metadata_title, false),
+            artist: item(|s| s.embed_metadata_artist, false),
+            cover: item(|s| s.embed_metadata_cover, true),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EmbedMetadata {
+    pub enabled: bool,
+    pub title: bool,
+    pub artist: bool,
+    pub cover: bool,
 }
 
 #[cfg(test)]
@@ -513,6 +566,62 @@ mod tests {
     fn test_resolve_segment_concurrency_default() {
         // None → 8
         assert_eq!(Settings::resolve_segment_concurrency(&None), 8);
+    }
+
+    #[test]
+    fn test_resolve_embed_metadata_defaults_cover_only() {
+        assert_eq!(
+            Settings::resolve_embed_metadata(&None),
+            EmbedMetadata {
+                enabled: true,
+                title: false,
+                artist: false,
+                cover: true,
+            }
+        );
+        assert_eq!(
+            Settings::resolve_embed_metadata(&Some(Settings::default())),
+            EmbedMetadata {
+                enabled: true,
+                title: false,
+                artist: false,
+                cover: true,
+            }
+        );
+    }
+
+    #[test]
+    fn test_resolve_embed_metadata_master_off_disables_items() {
+        let s = Settings {
+            embed_metadata: Some(false),
+            embed_metadata_title: Some(true),
+            embed_metadata_artist: Some(true),
+            embed_metadata_cover: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(
+            Settings::resolve_embed_metadata(&Some(s)),
+            EmbedMetadata {
+                enabled: false,
+                title: false,
+                artist: false,
+                cover: false,
+            }
+        );
+    }
+
+    #[test]
+    fn test_resolve_embed_metadata_per_item_switches() {
+        let s = Settings {
+            embed_metadata_title: Some(true),
+            embed_metadata_cover: Some(false),
+            ..Default::default()
+        };
+        let resolved = Settings::resolve_embed_metadata(&Some(s));
+        assert!(resolved.enabled);
+        assert!(resolved.title);
+        assert!(!resolved.artist);
+        assert!(!resolved.cover);
     }
 
     #[test]

@@ -91,6 +91,8 @@ export type DownloadPartPayload = {
   durationSeconds: number
   /** Thumbnail URL for history */
   thumbnailUrl: string | null
+  rawTitle?: string | null
+  ownerName?: string | null
   /** Page number (1-based) for multi-part videos */
   page: number | null
   /** Episode ID for bangumi content */

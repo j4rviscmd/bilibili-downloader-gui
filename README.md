@@ -112,6 +112,7 @@ and remains available after an application update.
 - **Speed limit** - Cap the download transfer rate; changes apply to
   running downloads immediately
 - **Subtitle embedding** - Soft/hard subtitle selection with multi-language and AI subtitle support, plus a configurable default subtitle mode with hard-sub language priority
+- **Embedded metadata** - Title, uploader, and cover art written into downloaded MP4 files so media players can show them, with per-item switches
 - **Hi-Res Audio** - Dolby Atmos and Hi-Res Lossless audio quality support
 
 ### Local MP4 Tools

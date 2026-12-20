@@ -214,6 +214,7 @@ export function VideoInfoProvider({ children }: VideoInfoProviderProps) {
       duration: p.duration,
       subtitle: defaultSubtitle,
       thumbnailUrl: p.thumbnail.url,
+      rawTitle: p.rawTitle,
       qualitiesLoading: false,
     }))
 
@@ -506,6 +507,8 @@ export function VideoInfoProvider({ children }: VideoInfoProviderProps) {
           audioQuality: effAudioQuality ? parseInt(effAudioQuality, 10) : null,
           durationSeconds: pi.duration,
           thumbnailUrl: pi.thumbnailUrl ?? null,
+          rawTitle: pi.rawTitle,
+          ownerName: video.ownerName ?? null,
           page: pi.page,
           epId: video.parts[idx]?.epId ?? null,
           // Batch-settings temporary override; null keeps settings.

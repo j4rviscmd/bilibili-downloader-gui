@@ -326,6 +326,32 @@ mod tests {
     }
 
     #[test]
+    fn patch_persists_embed_metadata_switches_via_serde_rename_keys() {
+        let dir = tempdir();
+        write_settings(dir.path(), json!({"language": "en"}));
+
+        patch_settings_at(
+            &settings_file(dir.path()),
+            &json!({
+                "embedMetadata": false,
+                "embedMetadataTitle": false,
+                "embedMetadataArtist": true,
+                "embedMetadataCover": false
+            }),
+        )
+        .unwrap();
+
+        let stored = read_settings(dir.path());
+        assert_eq!(stored["embedMetadata"], json!(false));
+        assert_eq!(stored["embedMetadataTitle"], json!(false));
+        assert_eq!(stored["embedMetadataArtist"], json!(true));
+        assert_eq!(stored["embedMetadataCover"], json!(false));
+        let merged: Settings = serde_json::from_value(stored).unwrap();
+        assert_eq!(merged.embed_metadata, Some(false));
+        assert_eq!(merged.embed_metadata_cover, Some(false));
+    }
+
+    #[test]
     fn patch_on_missing_file_creates_it_with_patch_only() {
         let dir = tempdir();
         patch_settings_at(&settings_file(dir.path()), &json!({"fontSize": 16})).unwrap();

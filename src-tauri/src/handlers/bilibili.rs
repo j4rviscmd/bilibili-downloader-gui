@@ -161,6 +161,12 @@ pub struct DownloadOptions {
     /// temporary override; settings themselves are never written).
     #[serde(default)]
     pub output_dir: Option<String>,
+    /// Unsanitized title for the embedded `title` tag (the frontend's `rawTitle`).
+    #[serde(default)]
+    pub raw_title: Option<String>,
+    /// Uploader display name for the embedded `artist` tag (absent for bangumi).
+    #[serde(default)]
+    pub owner_name: Option<String>,
 }
 
 use crate::constants::{API_BASE, PLAYURL_FNVAL, PLAYURL_QN, REFERER};
@@ -729,6 +735,21 @@ pub async fn download_video(app: &AppHandle, options: &DownloadOptions) -> Resul
     result
 }
 
+fn resolve_file_tags(
+    options: &DownloadOptions,
+    cfg: &crate::models::settings::EmbedMetadata,
+) -> crate::handlers::ffmpeg::FileTags {
+    let non_blank = |value: Option<&str>, on: bool| match value.map(str::trim) {
+        Some(value) if on && !value.is_empty() => Some(value.to_string()),
+        _ => None,
+    };
+    crate::handlers::ffmpeg::FileTags {
+        title: non_blank(options.raw_title.as_deref(), cfg.title),
+        artist: non_blank(options.owner_name.as_deref(), cfg.artist),
+        cover_path: None,
+    }
+}
+
 /// Download body behind [`download_video`]; the wrapper owns the history
 /// session so no early return inside can bypass the final settle.
 ///
@@ -771,6 +792,13 @@ async fn download_video_impl(app: &AppHandle, options: &DownloadOptions) -> Resu
     };
     let lib_path = get_lib_path(app);
 
+    let embed = Settings::resolve_embed_metadata(&settings);
+    let file_tags = resolve_file_tags(options, &embed);
+    let ffmpeg_path = crate::utils::paths::get_ffmpeg_path(app);
+    let cover_client = api.http.clone();
+    let cover_url = options.thumbnail_url.clone().filter(|_| embed.cover);
+    let cover_lib_path = lib_path.clone();
+
     let download_id = options.download_id.clone();
     let duration_ms = (options.duration_seconds * 1000) as u64;
     download_video_impl_with(
@@ -791,18 +819,46 @@ async fn download_video_impl(app: &AppHandle, options: &DownloadOptions) -> Resu
             // into the async block rather than borrowed from this closure.
             let app = app.clone();
             let download_id = download_id.clone();
+            let ffmpeg_path = ffmpeg_path.clone();
+            let client = cover_client.clone();
+            let cover_url = cover_url.clone();
+            let lib_path = cover_lib_path.clone();
+            let mut file_tags = file_tags.clone();
+            let (_, cover_jpg) = crate::handlers::cover::cover_paths(&lib_path, &download_id);
             Box::pin(async move {
-                crate::handlers::ffmpeg::merge_avs(
-                    &app,
-                    video_path,
-                    audio_path,
-                    output_path,
-                    Some(download_id),
-                    Some(duration_ms),
-                    subtitle_mode,
-                    Some(cancel_token),
-                )
-                .await
+                let result = async {
+                    if let Some(url) = cover_url.as_deref() {
+                        file_tags.cover_path = crate::handlers::cover::prepare_cover(
+                            &ffmpeg_path,
+                            &client,
+                            url,
+                            &lib_path,
+                            &download_id,
+                            &cancel_token,
+                        )
+                        .await?;
+                    }
+                    if cancel_token.is_cancelled() {
+                        return Err("ERR::CANCELLED".to_string());
+                    }
+                    let tags = (file_tags != crate::handlers::ffmpeg::FileTags::default())
+                        .then_some(file_tags);
+                    crate::handlers::ffmpeg::merge_avs(
+                        &app,
+                        video_path,
+                        audio_path,
+                        output_path,
+                        Some(download_id),
+                        Some(duration_ms),
+                        subtitle_mode,
+                        Some(cancel_token),
+                        tags,
+                    )
+                    .await
+                }
+                .await;
+                let _ = tokio::fs::remove_file(&cover_jpg).await;
+                result
             })
         },
     )
@@ -2906,7 +2962,72 @@ mod tests {
             subtitle: None,
             ep_id,
             output_dir: None,
+            raw_title: None,
+            owner_name: None,
         }
+    }
+
+    fn all_on() -> crate::models::settings::EmbedMetadata {
+        crate::models::settings::EmbedMetadata {
+            enabled: true,
+            title: true,
+            artist: true,
+            cover: true,
+        }
+    }
+
+    #[test]
+    fn resolve_file_tags_writes_only_switched_on_items() {
+        let options = DownloadOptions {
+            raw_title: Some(" 題名 ".into()),
+            owner_name: Some("UP主".into()),
+            ..pr5_options("dl-1", None)
+        };
+        let cfg = crate::models::settings::EmbedMetadata {
+            title: false,
+            ..all_on()
+        };
+        assert_eq!(
+            resolve_file_tags(&options, &cfg),
+            crate::handlers::ffmpeg::FileTags {
+                title: None,
+                artist: Some("UP主".into()),
+                cover_path: None,
+            }
+        );
+    }
+
+    #[test]
+    fn resolve_file_tags_ignores_blank_values() {
+        let options = DownloadOptions {
+            raw_title: Some("  ".into()),
+            owner_name: None,
+            ..pr5_options("dl-1", None)
+        };
+        assert_eq!(
+            resolve_file_tags(&options, &all_on()),
+            crate::handlers::ffmpeg::FileTags::default()
+        );
+    }
+
+    #[test]
+    fn resolve_file_tags_all_off_is_empty() {
+        let options = DownloadOptions {
+            raw_title: Some("題名".into()),
+            owner_name: Some("UP主".into()),
+            ..pr5_options("dl-1", None)
+        };
+        let cfg = crate::models::settings::Settings::resolve_embed_metadata(&Some(
+            crate::models::settings::Settings {
+                embed_metadata: Some(false),
+                ..Default::default()
+            },
+        ));
+        assert!(!cfg.enabled && !cfg.title && !cfg.artist && !cfg.cover);
+        assert_eq!(
+            resolve_file_tags(&options, &cfg),
+            crate::handlers::ffmpeg::FileTags::default()
+        );
     }
 
     /// Mounts nav (mixin key) + a DASH playurl manifest whose video/audio
@@ -5770,6 +5891,111 @@ mod tests {
         }
     }
 
+    fn view_part(part: &str) -> VideoPart {
+        VideoPart {
+            cid: 1,
+            page: 1,
+            part: part.to_string(),
+            sanitized_part: Some(part.to_string()),
+            default_title: String::new(),
+            raw_title: String::new(),
+            duration: 0,
+            thumbnail: Thumbnail { url: String::new() },
+            video_qualities: vec![],
+            audio_qualities: vec![],
+            subtitles: vec![],
+            ep_id: None,
+            status: None,
+            aid: None,
+            is_preview: None,
+        }
+    }
+
+    #[test]
+    fn fill_default_part_titles_builds_raw_title_without_sanitizing() {
+        let mut parts = vec![view_part("Cover")];
+        fill_default_part_titles(&mut parts, "My Song_ Live", "My Song: Live", true);
+        assert_eq!(parts[0].raw_title, "My Song: Live Cover");
+        assert_eq!(parts[0].default_title, "My Song_ Live Cover");
+    }
+
+    #[test]
+    fn fill_default_part_titles_omits_raw_part_matching_raw_title() {
+        let mut parts = vec![view_part("My Song")];
+        fill_default_part_titles(&mut parts, "My Song", "My Song", true);
+        assert_eq!(parts[0].raw_title, "My Song");
+        fill_default_part_titles(&mut parts, "My Song", "My Song", false);
+        assert_eq!(parts[0].raw_title, "My Song My Song");
+    }
+
+    #[test]
+    fn fill_default_part_titles_suffixes_duplicate_raw_titles() {
+        let mut parts = vec![
+            VideoPart {
+                sanitized_part: Some("same".into()),
+                ..view_part("same")
+            },
+            VideoPart {
+                sanitized_part: Some("same (1)".into()),
+                ..view_part("same")
+            },
+        ];
+
+        fill_default_part_titles(&mut parts, "T", "T: Raw", true);
+
+        assert_eq!(parts[0].default_title, "T same");
+        assert_eq!(parts[1].default_title, "T same (1)");
+        assert_eq!(parts[0].raw_title, "T: Raw same");
+        assert_eq!(parts[1].raw_title, "T: Raw same (1)");
+    }
+
+    #[test]
+    fn bangumi_season_to_video_sets_raw_title_from_season_and_episode() {
+        let result: crate::models::bilibili_api::BangumiSeasonResult = serde_json::from_str(
+            r#"{"season_id": 1, "title": "季題", "cover": "http://c/s.jpg", "episodes": [
+                {"id": 11, "cid": 111, "aid": 1001, "title": "第1話", "long_title": "冒険", "cover": "http://c/1.jpg", "duration": 60000}
+            ]}"#,
+        )
+        .unwrap();
+
+        let video = bangumi_season_to_video(&result, 11, None, true, false).unwrap();
+
+        assert_eq!(video.bvid, "av1001");
+        assert_eq!(video.parts[0].raw_title, "季題 第1話 冒険");
+        assert_eq!(video.parts[0].default_title, "季題 第1話 冒険");
+    }
+
+    fn bangumi_season(title: &str) -> crate::models::bilibili_api::BangumiSeasonResult {
+        serde_json::from_str(&format!(
+            r#"{{"season_id": 1, "title": "{title}", "cover": "http://c/s.jpg", "episodes": [
+                {{"id": 11, "cid": 111, "aid": 1001, "title": "第1話", "long_title": "", "cover": "http://c/1.jpg", "duration": 60000}}
+            ]}}"#
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn bangumi_season_to_video_applies_replacements_to_titles_but_not_raw_title() {
+        use crate::models::settings::TitleReplacement;
+        let rules = [TitleReplacement::new(":", "_", true)];
+
+        let video =
+            bangumi_season_to_video(&bangumi_season("季題: 1"), 11, Some(&rules), true, false)
+                .unwrap();
+
+        assert_eq!(video.title, "季題_ 1");
+        assert_eq!(video.parts[0].default_title, "季題_ 1 第1話");
+        assert_eq!(video.parts[0].raw_title, "季題: 1 第1話");
+    }
+
+    #[test]
+    fn bangumi_season_to_video_unknown_episode_is_not_found() {
+        assert_eq!(
+            bangumi_season_to_video(&bangumi_season("季題"), 99, None, true, false).unwrap_err(),
+            "ERR::BANGUMI_NOT_FOUND"
+        );
+    }
+
     #[test]
     fn web_interface_data_to_video_single_part_falls_back_to_title() {
         let data = view_data("Main Title", "http://pic", 7, Some(vec![]));
@@ -5824,6 +6050,7 @@ mod tests {
         assert_eq!(video.parts[0].sanitized_part.as_deref(), Some("a_b"));
         // Sanitized strings match, so the part name is omitted
         assert_eq!(video.parts[0].default_title, "a_b");
+        assert_eq!(video.parts[0].raw_title, "a:b");
     }
 
     #[test]
@@ -6469,13 +6696,25 @@ fn e2e_mock_video_info_with_pic_base(id: &str, pic_base: Option<&str>) -> Result
 ///
 /// Must run after duplicate-title resolution so a suffixed part name
 /// (e.g., "Title (1)") no longer matches the title.
-fn fill_default_part_titles(parts: &mut [VideoPart], sanitized_title: &str, omit_duplicate: bool) {
-    use crate::utils::sanitize::build_default_part_title;
+fn fill_default_part_titles(
+    parts: &mut [VideoPart],
+    sanitized_title: &str,
+    raw_title: &str,
+    omit_duplicate: bool,
+) {
+    use crate::utils::sanitize::{build_default_part_title, resolve_duplicate_titles};
 
     for part in parts.iter_mut() {
         let sanitized_part = part.sanitized_part.as_deref().unwrap_or(&part.part);
         part.default_title =
             build_default_part_title(sanitized_title, sanitized_part, omit_duplicate);
+    }
+    let raw_titles: Vec<String> = parts
+        .iter()
+        .map(|part| build_default_part_title(raw_title, &part.part, omit_duplicate))
+        .collect();
+    for (part, raw) in parts.iter_mut().zip(resolve_duplicate_titles(&raw_titles)) {
+        part.raw_title = raw;
     }
 }
 
@@ -6503,6 +6742,7 @@ fn web_interface_data_to_video(
             part: data.title.clone(),
             sanitized_part: Some(sanitized_title.clone()),
             default_title: String::new(),
+            raw_title: String::new(),
             duration: 0,
             thumbnail: Thumbnail {
                 url: data.pic.clone(),
@@ -6536,6 +6776,7 @@ fn web_interface_data_to_video(
                     part: part_name.to_string(),
                     sanitized_part: Some(sanitized_part),
                     default_title: String::new(),
+                    raw_title: String::new(),
                     duration: page.duration,
                     thumbnail: Thumbnail {
                         url: thumb_url.to_string(),
@@ -6567,7 +6808,7 @@ fn web_interface_data_to_video(
         }
     }
 
-    fill_default_part_titles(&mut parts, &sanitized_title, omit_duplicate);
+    fill_default_part_titles(&mut parts, &sanitized_title, &data.title, omit_duplicate);
 
     Video {
         title: sanitized_title,
@@ -9538,8 +9779,6 @@ async fn prepare_subtitle_mode<R: tauri::Runtime>(
 /// - Access is denied (`ERR::BANGUMI_ACCESS_DENIED`)
 /// - API request fails (`ERR::API_ERROR`)
 pub async fn fetch_bangumi_info(app: &AppHandle, ep_id: i64) -> Result<Video, String> {
-    use crate::utils::sanitize::{apply_title_replacements, resolve_duplicate_titles};
-
     log::info!(
         "[BE] fetch_bangumi_info: requesting bangumi info for ep_id={}",
         ep_id
@@ -9563,6 +9802,31 @@ pub async fn fetch_bangumi_info(app: &AppHandle, ep_id: i64) -> Result<Video, St
         .result
         .ok_or_else(|| "ERR::BANGUMI_NOT_FOUND".to_string())?;
 
+    let settings = settings::get_settings(app).await.ok();
+
+    bangumi_season_to_video(
+        &result,
+        ep_id,
+        settings
+            .as_ref()
+            .and_then(|s| s.title_replacements.as_deref()),
+        settings
+            .as_ref()
+            .and_then(|s| s.omit_duplicate_part_title)
+            .unwrap_or(true),
+        is_limited_quality,
+    )
+}
+
+fn bangumi_season_to_video(
+    result: &crate::models::bilibili_api::BangumiSeasonResult,
+    ep_id: i64,
+    replacements: Option<&[crate::models::settings::TitleReplacement]>,
+    omit_duplicate: bool,
+    is_limited_quality: bool,
+) -> Result<Video, String> {
+    use crate::utils::sanitize::{apply_title_replacements, resolve_duplicate_titles};
+
     // Find the target episode and use its AID as BVID placeholder
     let target_ep = result
         .episodes
@@ -9574,15 +9838,6 @@ pub async fn fetch_bangumi_info(app: &AppHandle, ep_id: i64) -> Result<Video, St
     // VIP members can still access them. The playurl API will return
     // DASH data for VIP users, and ERR::BANGUMI_NO_DASH for non-VIP users.
     // Each VideoPart keeps its status field for UI reference.
-    let settings = settings::get_settings(app).await.ok();
-    let replacements = settings
-        .as_ref()
-        .and_then(|s| s.title_replacements.as_deref());
-    let omit_duplicate = settings
-        .as_ref()
-        .and_then(|s| s.omit_duplicate_part_title)
-        .unwrap_or(true);
-
     // Convert episodes to VideoParts
     let mut parts: Vec<VideoPart> = result
         .episodes
@@ -9601,6 +9856,7 @@ pub async fn fetch_bangumi_info(app: &AppHandle, ep_id: i64) -> Result<Video, St
                 part: original_part,
                 sanitized_part: Some(sanitized_part),
                 default_title: String::new(),
+                raw_title: String::new(),
                 duration: ep.duration / 1000, // Convert ms to seconds
                 thumbnail: Thumbnail {
                     url: ep.cover.clone(),
@@ -9635,7 +9891,7 @@ pub async fn fetch_bangumi_info(app: &AppHandle, ep_id: i64) -> Result<Video, St
     // Apply title replacement to main title
     let sanitized_title = apply_title_replacements(&result.title, replacements);
 
-    fill_default_part_titles(&mut parts, &sanitized_title, omit_duplicate);
+    fill_default_part_titles(&mut parts, &sanitized_title, &result.title, omit_duplicate);
 
     Ok(Video {
         title: sanitized_title,
@@ -9644,7 +9900,7 @@ pub async fn fetch_bangumi_info(app: &AppHandle, ep_id: i64) -> Result<Video, St
         is_limited_quality,
         content_type: "bangumi".to_string(),
         ep_id: Some(ep_id),
-        season_title: Some(result.title),
+        season_title: Some(result.title.clone()),
         owner_name: None,
         owner_face: None,
         pubdate: None,

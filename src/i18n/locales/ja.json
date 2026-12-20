@@ -606,6 +606,11 @@
     },
     "omit_duplicate_part_title_label": "重複パート名を省略",
     "omit_duplicate_part_title_description": "パート名が動画タイトルと同一の場合、ダウンロードファイル名の重複を省略します（例: タイトル タイトル → タイトル）。オフの場合は「タイトル パート名」の形式のままになります",
+    "embed_metadata_label": "ファイルに題名・投稿者・表紙を書き込む",
+    "embed_metadata_description": "ダウンロードしたMP4に題名・投稿者・表紙を書き込み、プレイヤーの一覧に表示できるようにします。他のアプリで表紙が邪魔になるときは、オフにしてください",
+    "embed_metadata_title_label": "題名",
+    "embed_metadata_artist_label": "投稿者",
+    "embed_metadata_cover_label": "表紙",
     "title_replacement": {
       "section_label": "タイトル文字置換",
       "description": "動画タイトルに含まれる特殊文字をファイル名でどのように置換するか設定します。",
