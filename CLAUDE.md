@@ -279,7 +279,7 @@ version — both are maintained by release-please, never edit by hand):
   - `npm run lint` has no errors
   - `cargo build` compiles successfully
   - The local-real E2E suite passes: `npm run test:local`
-    (~3.5 min, 55 tests across 13 spec files: real Bilibili
+    (~3.5 min, 56 tests across 14 spec files: real Bilibili
     API/cookies/CDN/ffmpeg — the integration gate `npm test`/`cargo test`
     cannot provide). Preconditions:
     Firefox logged in to bilibili (real cookies) and no running app

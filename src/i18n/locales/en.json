@@ -648,6 +648,8 @@
     "taskbar_progress_description": "Show download progress on the taskbar.",
     "flash_taskbar_on_complete_label": "Flash Taskbar on Completion",
     "flash_taskbar_on_complete_description": "Flash the taskbar button when downloads finish.",
+    "close_to_tray_label": "Keep Running in Tray",
+    "close_to_tray_description": "Closing the window hides it to the system tray (menu bar on macOS) and downloads keep going. To quit, right-click the tray icon and choose Quit.",
     "video_codec_priority_label": "Video Codec Priority",
     "video_codec_priority_description": "Choose the preferred video codec for downloads. Higher-priority codecs offer better compression but may not be available for all videos.",
     "video_codec_av1_first": "AV1 First (High Compression)",

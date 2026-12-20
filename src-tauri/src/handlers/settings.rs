@@ -20,6 +20,8 @@ use crate::{
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Manager};
 
+static SETTINGS_APPLY_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Applies a partial settings update to the settings.json file.
 ///
 /// The patch is a JSON object whose keys are settings field names
@@ -60,9 +62,14 @@ pub async fn patch_settings(app: &AppHandle, patch: Value) -> Result<(), String>
     // authoritative, and the extra locked read on a user-rate action is
     // noise. Stays in this AppHandle layer (not patch_settings_at) so the
     // test seam remains AppHandle-free.
+    let _apply_guard = SETTINGS_APPLY_LOCK.lock().await;
     if let Ok(merged) = get_settings(app).await {
+        let close_to_tray = merged.close_to_tray_enabled();
         crate::handlers::concurrency::DOWNLOAD_SPEED_LIMITER
             .set_bps(Settings::resolve_download_speed_limit_bps(&Some(merged)));
+        if patch.get("closeToTray").is_some() {
+            crate::tray::sync_visibility(app, close_to_tray);
+        }
     }
     Ok(())
 }
@@ -349,6 +356,23 @@ mod tests {
         let merged: Settings = serde_json::from_value(stored).unwrap();
         assert_eq!(merged.embed_metadata, Some(false));
         assert_eq!(merged.embed_metadata_cover, Some(false));
+    }
+
+    #[test]
+    fn patch_persists_close_to_tray_and_rejects_non_bool() {
+        let dir = tempdir();
+        write_settings(dir.path(), json!({"language": "en"}));
+
+        patch_settings_at(&settings_file(dir.path()), &json!({"closeToTray": false})).unwrap();
+
+        assert_eq!(read_settings(dir.path())["closeToTray"], json!(false));
+        let merged: Settings = serde_json::from_value(read_settings(dir.path())).unwrap();
+        assert_eq!(merged.close_to_tray, Some(false));
+
+        let err = patch_settings_at(&settings_file(dir.path()), &json!({"closeToTray": "no"}))
+            .unwrap_err();
+        assert!(err.contains("SETTINGS_PATCH_INVALID"), "got: {err}");
+        assert_eq!(read_settings(dir.path())["closeToTray"], json!(false));
     }
 
     #[test]

@@ -186,6 +186,17 @@ export function GeneralSection() {
           }}
         />
       </SettingRow>
+      <SettingRow
+        label={t('settings.close_to_tray_label')}
+        description={t('settings.close_to_tray_description')}
+      >
+        <Switch
+          checked={settings.closeToTray ?? true}
+          onCheckedChange={(checked) => {
+            saveByForm({ closeToTray: checked })
+          }}
+        />
+      </SettingRow>
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <Label>{t('settings.font_size_label')}</Label>
