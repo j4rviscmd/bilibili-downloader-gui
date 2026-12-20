@@ -39,7 +39,7 @@ function listMp4s(): string[] {
   return fs
     .readdirSync(E2E_DOWNLOAD_DIR, { recursive: true })
     .map(String)
-    .filter((name) => name.endsWith('.mp4'))
+    .filter((name) => name.endsWith('.mp4') && !name.endsWith('.part.mp4'))
 }
 
 /** OS-level visibility of the main window (not CSS display). */
@@ -105,17 +105,35 @@ async function waitForQueueIdle(): Promise<void> {
 
 describe('local real API: close to tray keeps the queue running', () => {
   let env: DownloadEnv
+  let savedPrefs: { closeToTray?: boolean; maxConcurrentDownloads?: number }
 
   before(async () => {
     await waitForMainUI()
     // Standalone runs skip the 00-theme-onboarding spec that completes the
     // dialog the seeded pre-preset user opens with; a no-op otherwise.
     await dismissThemeOnboardingIfPresent()
+    savedPrefs = await tauriInvoke<{
+      closeToTray?: boolean
+      maxConcurrentDownloads?: number
+    }>('get_settings')
     env = await setupDownloadEnv()
+    await tauriInvoke('patch_settings', {
+      patch: { closeToTray: true, maxConcurrentDownloads: 2 },
+    })
   })
 
   after(async () => {
     await teardownDownloadEnv(env)
+    const restore: Record<string, unknown> = {}
+    if (savedPrefs.closeToTray !== undefined)
+      restore.closeToTray = savedPrefs.closeToTray
+    if (savedPrefs.maxConcurrentDownloads !== undefined)
+      restore.maxConcurrentDownloads = savedPrefs.maxConcurrentDownloads
+    if (Object.keys(restore).length > 0) {
+      await tauriInvoke('patch_settings', { patch: restore }).catch(
+        () => undefined,
+      )
+    }
   })
 
   it('downloads the pending part while the window is hidden, then restores the window', async () => {
@@ -143,6 +161,9 @@ describe('local real API: close to tray keeps the queue running', () => {
         timeoutMsg: 'expected the main window to be hidden to the tray',
       },
     )
+
+    const pendingAtHide = await browser.$$(S.QUEUE_ROW_BY_STATUS('pending'))
+    expect(pendingAtHide.length).to.be.above(0)
 
     await browser.waitUntil(async () => listMp4s().length >= PART_COUNT, {
       timeout: 300_000,

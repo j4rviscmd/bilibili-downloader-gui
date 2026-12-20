@@ -36,6 +36,13 @@ pub fn sync_visibility(app: &AppHandle, visible: bool) {
             false
         }
     };
+    if !visible {
+        if let Some(window) = app.get_window("main") {
+            if !window.is_visible().unwrap_or(true) {
+                show_main_window(app);
+            }
+        }
+    }
     TRAY_AVAILABLE.store(shown, Ordering::Relaxed);
 }
 

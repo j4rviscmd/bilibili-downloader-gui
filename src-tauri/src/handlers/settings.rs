@@ -20,6 +20,8 @@ use crate::{
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Manager};
 
+static SETTINGS_APPLY_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Applies a partial settings update to the settings.json file.
 ///
 /// The patch is a JSON object whose keys are settings field names
@@ -60,6 +62,7 @@ pub async fn patch_settings(app: &AppHandle, patch: Value) -> Result<(), String>
     // authoritative, and the extra locked read on a user-rate action is
     // noise. Stays in this AppHandle layer (not patch_settings_at) so the
     // test seam remains AppHandle-free.
+    let _apply_guard = SETTINGS_APPLY_LOCK.lock().await;
     if let Ok(merged) = get_settings(app).await {
         let close_to_tray = merged.close_to_tray_enabled();
         crate::handlers::concurrency::DOWNLOAD_SPEED_LIMITER
