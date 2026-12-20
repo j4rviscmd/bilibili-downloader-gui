@@ -208,6 +208,12 @@ pub struct Settings {
         skip_serializing_if = "Option::is_none"
     )]
     pub flash_taskbar_on_complete: Option<bool>,
+    #[serde(
+        rename = "closeToTray",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub close_to_tray: Option<bool>,
     /// UI theme preference. Defaults to system preference if not set.
     #[serde(rename = "theme", default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<UiTheme>,
@@ -472,6 +478,10 @@ impl Settings {
     /// (the frontend's bilibili default).
     pub fn splash_preset(settings: &Option<Settings>) -> Option<&str> {
         settings.as_ref().and_then(|s| s.theme_preset.as_deref())
+    }
+
+    pub fn close_to_tray_enabled(&self) -> bool {
+        self.close_to_tray.unwrap_or(true)
     }
 
     /// Resolves the aggregate download speed limit (issue #421).
@@ -832,5 +842,28 @@ mod tests {
             serde_json::from_str(r#"{"dlOutputPath": "/tmp/a", "language": "en"}"#).unwrap();
         assert_eq!(s.download_speed_limit_enabled, None);
         assert_eq!(s.download_speed_limit_kbps, None);
+    }
+
+    #[test]
+    fn test_close_to_tray_serde_and_default() {
+        let off: Settings = serde_json::from_value(serde_json::json!({
+            "language": "en",
+            "closeToTray": false
+        }))
+        .unwrap();
+        assert!(!off.close_to_tray_enabled());
+
+        let absent: Settings =
+            serde_json::from_value(serde_json::json!({ "language": "en" })).unwrap();
+        assert!(absent.close_to_tray_enabled());
+
+        let out = serde_json::to_value(Settings {
+            close_to_tray: Some(false),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(out["closeToTray"], false);
+        let out = serde_json::to_value(Settings::default()).unwrap();
+        assert!(out.get("closeToTray").is_none());
     }
 }

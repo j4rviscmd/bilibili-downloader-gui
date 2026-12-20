@@ -643,6 +643,8 @@
     "taskbar_progress_description": "タスクバーにダウンロード進捗を表示します。",
     "flash_taskbar_on_complete_label": "完了時にタスクバーを点滅",
     "flash_taskbar_on_complete_description": "ダウンロード完了時にタスクバーボタンを点滅させます。",
+    "close_to_tray_label": "ウィンドウを閉じたらトレイに格納する",
+    "close_to_tray_description": "閉じるボタンではアプリを終了せず、システムトレイ（macOSではメニューバー）に格納されます。ダウンロードは続きます。終了するときは、トレイアイコンを右クリックしてQuitを選びます。",
     "video_codec_priority_label": "ビデオコーデックの優先順位",
     "video_codec_priority_description": "ダウンロード時に優先するビデオコーデックを選択します。上位のコーデックほど圧縮効率が高いですが、すべての動画で利用できるとは限りません。",
     "video_codec_av1_first": "AV1優先（高圧縮）",

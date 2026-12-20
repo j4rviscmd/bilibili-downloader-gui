@@ -643,6 +643,8 @@
     "taskbar_progress_description": "Muestra el progreso de descarga en la barra de tareas.",
     "flash_taskbar_on_complete_label": "Parpadear barra al completar",
     "flash_taskbar_on_complete_description": "Hace parpadear el botón de la barra de tareas al terminar.",
+    "close_to_tray_label": "Mantener en la bandeja al cerrar",
+    "close_to_tray_description": "Al cerrar la ventana, la aplicación se oculta en la bandeja del sistema (la barra de menús en macOS) y las descargas continúan. Para salir, haz clic derecho en el icono de la bandeja y elige Quit.",
     "video_codec_priority_label": "Prioridad de códec de video",
     "video_codec_priority_description": "Elige el códec de video preferido para descargas. Códecs con mayor prioridad ofrecen mejor compresión pero pueden no estar disponibles en todos los videos.",
     "video_codec_av1_first": "AV1 Primero (Alta Compresión)",

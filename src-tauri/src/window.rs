@@ -254,7 +254,7 @@ fn reveal_without_focus(window: &tauri::WebviewWindow) -> Result<(), String> {
 /// (download-dock button never became clickable, 0 downloads across the
 /// whole suite). A visible window keeps the render loop, hit-testing and
 /// DOM timers fully live. Covering it with other windows is fine:
-/// `apply_e2e_background_tweaks` disables occlusion-driven suspension.
+/// `keep_webview_alive` disables occlusion-driven suspension.
 #[tauri::command]
 // Why coverage(off): directly drives the OS window (show/focus); no headless equivalent — injection cost outweighs value (issue #646 policy 4).
 #[cfg_attr(coverage, coverage(off))]
@@ -284,10 +284,25 @@ pub fn show_main(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Keeps the E2E webview's JavaScript fully live while its window is
-/// unfocused, covered by other windows, or the machine idles
-/// (`E2E_BACKGROUND`, macOS only — Windows keeps the window activated once
-/// at boot instead; see show_main's E2E branch for why).
+// Why Once: reached from several lifecycle points (E2E setup, finish_splash,
+// first hide-to-tray), but the tweaks are process-global and their NSActivity
+// token is deliberately leaked below — re-applying would stack never-released
+// activities.
+#[cfg(target_os = "macos")]
+static KEEP_ALIVE_ONCE: std::sync::Once = std::sync::Once::new();
+
+// Why coverage(off): only forwards to apply_keep_alive_tweaks, the same OS webview glue (issue #646 policy 4).
+#[cfg(target_os = "macos")]
+#[cfg_attr(coverage, coverage(off))]
+pub(crate) fn keep_webview_alive(app: &AppHandle) {
+    KEEP_ALIVE_ONCE.call_once(|| apply_keep_alive_tweaks(app));
+}
+
+/// Keeps the main webview's JavaScript fully live while its window is
+/// hidden to the tray, or — under `E2E_BACKGROUND` — unfocused, covered by
+/// other windows, or left on an idle machine (macOS only — Windows keeps
+/// the window activated once at boot instead; see show_main's E2E branch
+/// for why).
 ///
 /// WKWebView suspends/throttles JS when the view is inactive or its window
 /// is occluded — an unfocused E2E window already froze react-toastify
@@ -302,10 +317,7 @@ pub fn show_main(app: AppHandle) -> Result<(), String> {
 // Why coverage(off): drives the OS webview via objc msg_send — no headless equivalent (issue #646 policy 4).
 #[cfg(target_os = "macos")]
 #[cfg_attr(coverage, coverage(off))]
-pub(crate) fn apply_e2e_background_tweaks(app: &AppHandle) {
-    if !is_e2e_background() {
-        return;
-    }
+fn apply_keep_alive_tweaks(app: &AppHandle) {
     // App Nap opt-out, process level: a hidden no-user-interaction app is
     // napped on an idle machine and its WebContent XPC children suspend JS
     // entirely — the WebKit tweaks below only cover view-level suspension.
@@ -322,11 +334,11 @@ pub(crate) fn apply_e2e_background_tweaks(app: &AppHandle) {
         // is not unsafe there); no preconditions beyond the live receiver.
         let activity = NSProcessInfo::processInfo().beginActivityWithOptions_reason(
             NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
-            &NSString::from_str("e2e-background-window"),
+            &NSString::from_str("webview-keep-alive"),
         );
         std::mem::forget(activity);
     }
-    let Some(window) = app.get_webview_window("main") else {
+    let Some(webview) = app.get_webview("main") else {
         return;
     };
     // Why eprintln, not log::info: with_webview runs the closure
@@ -334,7 +346,7 @@ pub(crate) fn apply_e2e_background_tweaks(app: &AppHandle) {
     // is BEFORE the log plugin initializes — the line would be lost. The
     // app's stderr is piped through tauri-webdriver into the wdio console,
     // so local E2E output still shows it.
-    let _ = window.with_webview(|pw| {
+    let _ = webview.with_webview(|pw| {
         use objc2::runtime::NSObjectProtocol;
 
         let raw = pw.inner();
@@ -360,7 +372,7 @@ pub(crate) fn apply_e2e_background_tweaks(app: &AppHandle) {
                 ];
             }
         }
-        eprintln!("[BE] E2E_BACKGROUND webview tweaks applied");
+        eprintln!("[BE] webview keep-alive tweaks applied");
     });
 }
 
@@ -480,10 +492,12 @@ pub async fn finish_splash(app: AppHandle) -> Result<(), String> {
     register_main_window_events(&app);
 
     // Why: this route bypasses setup's E2E branch, where these tweaks run
-    // right after main-window creation (lib.rs); the fn self-gates on
-    // E2E_BACKGROUND, so normal launches are untouched (issue #977).
+    // right after main-window creation (lib.rs); gated on E2E_BACKGROUND
+    // here, so normal launches are untouched (issue #977).
     #[cfg(target_os = "macos")]
-    apply_e2e_background_tweaks(&app);
+    if is_e2e_background() {
+        keep_webview_alive(&app);
+    }
     // Close the splash AFTER the main window is up. Closing it first can leave
     // zero windows momentarily and trigger process exit before main is shown.
     if let Some(splash) = app.get_webview_window("splash") {
@@ -506,9 +520,13 @@ pub(crate) fn register_main_window_events(app: &AppHandle) {
     };
     let app_handle = app.clone();
     window.on_window_event(move |event| match event {
-        tauri::WindowEvent::CloseRequested { .. } => {
+        tauri::WindowEvent::CloseRequested { api, .. } => {
             save_window_geometry(&app_handle);
-            log::info!("[BE] Application exiting - main window closed");
+            if crate::tray::handle_close_requested(&app_handle, api) {
+                log::info!("[BE] Main window hidden to tray");
+            } else {
+                log::info!("[BE] Application exiting - main window closed");
+            }
         }
         // CAUTION: Cmd+Q (macOS) and programmatic exit() bypass CloseRequested,
         // so persisting here keeps the latest normal geometry available even
@@ -521,6 +539,8 @@ pub(crate) fn register_main_window_events(app: &AppHandle) {
         }
         _ => {}
     });
+
+    crate::tray::sync_visibility(app, crate::tray::read_close_to_tray(app));
 
     // Devtools in debug builds (respects openDevtoolsOnStartup, skipped during
     // E2E tests). Moved here from setup because the main window no longer

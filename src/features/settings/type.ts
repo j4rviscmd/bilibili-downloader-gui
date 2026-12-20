@@ -134,6 +134,8 @@ export interface Settings {
    * Defaults to true if not specified.
    */
   flashTaskbarOnComplete?: boolean
+  /** Defaults to true if not specified. */
+  closeToTray?: boolean
   /**
    * Video codec priority preference.
    * Defaults to 'av1First' if not specified.

@@ -256,6 +256,39 @@ describe('GeneralSection', () => {
     )
   })
 
+  it('toggling settings.close_to_tray_label persists it', async () => {
+    seedSettings()
+    const { user } = renderWithProviders(<GeneralSection />)
+
+    const section = screen
+      .getByText('settings.close_to_tray_label')
+      .closest('div.flex.items-center.justify-between')!
+    await user.click(
+      section.querySelector('button[role="switch"]') as HTMLElement,
+    )
+
+    await waitFor(() =>
+      expect(lastSetSettings()).toMatchObject({ closeToTray: false }),
+    )
+  })
+
+  it('toggling a saved-off settings.close_to_tray_label back on persists true', async () => {
+    seedSettings({ closeToTray: false })
+    const { user } = renderWithProviders(<GeneralSection />)
+
+    const section = screen
+      .getByText('settings.close_to_tray_label')
+      .closest('div.flex.items-center.justify-between')!
+    const toggle = section.querySelector('button[role="switch"]')!
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+
+    await user.click(toggle)
+
+    await waitFor(() =>
+      expect(lastSetSettings()).toMatchObject({ closeToTray: true }),
+    )
+  })
+
   it('persists the font size picked with the slider keyboard', async () => {
     seedSettings({ fontSize: 14 })
     const { user } = renderWithProviders(<GeneralSection />)
