@@ -122,7 +122,8 @@ export function SplashScreen() {
     >
       {/* Inner container: rounded background + overflow-hidden clips the
           Three.js canvas to the rounded corners. The outer wrapper stays
-          transparent so the native window shadow follows the rounded shape. */}
+          transparent so the macOS native window shadow follows the rounded
+          shape (Windows opts out, see `create_splash_window`). */}
       <div
         className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-2xl"
         style={{ backgroundColor: splashBackgroundCss(isDark, preset) }}
