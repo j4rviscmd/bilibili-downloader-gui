@@ -37,7 +37,7 @@ use crate::utils::secure_storage::{EncryptedFileStorage, SecureStorage};
 
 /// Host of the QR login endpoints (generate/poll). They are NOT served on
 /// api.bilibili.com (404 there) — see
-/// references/bilibili-API-collect/docs/login/login_action/QR.md.
+/// references/bilibili-api-docs/docs/login/login_action/QR.md.
 const PASSPORT_BASE: &str = "https://passport.bilibili.com";
 /// Bilibili QR code generation API path on [`PASSPORT_BASE`].
 const QR_GENERATE_PATH: &str = "/x/passport-login/web/qrcode/generate";

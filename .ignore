@@ -1,0 +1,26 @@
+# references/ is gitignored (local clones); keep it searchable.
+!references/
+
+# Internal files of the cloned API docs
+references/bilibili-api-docs/__.git/
+references/bilibili-api-docs/assets/
+
+# Lockfiles
+package-lock.json
+*.lock
+
+# Generated / vendored files
+scripts/tweakcn-theme-presets.ts
+src/styles/theme-presets.css
+src/features/settings/themePresets.ts
+tsconfig.tsbuildinfo
+
+# Images and video (rg already skips binary content; this hides them from file pickers)
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.ico
+*.icns
+*.mp4

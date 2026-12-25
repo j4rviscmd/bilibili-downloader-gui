@@ -1641,7 +1641,7 @@ fn first_non_empty(strings: &[&String]) -> Option<String> {
 /// # Arguments
 ///
 /// * `quality` - Bilibili quality ID per the official playurl qn table
-///   (e.g., 120 for 4K, 80 for 1080P; see `references/bilibili-API-collect`)
+///   (e.g., 120 for 4K, 80 for 1080P; see `references/bilibili-api-docs`)
 ///
 /// # Returns
 ///
@@ -2337,13 +2337,13 @@ fn video_quality_rank(id: i32) -> i32 {
 }
 
 // Note: the mirrored table lives in-repo at
-// references/bilibili-API-collect/docs/video/videostream_url.md
+// references/bilibili-api-docs/docs/video/videostream_url.md
 // (§ 视频伴音音质代码).
 /// Quality rank of an audio stream id.
 ///
 /// Audio ids are allocated by history, not quality: the VIP tiers 30250
 /// (Dolby Atmos) / 30251 (Hi-Res Lossless) sit numerically BELOW the older
-/// 30280 (192K). The ladder mirrors the bilibili-API-collect
+/// 30280 (192K). The ladder mirrors the reference docs'
 /// 视频伴音音质代码 table, which lists the codes in ascending quality
 /// (64K < 132K < 192K < Dolby < Hi-Res). Undocumented ids rank below every
 /// known tier: they stay selectable in the UI but the best-effort default
@@ -2595,7 +2595,7 @@ pub(crate) async fn fetch_wbi_view(
     // (src-tauri/src/utils/wbi.rs) and this query is built from `params`, so
     // pushing wts again would send the pair twice; wbi endpoints return
     // v_voucher when wts/w_rid are missing or wrong
-    // (references/bilibili-API-collect/docs/misc/sign/wbi.md)
+    // (references/bilibili-api-docs/docs/misc/sign/wbi.md)
     let mut query: Vec<(&str, String)> = params
         .iter()
         .map(|(k, v)| (k.as_str(), v.clone()))
@@ -2693,7 +2693,7 @@ async fn fetch_video_details_with_fnval(
     // (src-tauri/src/utils/wbi.rs) and this query is built from `params`, so
     // pushing wts again would send the pair twice; wbi endpoints return
     // v_voucher when wts/w_rid are missing or wrong
-    // (references/bilibili-API-collect/docs/misc/sign/wbi.md)
+    // (references/bilibili-api-docs/docs/misc/sign/wbi.md)
     let mut query: Vec<(&str, String)> = params
         .iter()
         .map(|(k, v)| (k.as_str(), v.clone()))
@@ -3618,7 +3618,7 @@ fn signed_search_query(
     // Why: the API defines duration buckets 0-4 (0 all … 4 >60min) and
     // tids=0 as "all zones" — clamping keeps out-of-range frontend values
     // inside the documented filter semantics
-    // (references/bilibili-API-collect/docs/search/search_request.md).
+    // (references/bilibili-api-docs/docs/search/search_request.md).
     let duration = f.duration.unwrap_or(0).clamp(0, 4);
     let tids = f.tids.unwrap_or(0).max(0);
 
@@ -4215,7 +4215,7 @@ struct SearchSquareItem {
 /// Fetches the bilibili hot-search (trending) keyword list.
 ///
 /// Wraps the WBI-signed `GET /x/web-interface/wbi/search/square` endpoint
-/// (references/bilibili-API-collect/docs/search/hot.md). Works logged out —
+/// (references/bilibili-api-docs/docs/search/hot.md). Works logged out —
 /// same transport/cookie posture as `search_suggest`. Best-effort like
 /// `search_suggest`: transport failures, mixin-key failures, and API-level
 /// errors degrade to an empty list instead of surfacing on the search page.
@@ -4365,7 +4365,7 @@ async fn fetch_subtitles_with_retry(api: &BiliApi, bvid: &str, cid: i64) -> Subt
         // (src-tauri/src/utils/wbi.rs) and this query is built from `params`, so
         // pushing wts again would send the pair twice; wbi endpoints return
         // v_voucher when wts/w_rid are missing or wrong
-        // (references/bilibili-API-collect/docs/misc/sign/wbi.md)
+        // (references/bilibili-api-docs/docs/misc/sign/wbi.md)
         let mut query: Vec<(&str, String)> = params
             .iter()
             .map(|(k, v)| (k.as_str(), v.clone()))
@@ -9178,7 +9178,7 @@ mod tests {
         // wts into `params` (src-tauri/src/utils/wbi.rs), so an extra
         // query.push would put the pair on the wire twice; wbi endpoints
         // return v_voucher when wts/w_rid are missing or wrong
-        // (references/bilibili-API-collect/docs/misc/sign/wbi.md)
+        // (references/bilibili-api-docs/docs/misc/sign/wbi.md)
         assert_eq!(
             query.split('&').filter(|p| p.starts_with("wts=")).count(),
             1,
