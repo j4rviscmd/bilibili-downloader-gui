@@ -21,6 +21,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { SevereServiceError } from 'webdriverio'
 
 import {
   APP_DATA_DIR,
@@ -40,6 +41,7 @@ const projectRoot = path.resolve(__dirname, '..')
 
 let viteProcess: ChildProcess | undefined
 let tauriWebdriverProcess: ChildProcess | undefined
+let preflightPassed = false
 
 /**
  * Rejects when something already listens on the port. Probes both the
@@ -85,8 +87,9 @@ async function assertPortFree(port: number, owner: string): Promise<void> {
  *   loaded the STALE frontend and its webdriver bridge collided, which is
  *   what the "Unable to connect to localhost:4444" failures were).
  *
- * The preflight guarantees whatever listens at onComplete belongs to this
- * run (it aborts otherwise), so a port-keyed kill is safe.
+ * A passed preflight guarantees whatever listens at onComplete belongs to
+ * this run, and only its call sites behind `preflightPassed` may kill: wdio
+ * runs onComplete even when onPrepare aborts (issue #1045).
  */
 function killPortListener(port: number): void {
   // Best-effort only: a failure here must not skip the settings restore
@@ -304,99 +307,117 @@ export const config = {
   specs: ['./local/**/*.local.e2e.ts'],
 
   async onPrepare() {
-    // Preflight BEFORE spawning anything: vite (1420), tauri-webdriver
-    // (4444) and the app-side webdriver plugin bridge (4445).
-    await assertPortFree(1420, 'Vite dev server')
-    await assertPortFree(4444, 'tauri-webdriver')
-    await assertPortFree(4445, 'app webdriver bridge')
-    // Why: recover BEFORE backupSettings, or the leftover run-created file
-    // gets backed up as if it were the user's original. Restore from
-    // .e2e-bak, not the hold — the hold is the previous run's seeded
-    // state; no backup means the developer originally had no
-    // settings.json, so remove the leftover (issue #977).
-    if (fs.existsSync(settingsHoldPath)) {
-      fs.rmSync(settingsHoldPath)
-      if (fs.existsSync(settingsBackupPath)) {
-        fs.copyFileSync(settingsBackupPath, settingsPath)
-      } else {
-        fs.rmSync(settingsPath, { force: true })
-      }
-      console.warn(
-        '[e2e-local] recovered settings.json after an interrupted run',
-      )
-    }
-    // After preflight so a fast-fail abort (occupied port) leaves no
-    // dangling backup.
-    backupSettings()
-    backupLoginState()
-    seedLegacyThemeUser()
-
-    viteProcess = spawnWithLogging('npm', ['run', 'dev'], 'vite', {
-      cwd: projectRoot,
-      shell: process.platform === 'win32',
-    })
-    await waitForReady('http://localhost:1420', 'Vite dev server', 30_000)
-
-    // E2E_TESTING only — deliberately NO E2E_API_BASE so the backend
-    // hits the live Bilibili API (see fetch_video_info's fixture gate).
-    // E2E_BACKGROUND shows the app window WITHOUT ever taking keyboard or
-    // menu-bar focus on macOS (Accessory activation policy). On Windows the
-    // reveal is focus-free too (raw SW_SHOWNOACTIVATE in show_main); the
-    // window is activated exactly once at app start (wry's creation-time
-    // MoveFocus — full no-activation breaks 4 url-download specs; see
-    // show_main in src-tauri/src/window.rs).
-    // The window must stay shown: a never-shown window is never drawn and
-    // WebKit stalls it in ways private APIs cannot disable (measured
-    // 2026-10-21: whole-suite download stall on an idle machine). CI
-    // fixture e2e (wdio.conf.ts) never sets E2E_BACKGROUND.
-    // The spawned app inherits this env through tauri-webdriver.
-    // Why retry: tauri-webdriver occasionally fails its first startup
-    // (transient bind/hang — observed 2026-10-21: one run failed with
-    // "Unable to connect to localhost:4444" 15s after spawn, while the
-    // identical next run started cleanly). A single retry after killing
-    // the failed attempt covers it without masking a persistent problem
-    // (the second failure still aborts the run).
-    for (let attempt = 1; ; attempt++) {
-      tauriWebdriverProcess = spawnWithLogging(
-        'tauri-webdriver',
-        ['--port', '4444'],
-        'tauri-webdriver',
-        { env: { E2E_TESTING: 'true', E2E_BACKGROUND: 'true' } },
-      )
-      try {
-        await waitForTcpReady('localhost', 4444, 'tauri-webdriver', 15_000)
-        break
-      } catch (err) {
-        killTree(tauriWebdriverProcess)
-        killPortListener(4444)
-        if (attempt >= 2) throw err
+    try {
+      // Preflight BEFORE spawning anything: vite (1420), tauri-webdriver
+      // (4444) and the app-side webdriver plugin bridge (4445).
+      await assertPortFree(1420, 'Vite dev server')
+      await assertPortFree(4444, 'tauri-webdriver')
+      await assertPortFree(4445, 'app webdriver bridge')
+      preflightPassed = true
+      // Why: recover BEFORE backupSettings, or the leftover run-created file
+      // gets backed up as if it were the user's original. Restore from
+      // .e2e-bak, not the hold — the hold is the previous run's seeded
+      // state; no backup means the developer originally had no
+      // settings.json, so remove the leftover (issue #977).
+      if (fs.existsSync(settingsHoldPath)) {
+        fs.rmSync(settingsHoldPath)
+        if (fs.existsSync(settingsBackupPath)) {
+          fs.copyFileSync(settingsBackupPath, settingsPath)
+        } else {
+          fs.rmSync(settingsPath, { force: true })
+        }
         console.warn(
-          `[e2e-local] tauri-webdriver startup attempt ${attempt} failed, retrying:`,
-          err,
+          '[e2e-local] recovered settings.json after an interrupted run',
         )
-        const { promise, resolve } = Promise.withResolvers<void>()
-        setTimeout(resolve, 2_000)
-        await promise
       }
+      // After preflight so a fast-fail abort (occupied port) leaves no
+      // dangling backup.
+      backupSettings()
+      backupLoginState()
+      seedLegacyThemeUser()
+
+      viteProcess = spawnWithLogging('npm', ['run', 'dev'], 'vite', {
+        cwd: projectRoot,
+        shell: process.platform === 'win32',
+      })
+      await waitForReady('http://localhost:1420', 'Vite dev server', 30_000)
+
+      // E2E_TESTING only — deliberately NO E2E_API_BASE so the backend
+      // hits the live Bilibili API (see fetch_video_info's fixture gate).
+      // E2E_BACKGROUND shows the app window WITHOUT ever taking keyboard or
+      // menu-bar focus on macOS (Accessory activation policy). On Windows the
+      // reveal is focus-free too (raw SW_SHOWNOACTIVATE in show_main); the
+      // window is activated exactly once at app start (wry's creation-time
+      // MoveFocus — full no-activation breaks 4 url-download specs; see
+      // show_main in src-tauri/src/window.rs).
+      // The window must stay shown: a never-shown window is never drawn and
+      // WebKit stalls it in ways private APIs cannot disable (measured
+      // 2026-10-21: whole-suite download stall on an idle machine). CI
+      // fixture e2e (wdio.conf.ts) never sets E2E_BACKGROUND.
+      // The spawned app inherits this env through tauri-webdriver.
+      // Why retry: tauri-webdriver occasionally fails its first startup
+      // (transient bind/hang — observed 2026-10-21: one run failed with
+      // "Unable to connect to localhost:4444" 15s after spawn, while the
+      // identical next run started cleanly). A single retry after killing
+      // the failed attempt covers it without masking a persistent problem
+      // (the second failure still aborts the run).
+      for (let attempt = 1; ; attempt++) {
+        tauriWebdriverProcess = spawnWithLogging(
+          'tauri-webdriver',
+          ['--port', '4444'],
+          'tauri-webdriver',
+          { env: { E2E_TESTING: 'true', E2E_BACKGROUND: 'true' } },
+        )
+        try {
+          await waitForTcpReady('localhost', 4444, 'tauri-webdriver', 15_000)
+          break
+        } catch (err) {
+          killTree(tauriWebdriverProcess)
+          killPortListener(4444)
+          if (attempt >= 2) throw err
+          console.warn(
+            `[e2e-local] tauri-webdriver startup attempt ${attempt} failed, retrying:`,
+            err,
+          )
+          const { promise, resolve } = Promise.withResolvers<void>()
+          setTimeout(resolve, 2_000)
+          await promise
+        }
+      }
+      // Why: @wdio/cli 10.2.0's runLauncherHook only logs a plain Error from
+      // onPrepare and still starts every worker — each worker's beforeSession
+      // then rewrites the developer's real settings.json / login_state.json
+      // with no backup taken (issue #1045). SevereServiceError is the only
+      // error that stops the launcher before workers spawn.
+    } catch (err) {
+      throw new SevereServiceError(
+        err instanceof Error ? err.message : String(err),
+      )
     }
   },
 
   async onComplete() {
     killTree(tauriWebdriverProcess)
     killTree(viteProcess)
-    killPortListener(1420)
-    killPortListener(4444)
-    killPortListener(4445)
-    // Restore after the kills — a live app could still write settings.
-    try {
-      restoreSettings()
-    } catch (err) {
-      console.error('[e2e-local] settings restore failed:', err)
-    }
-    try {
-      restoreLoginState()
-    } catch (err) {
-      console.error('[e2e-local] login_state restore failed:', err)
+    // Why: wdio runs onComplete even when onPrepare aborts (issue #1045);
+    // a preflight-failed run owns none of these ports and took no backups,
+    // so the kills below would hit the foreign listener that caused the
+    // abort.
+    if (preflightPassed) {
+      killPortListener(1420)
+      killPortListener(4444)
+      killPortListener(4445)
+      // Restore after the kills — a live app could still write settings.
+      try {
+        restoreSettings()
+      } catch (err) {
+        console.error('[e2e-local] settings restore failed:', err)
+      }
+      try {
+        restoreLoginState()
+      } catch (err) {
+        console.error('[e2e-local] login_state restore failed:', err)
+      }
     }
     try {
       cleanupDownloadDir()
