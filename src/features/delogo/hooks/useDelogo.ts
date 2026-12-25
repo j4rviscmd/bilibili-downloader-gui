@@ -72,6 +72,7 @@ const DELOGO_ERROR_MAP: Record<string, string> = {
   'ERR::DELOGO_SAME_PATH': 'delogo.error.same_path',
   'ERR::DELOGO_NO_RECT': 'delogo.error.no_rect',
   'ERR::DELOGO_INVALID_RECT': 'delogo.error.invalid_rect',
+  'ERR::DELOGO_BUSY': 'delogo.error.busy',
   'ERR::DELOGO_FRAME_EXTRACT_FAILED': 'delogo.error.frame_extract_failed',
   'ERR::DELOGO_FFMPEG_FAILED': 'delogo.error.ffmpeg_failed',
 }
@@ -128,6 +129,8 @@ export function useDelogo(): UseDelogoResult {
 
   useEffect(
     () => () => {
+      inputPathRef.current = null
+      pendingSeekRef.current = null
       if (frameRef.current) URL.revokeObjectURL(frameRef.current.url)
     },
     [],

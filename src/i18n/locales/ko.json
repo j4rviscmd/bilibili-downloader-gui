@@ -283,6 +283,7 @@
       "same_path": "입력과 출력 경로는 달라야 합니다",
       "no_rect": "제거할 영역을 하나 이상 지정하세요",
       "invalid_rect": "선택한 영역이 올바르지 않습니다",
+      "busy": "다른 로고 제거가 이미 실행 중입니다",
       "frame_extract_failed": "영상의 프레임을 캡처할 수 없습니다",
       "ffmpeg_failed": "ffmpeg 실행에 실패했습니다"
     }

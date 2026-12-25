@@ -273,7 +273,7 @@ describe('DelogoContent (page + DelogoForm wiring)', () => {
     expect(xInput).toHaveValue(10)
   })
 
-  it('shows a frame error instead of a usable slider', () => {
+  it('keeps the slider usable to retry after a frame extraction error', () => {
     mockUseDelogo({
       inputPath: '/in/movie.mp4',
       frameError: 'delogo.error.frame_extract_failed',
@@ -285,7 +285,7 @@ describe('DelogoContent (page + DelogoForm wiring)', () => {
     expect(
       screen.getByText('delogo.error.frame_extract_failed'),
     ).toBeInTheDocument()
-    expect(screen.getByLabelText('delogo.seekLabel')).toHaveAttribute(
+    expect(screen.getByLabelText('delogo.seekLabel')).not.toHaveAttribute(
       'aria-disabled',
       'true',
     )
@@ -296,6 +296,7 @@ describe('DelogoContent (page + DelogoForm wiring)', () => {
       inputPath: '/in/movie.mp4',
       outputPath: '/out/movie_delogo.mp4',
       frame: FRAME,
+      durationSec: 100,
       rects: [RECT],
       selected: 0,
       status: 'removing',
@@ -321,6 +322,41 @@ describe('DelogoContent (page + DelogoForm wiring)', () => {
       screen.getByText('delogo.deleteBox').closest('button'),
     ).toBeDisabled()
     expect(screen.getByLabelText('delogo.x')).toBeDisabled()
+    expect(screen.getByLabelText('delogo.seekLabel')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+  })
+
+  it('undo resets a focused box field so the next edit creates a checkpoint', () => {
+    const value = mockUseDelogo({
+      frame: FRAME,
+      rects: [RECT],
+      selected: 0,
+      canUndo: true,
+    })
+
+    renderPage()
+
+    const xInput = screen.getByLabelText('delogo.x')
+    xInput.focus()
+    fireEvent.change(xInput, { target: { value: '20' } })
+    expect(value.updateRect).toHaveBeenLastCalledWith(
+      0,
+      { ...RECT, x: 20 },
+      true,
+    )
+
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    expect(value.undo).toHaveBeenCalledTimes(1)
+    expect(xInput).toHaveValue(10)
+
+    fireEvent.change(xInput, { target: { value: '30' } })
+    expect(value.updateRect).toHaveBeenLastCalledWith(
+      0,
+      { ...RECT, x: 30 },
+      true,
+    )
   })
 
   it('allows another run after a failed one', () => {

@@ -283,6 +283,7 @@
       "same_path": "Les chemins d'entrée et de sortie doivent être différents",
       "no_rect": "Sélectionnez au moins une zone à supprimer",
       "invalid_rect": "La zone sélectionnée n'est pas valide",
+      "busy": "Une autre suppression de logo est déjà en cours",
       "frame_extract_failed": "Impossible de capturer une image de la vidéo",
       "ffmpeg_failed": "Échec de l'exécution de ffmpeg"
     }

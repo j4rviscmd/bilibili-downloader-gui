@@ -485,6 +485,7 @@ dependencies = [
  "reqwest 0.12.24",
  "rsa",
  "rusqlite",
+ "same-file",
  "semver 0.11.0",
  "serde",
  "serde_json",

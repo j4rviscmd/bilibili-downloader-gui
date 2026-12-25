@@ -283,6 +283,7 @@
       "same_path": "Input and output paths must be different",
       "no_rect": "Select at least one area to remove",
       "invalid_rect": "The selected area is invalid",
+      "busy": "Another logo removal is already running",
       "frame_extract_failed": "Could not capture a frame of the video",
       "ffmpeg_failed": "ffmpeg execution failed"
     }

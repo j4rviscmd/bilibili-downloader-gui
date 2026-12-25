@@ -283,6 +283,7 @@
       "same_path": "输入和输出路径必须不同",
       "no_rect": "请至少框选一个要去除的区域",
       "invalid_rect": "所选区域无效",
+      "busy": "另一个去除操作正在运行",
       "frame_extract_failed": "无法截取视频的一帧",
       "ffmpeg_failed": "ffmpeg执行失败"
     }

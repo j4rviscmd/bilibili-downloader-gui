@@ -10,6 +10,7 @@ use crate::utils::paths::get_ffmpeg_path;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command as AsyncCommand;
@@ -130,6 +131,9 @@ fn is_mp4(path: &Path) -> bool {
 }
 
 fn is_same_file(input: &Path, output: &Path) -> bool {
+    if let Ok(same) = same_file::is_same_file(input, output) {
+        return same;
+    }
     let canon_input = std::fs::canonicalize(input).ok();
     // Why: the output may not exist yet, and canonicalize fails on a missing
     // path — resolve its parent directory so the same-file guard still holds.
@@ -142,6 +146,25 @@ fn is_same_file(input: &Path, output: &Path) -> bool {
     match (canon_input, canon_output) {
         (Some(a), Some(b)) => a == b,
         _ => input == output,
+    }
+}
+
+static REMOVAL_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+
+struct RemovalGuard;
+
+impl RemovalGuard {
+    fn acquire() -> Result<Self, String> {
+        REMOVAL_IN_FLIGHT
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .map(|_| Self)
+            .map_err(|_| "ERR::DELOGO_BUSY".to_string())
+    }
+}
+
+impl Drop for RemovalGuard {
+    fn drop(&mut self) {
+        REMOVAL_IN_FLIGHT.store(false, Ordering::Release);
     }
 }
 
@@ -219,6 +242,7 @@ pub(crate) async fn remove_logo_with_ffmpeg<R: tauri::Runtime>(
         return Err("ERR::DELOGO_SAME_PATH".to_string());
     }
     validate_rects(&options.rects)?;
+    let _removal_guard = RemovalGuard::acquire()?;
 
     let args = build_remove_logo_args(&options.input_path, &options.rects, &options.output_path);
 
@@ -438,6 +462,31 @@ mod tests {
     #[cfg(unix)]
     use crate::utils::ffmpeg_probe::write_fake_ffmpeg_executor;
     use serial_test::serial;
+
+    #[test]
+    fn is_same_file_detects_hard_links() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in.mp4");
+        std::fs::write(&input, b"input").unwrap();
+        let link = dir.path().join("link.mp4");
+        std::fs::hard_link(&input, &link).unwrap();
+        assert!(is_same_file(&input, &link));
+        let other = dir.path().join("other.mp4");
+        std::fs::write(&other, b"other").unwrap();
+        assert!(!is_same_file(&input, &other));
+    }
+
+    #[test]
+    #[serial]
+    fn removal_guard_rejects_a_second_job_until_released() {
+        let first = RemovalGuard::acquire().unwrap();
+        assert_eq!(
+            RemovalGuard::acquire().err(),
+            Some("ERR::DELOGO_BUSY".to_string())
+        );
+        drop(first);
+        assert!(RemovalGuard::acquire().is_ok());
+    }
 
     fn delogo_options(input: &str, output: &str, rects: Vec<LogoRect>) -> DelogoOptions {
         DelogoOptions {

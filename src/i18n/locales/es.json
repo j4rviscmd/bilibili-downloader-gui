@@ -283,6 +283,7 @@
       "same_path": "Las rutas de entrada y salida deben ser distintas",
       "no_rect": "Selecciona al menos un área para eliminar",
       "invalid_rect": "El área seleccionada no es válida",
+      "busy": "Ya hay otra eliminación de logo en curso",
       "frame_extract_failed": "No se pudo capturar un fotograma del vídeo",
       "ffmpeg_failed": "La ejecución de ffmpeg falló"
     }

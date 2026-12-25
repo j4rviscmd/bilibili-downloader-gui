@@ -206,6 +206,16 @@ describe('useDelogo', () => {
     expect(result.current.frame?.url).toBe('blob:1')
   })
 
+  it('discards a frame that resolves after unmount', async () => {
+    const { resolvers, unmount } = await setup()
+
+    unmount()
+    await resolveFrame(resolvers)
+
+    expect(createObjectURL).not.toHaveBeenCalled()
+    expect(frameCalls()).toEqual([1])
+  })
+
   it('frame extraction failure sets frameError and toasts', async () => {
     vi.mocked(open).mockResolvedValue('/in/movie.mp4')
     mockInvoke.mockImplementation((cmd: string) => {

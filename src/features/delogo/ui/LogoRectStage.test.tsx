@@ -169,6 +169,39 @@ describe('LogoRectStage', () => {
     expect(props.onMove).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps updating a started drag when the pointer returns near its start', () => {
+    const origin = { x: 480, y: 540, w: 480, h: 270 }
+    const { container, props, stage } = renderStage({
+      rects: [origin],
+      selected: 0,
+    })
+    const box = container.querySelector('[data-box-index="0"]') as HTMLElement
+
+    pointer(box, 'pointerdown', 360, 405)
+    pointer(stage, 'pointermove', 600, 405)
+    pointer(stage, 'pointermove', 362, 405)
+    pointer(stage, 'pointerup', 362, 405)
+
+    expect(props.onMove).toHaveBeenCalledWith(0, { ...origin, x: origin.x + 4 })
+  })
+
+  it('cancels a box drag when history changes the box at its index', () => {
+    const dragged = { x: 480, y: 540, w: 480, h: 270 }
+    const other = { x: 10, y: 10, w: 100, h: 50 }
+    const { container, props, stage, rerender } = renderStage({
+      rects: [other, dragged],
+      selected: 1,
+    })
+    const box = container.querySelector('[data-box-index="1"]') as HTMLElement
+
+    pointer(box, 'pointerdown', 360, 405)
+    pointer(stage, 'pointermove', 600, 405)
+    rerender(<LogoRectStage {...props} rects={[dragged, other]} selected={1} />)
+    pointer(stage, 'pointerup', 600, 405)
+
+    expect(props.onMove).not.toHaveBeenCalled()
+  })
+
   it('clicking a box selects it without moving', () => {
     const { container, props } = renderStage({
       rects: [{ x: 480, y: 540, w: 480, h: 270 }],

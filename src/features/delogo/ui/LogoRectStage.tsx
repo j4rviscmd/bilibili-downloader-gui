@@ -1,5 +1,6 @@
 import { cn } from '@/shared/lib/utils'
 import {
+  useEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -38,6 +39,12 @@ export type LogoRectStageProps = {
   onLoad: (size: VideoSize) => void
 }
 
+function sameRect(a: LogoRect | undefined, b: LogoRect): boolean {
+  return (
+    a !== undefined && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
+  )
+}
+
 function boxStyle(rect: LogoRect, size: VideoSize): CSSProperties {
   return {
     left: `${(rect.x / size.width) * 100}%`,
@@ -63,6 +70,14 @@ export function LogoRectStage({
   const aspectRatio =
     size.width > 0 && size.height > 0 ? size.width / size.height : 16 / 9
   const dragRef = useRef<(Drag & { rect: LogoRect | null }) | null>(null)
+
+  useEffect(() => {
+    const drag = dragRef.current
+    if (drag?.kind === 'move' && !sameRect(rects[drag.index], drag.origin)) {
+      dragRef.current = null
+      setDraft(null)
+    }
+  }, [rects])
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (disabled || event.button !== 0 || !frameUrl || size.width === 0) return
@@ -102,7 +117,7 @@ export function LogoRectStage({
       event.clientX - drag.startClient.x,
       event.clientY - drag.startClient.y,
     )
-    if (distance < DRAG_THRESHOLD_PX) return
+    if (drag.rect === null && distance < DRAG_THRESHOLD_PX) return
     const bounds = event.currentTarget.getBoundingClientRect()
     const point = toVideoPoint(event.clientX, event.clientY, bounds, size)
     const rect =
@@ -124,7 +139,8 @@ export function LogoRectStage({
     setDraft(null)
     if (!commit || !drag || !drag.rect) return
     if (drag.kind === 'draw') onAdd(drag.rect)
-    else onMove(drag.index, drag.rect)
+    else if (sameRect(rects[drag.index], drag.origin))
+      onMove(drag.index, drag.rect)
   }
 
   return (

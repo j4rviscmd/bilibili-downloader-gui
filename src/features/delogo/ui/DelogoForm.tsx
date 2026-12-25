@@ -18,7 +18,7 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 
@@ -41,6 +41,7 @@ type RectFieldProps = {
   label: string
   value: number
   disabled: boolean
+  resetKey: number
   onFocus: () => void
   onCommit: (raw: string) => void
 }
@@ -49,10 +50,16 @@ function RectField({
   label,
   value,
   disabled,
+  resetKey,
   onFocus,
   onCommit,
 }: RectFieldProps) {
   const [draft, setDraft] = useState<string | null>(null)
+
+  useEffect(() => {
+    setDraft(null)
+  }, [resetKey])
+
   return (
     <label className="flex items-center gap-2 text-sm whitespace-nowrap">
       {label}
@@ -111,6 +118,7 @@ export function DelogoForm() {
   } = useDelogo()
 
   const editCommittedRef = useRef(true)
+  const [fieldResetKey, setFieldResetKey] = useState(0)
   const size = frame?.size ?? EMPTY_SIZE
   const selectedRect = selected >= 0 ? rects[selected] : undefined
   const mod =
@@ -120,14 +128,26 @@ export function DelogoForm() {
 
   const isRemoving = status === 'removing'
 
+  const handleUndo = () => {
+    undo()
+    editCommittedRef.current = false
+    setFieldResetKey((n) => n + 1)
+  }
+
+  const handleRedo = () => {
+    redo()
+    editCommittedRef.current = false
+    setFieldResetKey((n) => n + 1)
+  }
+
   useDelogoShortcuts({
     isActive: pathname === '/delogo' && !isRemoving,
-    onUndo: undo,
-    onRedo: redo,
+    onUndo: handleUndo,
+    onRedo: handleRedo,
   })
 
   const isSuccess = status === 'success'
-  const sliderDisabled = durationSec === null || frameError !== null
+  const sliderDisabled = durationSec === null || isRemoving
   const canRemove =
     Boolean(inputPath) &&
     Boolean(outputPath) &&
@@ -223,6 +243,7 @@ export function DelogoForm() {
               label={t(labelKey)}
               value={selectedRect?.[key] ?? 0}
               disabled={isRemoving || selectedRect === undefined}
+              resetKey={fieldResetKey}
               onFocus={() => {
                 editCommittedRef.current = false
               }}
@@ -253,7 +274,7 @@ export function DelogoForm() {
                       size="sm"
                       disabled={isRemoving || !canUndo}
                       data-testid="delogo-undo"
-                      onClick={undo}
+                      onClick={handleUndo}
                     >
                       <Undo2 className="size-4" />
                       {t('delogo.undo')}
@@ -280,7 +301,7 @@ export function DelogoForm() {
                       size="sm"
                       disabled={isRemoving || !canRedo}
                       data-testid="delogo-redo"
-                      onClick={redo}
+                      onClick={handleRedo}
                     >
                       <Redo2 className="size-4" />
                       {t('delogo.redo')}

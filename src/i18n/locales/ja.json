@@ -283,6 +283,7 @@
       "same_path": "入力と出力は別のファイルにしてください",
       "no_rect": "消す範囲を1つ以上囲んでください",
       "invalid_rect": "選択した範囲が正しくありません",
+      "busy": "別のロゴ削除が実行中です",
       "frame_extract_failed": "動画の1コマを取り出せませんでした",
       "ffmpeg_failed": "ffmpegの実行に失敗しました"
     }
