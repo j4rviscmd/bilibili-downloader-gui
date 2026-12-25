@@ -283,10 +283,12 @@ still not notarized.
 
 ## Dependency Vulnerability Ignores
 
-`src-tauri/osv-scanner.toml` lists the OSV findings that are ignored on
-purpose. It sits next to the `Cargo.lock` it applies to — an
+`src-tauri/osv-scanner.toml`, `docs/osv-scanner.toml` and
+`e2e-tests/osv-scanner.toml` list the OSV findings that are ignored on
+purpose. Each sits next to the lockfile it applies to — an
 `osv-scanner.toml` only covers lockfiles in its own directory. Scorecard's
-Vulnerabilities check is binary (one open finding in any lockfile scores 0) and honors this file.
+Vulnerabilities check is binary (one open finding in any lockfile scores 0)
+and honors these files.
 
 - Ignore a finding only when no dependency update can remove it in the
   current design. If an update removes it, update instead.
