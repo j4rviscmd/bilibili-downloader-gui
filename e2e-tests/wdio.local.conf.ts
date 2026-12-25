@@ -407,6 +407,15 @@ export const config = {
       killPortListener(1420)
       killPortListener(4444)
       killPortListener(4445)
+      // Why: a worker whose session creation fails never runs
+      // afterSession, so its hold outlives the run; the next run's
+      // recovery then sees hold-without-backup, assumes the developer
+      // had no settings.json, and deletes the real one (issue #1056,
+      // reproduced 2026-12-25). Must run before restoreSettings(), which
+      // removes .e2e-bak — released after it, this rename would
+      // overwrite the restored original with the seeded hold content and
+      // leave nothing to recover.
+      releaseHeldSettings()
       // Restore after the kills — a live app could still write settings.
       try {
         restoreSettings()
