@@ -1,6 +1,8 @@
 import { invoke } from '@tauri-apps/api/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { FADE_DURATION_MS, FADE_END_EVENT_GRACE_MS } from '../lib/constants'
+
 /** Represents the current visual state of the splash screen. */
 type SplashPhase = 'active' | 'fading' | 'done'
 
@@ -55,6 +57,22 @@ export function useSplashLifecycle(enabled = true): SplashLifecycle {
   const onFadeComplete = useCallback(() => {
     setPhase('done')
   }, [])
+
+  // Why: transitionend alone gated done before — CSS transitions never
+  // progress while the splash window isn't drawn (display asleep/locked),
+  // so finish_splash never ran and the main window never appeared
+  // (overnight local E2E: `Window "main" did not appear within 180s`,
+  // issue #1059). The onTransitionEnd path stays primary; this timer only
+  // backstops a lost event, and a late duplicate call is a no-op
+  // (same-value setPhase), so finish_splash still fires exactly once.
+  useEffect(() => {
+    if (phase !== 'fading') return
+    const fallback = setTimeout(
+      onFadeComplete,
+      FADE_DURATION_MS + FADE_END_EVENT_GRACE_MS,
+    )
+    return () => clearTimeout(fallback)
+  }, [phase, onFadeComplete])
 
   // Close the splash and create the main window once the splash is done.
   useEffect(() => {

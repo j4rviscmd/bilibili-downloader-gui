@@ -1,0 +1,42 @@
+# OSV findings ignored on purpose for docs/package-lock.json (Scorecard's
+# Vulnerabilities check is binary: one open finding in any lockfile scores 0).
+# Every entry is a finding no dependency update can remove in the current
+# design; delete an entry once its removal condition, stated in `reason`, lands.
+# CAUTION: the key is `IgnoredVulns` — an unknown key makes osv-scanner skip
+# the whole file, so re-run the scan after editing and check stderr.
+
+[[IgnoredVulns]]
+id = "GHSA-2xp8-p559-r942"
+reason = "Build-time only: css-what 7.0.0 comes from svgo 4.1.0 (directly and via css-select ^6.0.0) in astro's SVG image service, which only processes this repository's own assets. The fix (css-what 8.1.0) is a major that svgo 4.1.0 and css-select 6.0.0 do not declare. Removed when docs/package-lock.json resolves css-what 8.1.0 (css-select ^7 declares only css-what ^8.0.0, which still admits affected versions)."
+
+[[IgnoredVulns]]
+id = "GHSA-4x64-245j-54h4"
+reason = "Same path as GHSA-2xp8-p559-r942 (css-what 7.0.0 under svgo 4.1.0 / css-select 6.0.0, build-time only). Removed when docs/package-lock.json resolves css-what 8.1.0."
+
+[[IgnoredVulns]]
+id = "GHSA-9j36-46c5-8qff"
+reason = "Same path as GHSA-2xp8-p559-r942 (css-what 7.0.0 under svgo 4.1.0 / css-select 6.0.0, build-time only). Removed when docs/package-lock.json resolves css-what 8.1.0."
+
+[[IgnoredVulns]]
+id = "GHSA-42h4-gpjh-8xhf"
+reason = "Build-time only: domutils 3.2.2 comes from css-select ^6.0.0 under svgo 4.1.0 in astro's SVG image service, which only processes this repository's own assets. The fix (domutils 4.1.0) is a major that css-select 6.0.0 does not declare. Removed when docs/package-lock.json resolves domutils 4.1.0 (css-select ^7 declares only domutils ^4.0.2, which still admits affected versions)."
+
+[[IgnoredVulns]]
+id = "GHSA-5pwf-qwq7-cwxj"
+reason = "Same path as GHSA-42h4-gpjh-8xhf (domutils 3.2.2 under css-select 6.0.0 / svgo 4.1.0, build-time only). Removed when docs/package-lock.json resolves domutils 4.1.0."
+
+[[IgnoredVulns]]
+id = "GHSA-67qx-9g9r-35qr"
+reason = "Same path as GHSA-42h4-gpjh-8xhf (domutils 3.2.2 under css-select 6.0.0 / svgo 4.1.0, build-time only). Removed when docs/package-lock.json resolves domutils 4.1.0."
+
+[[IgnoredVulns]]
+id = "GHSA-f3vc-4w2g-4762"
+reason = "Same path as GHSA-42h4-gpjh-8xhf (domutils 3.2.2 under css-select 6.0.0 / svgo 4.1.0, build-time only). Removed when docs/package-lock.json resolves domutils 4.1.0."
+
+[[IgnoredVulns]]
+id = "GHSA-pvqx-4ghw-x6gp"
+reason = "Same path as GHSA-42h4-gpjh-8xhf (domutils 3.2.2 under css-select 6.0.0 / svgo 4.1.0, build-time only). Removed when docs/package-lock.json resolves domutils 4.1.0."
+
+[[IgnoredVulns]]
+id = "GHSA-qx47-vpjg-465w"
+reason = "Same path as GHSA-42h4-gpjh-8xhf (domutils 3.2.2 under css-select 6.0.0 / svgo 4.1.0, build-time only). Removed when docs/package-lock.json resolves domutils 4.1.0."
