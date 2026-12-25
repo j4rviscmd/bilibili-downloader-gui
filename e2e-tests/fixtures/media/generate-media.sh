@@ -23,8 +23,17 @@ ffmpeg -y -loglevel error -f lavfi -i sine=frequency=440:duration=2 \
   -c:a aac -b:a 32k -movflags +faststart -vn \
   audio-only.mp4
 
+# Logo-removal sample for the local delogo spec (never run in CI): a
+# static white box at the bottom-left stands in for an uploader
+# watermark. The spec samples the box centre (40, 205): 255 here, well
+# below 200 once delogo has interpolated it from the surrounding pattern.
+ffmpeg -y -loglevel error -f lavfi -i testsrc=duration=2:size=320x240:rate=15 \
+  -vf "drawbox=x=10:y=190:w=60:h=30:color=white:t=fill" \
+  -c:v libx264 -profile:v baseline -pix_fmt yuv420p -movflags +faststart -an \
+  logo-sample.mp4
+
 # Fail loudly now instead of as a confusing ERR inside the app under test.
-for f in video-only.mp4 audio-only.mp4; do
+for f in video-only.mp4 audio-only.mp4 logo-sample.mp4; do
   size=$(stat -f %z "$f")
   [ "$size" -gt 1024 ] || { echo "$f is ${size} bytes (<= 1 KiB floor)"; exit 1; }
 done
@@ -35,4 +44,4 @@ ffmpeg -y -loglevel error -i video-only.mp4 -i audio-only.mp4 \
 rm -f "${TMPDIR:-/tmp}/e2e-fixture-merge-check.mp4"
 
 echo "fixtures regenerated:"
-ls -l video-only.mp4 audio-only.mp4
+ls -l video-only.mp4 audio-only.mp4 logo-sample.mp4

@@ -155,6 +155,8 @@ fn parse_trailing_kbps(line: &str) -> Option<u32> {
 /// flake lesson):
 /// - Probe invocations (`ffmpeg -i <file>`): print a `Duration:` line to
 ///   stderr and exit 1, like real ffmpeg without an output target.
+/// - Frame extraction (`ffmpeg -ss <t> ...`): print `fake-ffmpeg-jpeg` to
+///   stdout and exit 0.
 /// - Encode invocations: emit one `-progress` line (`out_time=`) to stderr
 ///   so the handlers' stderr parsers and progress emits execute, then write
 ///   a sentinel to the LAST argument (the output path) and exit `exit_code`.
@@ -178,6 +180,10 @@ pub(crate) fn write_fake_ffmpeg_executor(
     // executable interpreter-agnostic.
     let script = format!(
         "#!/bin/sh
+if [ \"$1\" = \"-ss\" ]; then
+    printf 'fake-ffmpeg-jpeg'
+    exit 0
+fi
 if [ \"$1\" = \"-i\" ]; then
     echo \"  Duration: 00:01:00.00, start: 0.000000\" 1>&2
     exit 1
@@ -246,6 +252,21 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         path
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    #[serial]
+    async fn fake_ffmpeg_executor_answers_seek_with_jpeg() {
+        let dir = tempfile::tempdir().unwrap();
+        let ffmpeg = write_fake_ffmpeg_executor(dir.path(), 0, false);
+        let output = AsyncCommand::new(&ffmpeg)
+            .args(["-ss", "1.000", "-i", "x.mp4", "pipe:1"])
+            .output()
+            .await
+            .unwrap();
+        assert!(output.status.success());
+        assert_eq!(output.stdout, b"fake-ffmpeg-jpeg");
     }
 
     #[cfg(unix)]

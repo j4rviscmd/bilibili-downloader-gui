@@ -107,6 +107,20 @@ the real logic into pure functions or test seams and test those:
   add per-file `vi.mock('@tauri-apps/api/core')`
 - Run `npm test` and `cargo test` before handing over for verification
 
+### Local E2E (user-facing flows)
+
+**Every new or changed user-facing flow also ships with a case in
+`e2e-tests/local/`** — a new page, tool, dialog, or changed interaction
+gets a `.local.e2e.ts` spec (or an addition to an existing one) in the
+same change. Unit tests do not discharge this: the local suite is where
+a flow runs in the real app (Tauri + ffmpeg + OS webview) against real
+inputs — the fixture-backed CI E2E covers the download flow only.
+Write the spec while implementing, and name it in the hand-off report
+(or state why none applies, e.g. a pure refactor). Native file dialogs
+cannot be driven over WebDriver — answer the dialog plugin's commands at
+the IPC transport instead (see `delogo.local.e2e.ts`), rather than
+skipping the flow.
+
 ### External Processes (Windows Console Window)
 
 Every `Command::new` / `AsyncCommand::new` spawn **must set
@@ -279,7 +293,7 @@ version — both are maintained by release-please, never edit by hand):
   - `npm run lint` has no errors
   - `cargo build` compiles successfully
   - The local-real E2E suite passes: `npm run test:local`
-    (~3.5 min, 56 tests across 14 spec files: real Bilibili
+    (~3.5 min, 60 tests across 15 spec files: real Bilibili
     API/cookies/CDN/ffmpeg — the integration gate `npm test`/`cargo test`
     cannot provide). Preconditions:
     Firefox logged in to bilibili (real cookies) and no running app

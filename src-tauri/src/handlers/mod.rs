@@ -6,6 +6,7 @@
 //! - **concurrency**: Semaphore management for parallel downloads
 //! - **concat**: Local MP4 file concatenation via ffmpeg concat demuxer
 //! - **cookie**: Firefox cookie extraction and caching
+//! - **delogo**: Local MP4 logo/watermark removal via ffmpeg delogo filter
 //! - **favorites**: Bilibili favorite folder and video retrieval
 //! - **ffmpeg**: Binary validation and installation, A/V merging
 //! - **gif**: Local MP4 to GIF/WebM animation generation
@@ -21,6 +22,7 @@ pub mod concat;
 pub mod concurrency;
 pub mod cookie;
 pub mod cover;
+pub mod delogo;
 pub mod favorites;
 pub mod ffmpeg;
 pub mod gif;

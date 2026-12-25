@@ -6,6 +6,7 @@
  */
 import { AudioContent } from '@/pages/audio'
 import { ConcatContent } from '@/pages/concat'
+import { DelogoContent } from '@/pages/delogo'
 import { DownloadsContent } from '@/pages/downloads'
 import { FavoriteContent } from '@/pages/favorite'
 import { GifContent } from '@/pages/gif'
@@ -23,6 +24,7 @@ import {
   Archive,
   Combine,
   Download as DownloadIcon,
+  Eraser,
   Eye,
   ImagePlay,
   Link,
@@ -175,6 +177,14 @@ export const PAGE_DEFS: readonly PageDef[] = [
     ariaKey: 'nav.aria.gif',
     icon: ImagePlay,
     groupId: 'tool',
+  },
+  {
+    routes: [{ path: '/delogo', Component: DelogoContent }],
+    labelKey: 'nav.delogo',
+    ariaKey: 'nav.aria.delogo',
+    icon: Eraser,
+    groupId: 'tool',
+    testId: 'nav-delogo',
   },
   {
     routes: [{ path: '/settings', Component: SettingsContent }],

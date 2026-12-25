@@ -115,6 +115,7 @@ describe('NavigationSidebarHeader', () => {
       'nav.resolution',
       'nav.rotation',
       'nav.gif',
+      'nav.delogo',
     ]
     for (const label of labels) {
       expect(screen.getByText(label)).toBeInTheDocument()
@@ -141,6 +142,7 @@ describe('NavigationSidebarHeader', () => {
           '/resolution',
           '/rotation',
           '/gif',
+          '/delogo',
         ],
       }),
     )
@@ -149,6 +151,7 @@ describe('NavigationSidebarHeader', () => {
 
     expect(screen.queryByText('nav.category.tool')).toBeNull()
     expect(screen.queryByText('nav.gif')).toBeNull()
+    expect(screen.queryByText('nav.delogo')).toBeNull()
     // Other groups stay.
     expect(screen.getByText('nav.category.find')).toBeInTheDocument()
   })
