@@ -104,7 +104,7 @@ log = "0.4"
 # hands tauri's webview to webkit2gtk types. Upstream main has the tauri
 # 2.13 move; pin it by rev until a registry release with it exists, then
 # revert to "0.2".
-tauri-plugin-webdriver = { git = "https://github.com/Choochmeque/tauri-plugin-webdriver", rev = "155eb969282a32aa82ab56d8feedcab2d4e205a7" }
+tauri-plugin-webdriver = { git = "https://github.com/Choochmeque/tauri-plugin-webdriver", rev = "932c31a4fe715f702f06c76532a3b02a8dfb3df6" }
 tauri-plugin-mcp-bridge = "0.13"
 
 [target.'cfg(windows)'.dependencies]

@@ -5763,8 +5763,8 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-webdriver"
-version = "0.2.4"
-source = "git+https://github.com/Choochmeque/tauri-plugin-webdriver?rev=155eb969282a32aa82ab56d8feedcab2d4e205a7#155eb969282a32aa82ab56d8feedcab2d4e205a7"
+version = "0.2.5"
+source = "git+https://github.com/Choochmeque/tauri-plugin-webdriver?rev=932c31a4fe715f702f06c76532a3b02a8dfb3df6#932c31a4fe715f702f06c76532a3b02a8dfb3df6"
 dependencies = [
  "async-trait",
  "axum",
