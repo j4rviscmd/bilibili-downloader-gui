@@ -310,4 +310,4 @@ version — both are maintained by release-please, never edit by hand):
 - **CONTRIBUTING.md** — architecture, directory structure, import rules,
   code style, branch/commit conventions
 - **README.md** — project overview, feature list
-- **references/bilibili-API-collect/** — bilibili API reference
+- **references/bilibili-api-docs/** — bilibili API reference

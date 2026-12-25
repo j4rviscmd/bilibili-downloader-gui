@@ -217,7 +217,7 @@ pub struct XPlayerApiResponseFlac {
     pub display: Option<bool>,
     // Why: a single Option, not a Vec — the asymmetry with Dolby's Vec mirrors
     // bilibili's wire format: `dash.flac` carries one audio object while
-    // `dash.dolby` carries an array (references/bilibili-API-collect/docs/
+    // `dash.dolby` carries an array (references/bilibili-api-docs/docs/
     // video/videostream_url.md, issue #713).
     /// The Hi-Res audio stream (id 30251). Null when the video has no
     /// lossless track or the account cannot access it.
@@ -469,7 +469,7 @@ pub struct WatchHistoryCursor {
 ///
 /// Only fields the UI consumes are captured; unknown fields are ignored by
 /// serde. Number types follow the documented response
-/// (references/bilibili-API-collect/docs/search/search_request.md).
+/// (references/bilibili-api-docs/docs/search/search_request.md).
 #[derive(Debug, Clone, Deserialize)]
 pub struct SearchApiResponseItem {
     pub bvid: String,
@@ -1021,7 +1021,7 @@ mod tests {
     use super::*;
 
     // Why: fixture payloads are shaped after the response examples in
-    // references/bilibili-API-collect/docs/ (video/info.md,
+    // references/bilibili-api-docs/docs/ (video/info.md,
     // video/videostream_url.md, bangumi/videostream_url.md) with identifiers
     // and URL paths replaced by synthetic values, so parsing is exercised
     // against realistic full-response breadth rather than minimal objects.

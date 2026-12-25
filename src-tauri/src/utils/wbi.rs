@@ -14,7 +14,7 @@
 //!
 //! ## References
 //!
-//! - [Bilibili API Collect - WBI](https://github.com/SocialSisterYi/bilibili-API-collect/blob/main/docs/misc/sign/wbi.md)
+//! - WBI signing reference: references/bilibili-api-docs/docs/misc/sign/wbi.md
 
 use reqwest::Client;
 use std::collections::BTreeMap;

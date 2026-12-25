@@ -264,7 +264,7 @@ pub struct SearchResultEntry {
 /// Optional filters of the `search_videos` Tauri command.
 ///
 /// Mirrors the video-search query params of the bilibili search API
-/// (references/bilibili-API-collect/docs/search/search_request.md):
+/// (references/bilibili-api-docs/docs/search/search_request.md):
 /// `order` (sort), `duration` (0-4 length bucket), `tids` (zone id).
 /// `None`/invalid values fall back to the bilibili defaults
 /// (totalrank / 0 / 0) inside the handler.

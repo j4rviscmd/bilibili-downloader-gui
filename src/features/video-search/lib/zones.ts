@@ -1,7 +1,7 @@
 /**
  * bilibili video zones (分区) for the video search filter and result badges.
  *
- * Source: references/bilibili-API-collect/docs/video/video_zone.md. Only the
+ * Source: references/bilibili-api-docs/docs/video/video_zone.md. Only the
  * 21 main zones are selectable (the bilibili search `tids` param filters by
  * main zone); result entries carry sub-zone tids, so `SUB_ZONE_PARENT` maps
  * them back to the parent for a consistent badge label.
