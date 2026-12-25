@@ -33,8 +33,8 @@ const NAV_SETTINGS = '[data-testid="nav-settings"]'
 /** Page-visibility switch ids (GeneralSection: page-visibility-<key>). */
 const HISTORY_SWITCH = '#page-visibility-history[role="switch"]'
 
-/** All six tool-page switches (the only sidebar group with no required
- * member — hiding all six proves the group label drops out too). */
+/** All seven tool-page switches (the only sidebar group with no required
+ * member — hiding all seven proves the group label drops out too). */
 const TOOL_SWITCHES = [
   '#page-visibility-trim[role="switch"]',
   '#page-visibility-concat[role="switch"]',
@@ -42,6 +42,7 @@ const TOOL_SWITCHES = [
   '#page-visibility-resolution[role="switch"]',
   '#page-visibility-rotation[role="switch"]',
   '#page-visibility-gif[role="switch"]',
+  '#page-visibility-delogo[role="switch"]',
 ]
 
 /** Reads the persisted disabledPages list. */
@@ -137,6 +138,7 @@ describe('local real app: page-visibility toggles', () => {
       '/resolution',
       '/rotation',
       '/gif',
+      '/delogo',
     ])
     // Core groups stay reachable while the tool group is fully gone.
     expect(await (await browser.$(NAV_SEARCH)).isExisting()).to.be.true

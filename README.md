@@ -121,6 +121,7 @@ and remains available after an application update.
 - **Concat** - Merge multiple MP4 files into one (auto re-encode fallback on codec mismatch)
 - **Audio Extract** - Extract audio from local MP4 to MP3/M4A with bitrate presets
 - **GIF / WebM Generator** - Turn a local MP4 clip into an animated GIF (256-color) or a silent WebM with width/FPS presets
+- **Logo Watermark Removal** - Erase fixed-position logo watermarks from local MP4 videos by drawing one or more boxes on a captured frame (undo/redo supported; re-encodes video)
 - **Rotate** - Rotate local MP4 videos by 90/180/270 degrees (fast metadata-only or frame-accurate re-encode)
 
 ### Bilibili Integration

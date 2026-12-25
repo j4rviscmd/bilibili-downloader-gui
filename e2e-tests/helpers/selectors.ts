@@ -44,6 +44,10 @@ export const SIDEBAR_FOOTER = '[data-slot="sidebar-footer"]'
  * aria-label differs. */
 export const NAV_SEARCH = '[data-testid="nav-search"]'
 
+/** Sidebar navigation button for the logo watermark removal page (same
+ * i18n-proof testid rationale as NAV_SEARCH). */
+export const NAV_DELOGO = '[data-testid="nav-delogo"]'
+
 /** Sidebar navigation button for the downloads (queue) page. */
 export const NAV_DOWNLOADS = '[aria-label="Navigate to downloads page"]'
 
@@ -60,6 +64,37 @@ export const NAV_DOWNLOAD_HISTORY =
 /** Currently active sidebar menu button (has `data-active="true"`). */
 export const ACTIVE_NAV_ITEM =
   '[data-slot="sidebar-menu-button"][data-active="true"]'
+
+// -- Logo watermark removal page (structural, i18n-proof)
+
+/** Captured-frame stage: the drag surface and the frame `<img>`'s parent. */
+export const DELOGO_STAGE = '[data-testid="delogo-stage"]'
+
+/** One logo box drawn on the stage (count = number of boxes). */
+export const DELOGO_BOX = '[data-testid="delogo-box"]'
+
+/** Primary action: runs ffmpeg delogo and writes the output file. */
+export const DELOGO_REMOVE_BUTTON = '[data-testid="delogo-remove"]'
+
+/** Shown (not `invisible`) only after a successful run. */
+export const DELOGO_REVEAL_BUTTON = '[data-testid="delogo-reveal"]'
+
+/** Seek slider root (shadcn Slider). */
+export const DELOGO_SEEK = '[data-testid="delogo-seek"]'
+
+/** Seek slider thumb: carries aria-valuenow / aria-valuemax. */
+export const DELOGO_SEEK_THUMB = `${DELOGO_SEEK} [data-slot="slider-thumb"]`
+
+/** File picker button for the input video. */
+export const DELOGO_BROWSE_BUTTON = '[data-testid="delogo-browse"]'
+
+/** File picker button for the output video. */
+export const DELOGO_CHOOSE_OUTPUT_BUTTON =
+  '[data-testid="delogo-choose-output"]'
+
+/** Undo / redo buttons for the box history. */
+export const DELOGO_UNDO_BUTTON = '[data-testid="delogo-undo"]'
+export const DELOGO_REDO_BUTTON = '[data-testid="delogo-redo"]'
 
 // -- Settings
 

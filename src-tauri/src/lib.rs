@@ -22,6 +22,7 @@ use crate::handlers::bilibili;
 use crate::handlers::cleanup;
 use crate::handlers::concat;
 use crate::handlers::cookie;
+use crate::handlers::delogo;
 use crate::handlers::favorites;
 use crate::handlers::ffmpeg;
 use crate::handlers::gif;
@@ -240,6 +241,9 @@ pub fn run() {
             extract_resolution,
             probe_video_resolution,
             generate_animation,
+            extract_video_frame,
+            probe_video_duration,
+            remove_logo,
             generate_qr_code,
             poll_qr_status,
             qr_logout,
@@ -1728,6 +1732,32 @@ async fn generate_animation(
     options: gif::GifOptions,
 ) -> Result<gif::GifResult, String> {
     gif::generate_animation(&app, &options).await
+}
+
+/// Extracts a single frame of a local MP4 as JPEG bytes.
+#[tauri::command]
+async fn extract_video_frame(
+    app: AppHandle,
+    input_path: String,
+    time_sec: f64,
+) -> Result<tauri::ipc::Response, String> {
+    delogo::extract_video_frame(&app, &input_path, time_sec).await
+}
+
+/// Probes the duration in seconds of a local media file.
+#[tauri::command]
+async fn probe_video_duration(app: AppHandle, input_path: String) -> Result<Option<f64>, String> {
+    let ffmpeg_path = crate::utils::paths::get_ffmpeg_path(&app);
+    Ok(crate::utils::ffmpeg_probe::probe_duration_sec(&ffmpeg_path, &input_path).await)
+}
+
+/// Removes fixed-position logos from a local MP4 by re-encoding with ffmpeg.
+#[tauri::command]
+async fn remove_logo(
+    app: AppHandle,
+    options: delogo::DelogoOptions,
+) -> Result<delogo::DelogoResult, String> {
+    delogo::remove_logo(&app, &options).await
 }
 
 /// Sets the simulate logout flag for development mode.
