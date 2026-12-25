@@ -7,6 +7,11 @@ import type { ThemePreset } from '@/features/settings/type'
 
 /** Duration (ms) of the CSS opacity fade-out transition. */
 export const FADE_DURATION_MS = 700
+// Why: pad beyond FADE_DURATION_MS so the real transitionend event
+// normally arrives first and this timeout only backstops the event being
+// lost (splash window not drawn, so the CSS transition never ends,
+// issue #1059).
+export const FADE_END_EVENT_GRACE_MS = 500
 
 /** Number of floating particles in the 3D scene. */
 export const PARTICLE_COUNT = 150

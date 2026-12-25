@@ -8,6 +8,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { act } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { FADE_DURATION_MS, FADE_END_EVENT_GRACE_MS } from '../lib/constants'
 import { useSplashLifecycle } from './useSplashLifecycle'
 
 // setup.ts returns a single shared window instance, so this is the same
@@ -32,6 +33,10 @@ async function flush(ms: number) {
   })
 }
 
+function finishSplashCalls() {
+  return mockInvoke.mock.calls.filter((c) => c[0] === 'finish_splash')
+}
+
 describe('useSplashLifecycle', () => {
   it('waits for first-run language selection before initializing', async () => {
     let enabled = false
@@ -43,7 +48,7 @@ describe('useSplashLifecycle', () => {
     expect(result.current.phase).toBe('active')
     enabled = true
     rerender()
-    await flush(2_100)
+    await flush(50)
     expect(mockInvoke).toHaveBeenCalledWith('initialize')
     expect(result.current.phase).toBe('fading')
   })
@@ -78,7 +83,7 @@ describe('useSplashLifecycle', () => {
 
   it('done phase invokes finish_splash exactly once', async () => {
     const { result } = renderHookWithStore(() => useSplashLifecycle())
-    await flush(2_100)
+    await flush(50)
     act(() => {
       result.current.onFadeComplete()
     })
@@ -97,13 +102,42 @@ describe('useSplashLifecycle', () => {
 
   it('onFadeComplete transitions fading → done', async () => {
     const { result } = renderHookWithStore(() => useSplashLifecycle())
-    await flush(2_100)
+    await flush(50)
     expect(result.current.phase).toBe('fading')
 
     act(() => {
       result.current.onFadeComplete()
     })
     expect(result.current.phase).toBe('done')
+  })
+
+  it('completes the fade on its own when the transition end never fires', async () => {
+    const { result } = renderHookWithStore(() => useSplashLifecycle())
+    await flush(50)
+    expect(result.current.phase).toBe('fading')
+
+    await flush(FADE_DURATION_MS + FADE_END_EVENT_GRACE_MS - 150)
+    expect(result.current.phase).toBe('fading')
+    expect(finishSplashCalls()).toHaveLength(0)
+
+    await flush(300)
+    expect(result.current.phase).toBe('done')
+    expect(finishSplashCalls()).toHaveLength(1)
+
+    await flush(5_000)
+    expect(finishSplashCalls()).toHaveLength(1)
+  })
+
+  it('a transition end that arrives first leaves nothing for the fallback to do', async () => {
+    const { result } = renderHookWithStore(() => useSplashLifecycle())
+    await flush(50)
+    act(() => {
+      result.current.onFadeComplete()
+    })
+
+    await flush(FADE_DURATION_MS + FADE_END_EVENT_GRACE_MS + 100)
+    expect(result.current.phase).toBe('done')
+    expect(finishSplashCalls()).toHaveLength(1)
   })
 
   it('does not lock the native window theme (the Rust side sets it)', async () => {
