@@ -1607,6 +1607,4219 @@ fn cleanup_subtitle_files(lib_path: &std::path::Path, download_id: &str) {
     }
 }
 
+/// Returns the first non-empty string in a slice, or `None` if all are empty.
+///
+/// Used to select the first valid (non-empty) string from multiple candidates.
+/// Primarily used for selecting quality display names.
+///
+/// # Arguments
+///
+/// * `strings` - String slice to search
+///
+/// # Returns
+///
+/// Returns `Some(String)` if a non-empty string is found,
+/// or `None` if all strings are empty.
+///
+/// # Examples
+///
+/// Why: private fn; doctests compile as a separate crate and cannot import it
+/// (enforced by the rust-test CI job)
+/// ```ignore
+/// let options = vec![&"".to_string(), &"1080P".to_string(), &"720P".to_string()];
+/// assert_eq!(first_non_empty(&options), Some("1080P".to_string()));
+/// ```
+fn first_non_empty(strings: &[&String]) -> Option<String> {
+    strings.iter().find(|s| !s.is_empty()).map(|s| (*s).clone())
+}
+
+/// Converts a quality ID to a human-readable string representation.
+///
+/// Maps Bilibili quality IDs to display names like "4K", "1080P60", "1080P", etc.
+/// Falls back to "Q{id}" format for unknown quality IDs.
+///
+/// # Arguments
+///
+/// * `quality` - Bilibili quality ID per the official playurl qn table
+///   (e.g., 120 for 4K, 80 for 1080P; see `references/bilibili-API-collect`)
+///
+/// # Returns
+///
+/// Human-readable quality string.
+pub(crate) fn quality_to_string(quality: &i32) -> String {
+    match quality {
+        127 => "8K".to_string(),
+        126 => "Dolby Vision".to_string(),
+        125 => "HDR10".to_string(),
+        120 => "4K".to_string(),
+        116 => "1080P60".to_string(),
+        112 => "1080P+".to_string(),
+        80 => "1080P".to_string(),
+        74 => "720P60".to_string(),
+        64 => "720P".to_string(),
+        32 => "480P".to_string(),
+        16 => "360P".to_string(),
+        _ => format!("Q{quality}"),
+    }
+}
+
+/// Fetches video information for history entries.
+///
+/// Used to retrieve video title and thumbnail when saving download history.
+/// Returns `None` on all failures (network errors, API errors, etc.) without error propagation.
+///
+/// # Arguments
+///
+/// * `bvid` - Bilibili video ID
+/// * `cookies` - Cookie entries for authentication
+///
+/// # Returns
+///
+/// Returns `Some((title, thumbnail_url))` on success.
+/// Returns `None` on failure.
+pub(crate) async fn fetch_video_info_for_history(
+    bvid: &str,
+    cookies: &[CookieEntry],
+) -> Option<(String, Option<String>)> {
+    // Why: shared wbi/view path — the unsigned endpoint 412-blocks
+    // cookie-less requests, which used to strip the title/thumbnail from
+    // history entries for logged-out users.
+    let api = BiliApi::from_cookies(cookies).ok()?;
+    let body = fetch_wbi_view(&api, bvid).await.ok()?;
+
+    let data = body.data?;
+    let thumbnail_url = (!data.pic.is_empty()).then_some(data.pic);
+    Some((data.title, thumbnail_url))
+}
+
+/// Extracts just the host (CDN origin) from a Bilibili media URL for
+/// logging, so signed query parameters (mid, upsig, deadline, ...) are
+/// never written to logs that may be shared for diagnostics.
+fn url_host(url: &str) -> String {
+    reqwest::Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.to_string()))
+        .unwrap_or_else(|| "<invalid>".to_string())
+}
+
+/// Downloads audio with fallback to alternative streams.
+///
+/// When primary audio URL fails with an invalid media response (e.g., 18-byte error
+/// page instead of actual audio), tries alternative audio streams from the quality
+/// list. This handles VIP-specific CDN edge cases where some audio formats are
+/// unavailable or return error responses.
+///
+/// # Arguments
+///
+/// * `app` - Tauri application handle
+/// * `download_id` - Unique download ID for progress tracking
+/// * `primary_url` - Primary audio URL to try first
+/// * `backup_urls` - Backup URLs for the primary stream
+/// * `output_path` - Where to save the downloaded audio
+/// * `cookie` - Cookie header for authentication
+/// * `all_audio_streams` - All available audio streams for fallback
+///
+/// # Returns
+///
+/// Returns `Ok(())` on successful download (primary or fallback).
+///
+/// # Errors
+///
+/// Returns `ERR::AUDIO_DOWNLOAD_FAILED` if all attempts fail.
+#[allow(clippy::too_many_arguments)]
+async fn download_audio_with_fallback<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    codec_priority: crate::utils::codec::VideoCodecPriority,
+    segment_concurrency: usize,
+    download_id: &str,
+    primary_url: String,
+    backup_urls: Option<Vec<String>>,
+    output_path: PathBuf,
+    cookie: Option<String>,
+    all_audio_streams: &[crate::models::bilibili_api::XPlayerApiResponseVideo],
+    refetch_ctx: &AudioRefetchCtx,
+    host_health: Arc<crate::utils::cdn_selector::HostHealth>,
+) -> Result<(), String> {
+    // Resolve the requested (primary) audio quality id from the stream
+    // list so any fallback can be logged as an explicit
+    // "quality X -> Y" transition for traceability.
+    let primary_quality_id = all_audio_streams
+        .iter()
+        .find(|s| s.base_url == primary_url)
+        .map(|s| s.id);
+
+    log::info!(
+        "[BE] download_audio_with_fallback: starting audio download id={}, primary quality_id={:?}, host={}",
+        download_id,
+        primary_quality_id,
+        url_host(&primary_url)
+    );
+
+    // Refetch inputs for attempt > 1 (bilibili signed URLs expire after 120 min).
+    let a_refetch_api = refetch_ctx.api.clone();
+    let a_refetch_bvid = refetch_ctx.bvid.clone();
+    let a_cid = refetch_ctx.cid;
+    let a_ep_id = refetch_ctx.ep_id;
+    let a_quality = refetch_ctx.audio_quality;
+    let a_download_id = download_id.to_string();
+    // Clone the download args so the primary closure can own them without
+    // moving the originals (the fallback loop below still needs them).
+    let a_primary_url = primary_url.clone();
+    let a_backup_urls = backup_urls.clone();
+    let a_output_path = output_path.clone();
+    let a_cookie = cookie.clone();
+    let a_host_health = host_health.clone();
+
+    // Try primary URL first
+    let primary_result = retry_download(app, download_id, Some("audio"), move |attempt: u8| {
+        // Re-clone per call: async move consumes captured values, but FnMut may
+        // invoke the closure up to MAX_ATTEMPTS times.
+        let a_api = a_refetch_api.clone();
+        let a_codec_priority = codec_priority;
+        let bvid = a_refetch_bvid.clone();
+        let primary_url = a_primary_url.clone();
+        let backup_urls = a_backup_urls.clone();
+        let output_path = a_output_path.clone();
+        let cookie = a_cookie.clone();
+        let download_id = a_download_id.clone();
+        let host_health = a_host_health.clone();
+        async move {
+            let (url, backups) = if attempt == 1 {
+                (primary_url.clone(), backup_urls.clone())
+            } else {
+                log::info!(
+                    "[BE] download_audio: playurl refetch attempt={} for primary audio",
+                    attempt
+                );
+                // video_quality = -1 (best) is unused; only the audio slot matters.
+                match refetch_dash_urls(
+                    &a_api,
+                    a_codec_priority,
+                    &bvid,
+                    a_cid,
+                    a_ep_id,
+                    -1,
+                    a_quality,
+                )
+                .await
+                {
+                    Ok(fresh) => (fresh.audio_url, fresh.audio_backup_urls),
+                    Err(e) => {
+                        log::warn!("[BE] audio refetch failed, retrying with stale URL: {}", e);
+                        (primary_url.clone(), backup_urls.clone())
+                    }
+                }
+            };
+            download_url(
+                app,
+                url,
+                backups,
+                output_path,
+                cookie,
+                true,
+                Some(download_id),
+                None,
+                false,
+                segment_concurrency,
+                host_health,
+            )
+            .await
+        }
+    })
+    .await;
+
+    match primary_result {
+        Ok(()) => {
+            log::info!(
+                "[BE] download_audio_with_fallback: primary audio succeeded (quality_id={:?}) id={}",
+                primary_quality_id,
+                download_id
+            );
+            Ok(())
+        }
+        Err(e) => {
+            // Check if this is an invalid media response (18-byte error page)
+            // In this case, try alternative audio streams
+            // Why: ERR::NETWORK is grouped with the invalid-media error because
+            // both are tied to a specific URL/CDN edge rather than the whole
+            // environment, so a different stream URL may still succeed. This is
+            // the complement of the systemic errors (cancel/disk-full/file-exists)
+            // that are documented as affecting every remaining stream and abort.
+            if e.contains("ERR::INVALID_MEDIA_RESPONSE") || e.contains("ERR::NETWORK") {
+                log::warn!(
+                    "[BE] download_audio_with_fallback: primary audio (quality_id={:?}) failed with {} - trying fallback streams id={}",
+                    primary_quality_id,
+                    e,
+                    download_id
+                );
+
+                // Try alternative audio streams (excluding the already-tried primary URL)
+                for (idx, stream) in all_audio_streams.iter().enumerate() {
+                    // Skip the primary stream if it's in the list
+                    if stream.base_url == primary_url {
+                        continue;
+                    }
+
+                    log::info!(
+                        "[BE] download_audio_with_fallback: trying fallback audio stream {}/{} id={}, quality_id={}, host={}",
+                        idx + 1,
+                        all_audio_streams.len(),
+                        download_id,
+                        stream.id,
+                        url_host(&stream.base_url)
+                    );
+
+                    // Clone variables for the fallback closure to avoid move errors
+                    let output_path_clone = output_path.clone();
+                    let cookie_clone = cookie.clone();
+                    let stream_health = host_health.clone();
+
+                    // CONSTRAINT: fallback loop intentionally does NOT refetch playurl on
+                    // retry (issue #482 design decision). Each iteration already switches
+                    // to a different audio stream (different CDN edge), which is the
+                    // recovery mechanism here; refetching the same quality's signature
+                    // would add complexity (stream-id remapping) for little gain.
+                    let fallback_result =
+                        retry_download(app, download_id, Some("audio"), move |_attempt: u8| {
+                            download_url(
+                                app,
+                                stream.base_url.clone(),
+                                stream.backup_urls.clone(),
+                                output_path_clone.clone(),
+                                cookie_clone.clone(),
+                                true,
+                                Some(download_id.to_string()),
+                                None,
+                                false,
+                                segment_concurrency,
+                                stream_health.clone(),
+                            )
+                        })
+                        .await;
+
+                    match fallback_result {
+                        Ok(()) => {
+                            log::info!(
+                                "[BE] download_audio_with_fallback: audio quality fallback {:?} -> {} succeeded id={}",
+                                primary_quality_id,
+                                stream.id,
+                                download_id
+                            );
+                            return Ok(());
+                        }
+                        Err(fallback_err) => {
+                            // Systemic errors (user cancel, full disk, ...)
+                            // affect every remaining stream — abort
+                            // immediately and preserve the true cause
+                            // instead of looping through the rest and
+                            // masking it as ERR::AUDIO_DOWNLOAD_FAILED.
+                            if fallback_err.contains("ERR::CANCELLED")
+                                || fallback_err.contains("ERR::DISK_FULL")
+                                || fallback_err.contains("ERR::FILE_EXISTS")
+                            {
+                                return Err(fallback_err);
+                            }
+                            log::warn!(
+                                "[BE] download_audio_with_fallback: fallback audio stream {} (quality_id={}) failed with {} id={}",
+                                idx + 1,
+                                stream.id,
+                                fallback_err,
+                                download_id
+                            );
+                            continue;
+                        }
+                    }
+                }
+
+                log::error!(
+                    "[BE] download_audio_with_fallback: all audio streams exhausted id={} (primary quality_id={:?})",
+                    download_id,
+                    primary_quality_id
+                );
+                Err("ERR::AUDIO_DOWNLOAD_FAILED".to_string())
+            } else {
+                // For other errors (disk full, cancelled, etc.), don't attempt fallback
+                log::error!(
+                    "[BE] download_audio_with_fallback: non-retryable error id={}: {}",
+                    download_id,
+                    e
+                );
+                Err(e)
+            }
+        }
+    }
+}
+
+/// Fetches logged-in user information from Bilibili.
+///
+/// If no cookies exist, returns user info with `is_login=false`.
+/// Used to check authentication status and retrieve logged-in user's name and ID.
+///
+/// # Arguments
+///
+/// * `app` - Tauri application handle for cookie cache access
+///
+/// # Returns
+///
+/// Returns a `User` struct:
+/// - With cookies: User info fetched from API
+/// - Without cookies: Default info with `is_login=false`, `has_cookie=false`
+///
+/// # Errors
+///
+/// Returns error on HTTP request or JSON parse failure.
+pub async fn fetch_user_info(app: &AppHandle) -> Result<User, String> {
+    log::info!("[BE] fetch_user_info: checking login status");
+
+    let cookies = read_cookie(app)?.unwrap_or_default();
+    let cookie_header = build_cookie_header(&cookies);
+    let has_cookie = !cookie_header.is_empty();
+
+    if !has_cookie {
+        return Ok(User {
+            code: 0,
+            message: String::new(),
+            data: UserData {
+                mid: None,
+                uname: None,
+                is_login: false,
+                vip_status: false,
+            },
+            has_cookie: false,
+        });
+    }
+
+    let api = BiliApi::from_cookie_header(cookie_header)?;
+    fetch_user_info_with(&api).await
+}
+
+/// Transport-injectable core of [`fetch_user_info`] (test seam).
+async fn fetch_user_info_with(api: &BiliApi) -> Result<User, String> {
+    let body = api
+        .get("/x/web-interface/nav")
+        .await?
+        .json::<UserApiResponse>()
+        .await
+        .map_err(|e| format!("UserApi Failed to parse response JSON:: {e}"))?;
+
+    // Why: uname is intentionally absent — it identifies the bilibili
+    // account (often a nickname or real-ish name) and this fires on every
+    // login-status check; app.log gets attached to issue reports, so do
+    // not re-add it for diagnostics (issue #941).
+    log::info!("[BE] fetch_user_info: is_login={}", body.data.is_login);
+
+    Ok(User {
+        code: body.code,
+        message: body.message,
+        data: UserData {
+            mid: body.data.mid,
+            uname: body.data.uname,
+            is_login: body.data.is_login,
+            vip_status: body.data.vip_status == 1,
+        },
+        has_cookie: true,
+    })
+}
+
+/// Builds a Cookie header string from cookie entries.
+///
+/// Filters only bilibili.com domain cookies and
+/// formats them in "name=value; name=value" format.
+///
+/// # Arguments
+///
+/// * `cookies` - Slice of cookie entries to filter and format
+///
+/// # Returns
+///
+/// Returns the Cookie header string (empty string if no matching cookies).
+fn build_cookie_header(cookies: &[CookieEntry]) -> String {
+    cookies
+        .iter()
+        .filter(|c| c.host.ends_with("bilibili.com"))
+        .map(|c| format!("{}={}", c.name, c.value))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// Builds a Cookie header string from cached cookies.
+///
+/// Reads cookies from the application's cookie cache and builds a header string.
+/// This function assumes cookies exist and returns an error if the cache is empty.
+///
+/// # Arguments
+///
+/// * `app` - Tauri application handle for cookie cache access
+///
+/// # Returns
+///
+/// Returns the Cookie header string on success.
+///
+/// # Errors
+///
+/// Returns `ERR::COOKIE_MISSING` if no cookies are available in the cache.
+pub fn build_cookie_header_from_cache(app: &AppHandle) -> Result<String, String> {
+    let cookies = read_cookie(app)?.unwrap_or_default();
+    let header = build_cookie_header(&cookies);
+    if header.is_empty() {
+        return Err("ERR::COOKIE_MISSING".into());
+    }
+    Ok(header)
+}
+
+/// Fetches video metadata from Bilibili.
+///
+/// Retrieves video title, parts (pages), and basic information.
+/// Quality options and subtitles are fetched lazily via separate API calls.
+///
+/// # Arguments
+///
+/// * `app` - Tauri application handle for accessing cookie cache
+/// * `id` - Bilibili video ID (BV identifier, e.g., "BV1xx411c7XD")
+///
+/// # Returns
+///
+/// Returns a `Video` struct with title, bvid, parts, and quality limitation flag.
+///
+/// # Errors
+///
+/// Returns an error if:
+/// - Video is not found (`ERR::VIDEO_NOT_FOUND`)
+/// - API request fails (`ERR::API_ERROR`)
+pub async fn fetch_video_info(app: &AppHandle, id: &str) -> Result<Video, String> {
+    log::info!("[BE] fetch_video_info: requesting video info for id={}", id);
+
+    // E2E mode: CI runner IPs are blocked by Bilibili's risk control
+    // (issue #565), so serve the bundled fixture instead of the live
+    // view API. Requires E2E_API_BASE (the fixture server) as well:
+    // local-real E2E runs (e2e-tests/local, real cookies + live API)
+    // set only E2E_TESTING and must hit the live view API — same
+    // combined condition as the BiliApi base override.
+    if crate::handlers::qr_login::is_e2e_testing() && std::env::var("E2E_API_BASE").is_ok() {
+        log::info!("[BE] fetch_video_info: returning E2E_TESTING fixture");
+        return e2e_mock_video_info(id);
+    }
+
+    let cookies = read_cookie(app)?.unwrap_or_default();
+    let cookie_header = build_cookie_header(&cookies);
+    let is_limited_quality = cookie_header.is_empty();
+
+    let res_body = fetch_video_title_by_bvid(id, &cookies).await?;
+    let data = res_body.data.as_ref().unwrap();
+
+    // av-URL lookup: map to the canonical BV the API returns so every
+    // downstream consumer (playurl, download options, history) sees a BV.
+    let canonical_id = canonical_video_id(id, &data.bvid);
+
+    log::info!(
+        "[BE] fetch_video_info: received video title=\"{}\", parts={}",
+        data.title,
+        data.pages.as_ref().map(|p| p.len()).unwrap_or(0)
+    );
+
+    // Check if this video redirects to a bangumi episode
+    if let Some(redirect_url) = &data.redirect_url {
+        if let Some(ep_id) = extract_bangumi_ep_id(redirect_url) {
+            return fetch_bangumi_info(app, ep_id).await;
+        }
+    }
+
+    let settings = settings::get_settings(app).await.ok();
+    let replacements = settings
+        .as_ref()
+        .and_then(|s| s.title_replacements.as_deref());
+    let omit_duplicate = settings
+        .as_ref()
+        .and_then(|s| s.omit_duplicate_part_title)
+        .unwrap_or(true);
+
+    Ok(web_interface_data_to_video(
+        data,
+        canonical_id,
+        replacements,
+        omit_duplicate,
+        is_limited_quality,
+    ))
+}
+
+/// Builds the E2E fixture `Video` from the bundled view-API fixture JSON.
+///
+/// Parses `tests/fixtures/web_interface_view.json` (a 2-page view
+/// response) and runs it through the production `Video` mapping so the
+/// E2E flow exercises the same shaping logic as the live path.
+fn e2e_mock_video_info(id: &str) -> Result<Video, String> {
+    e2e_mock_video_info_with_pic_base(id, std::env::var("E2E_API_BASE").ok().as_deref())
+}
+
+/// Pic-override core of [`e2e_mock_video_info`]; takes the fixture-server
+/// origin explicitly so the swap matrix is unit-testable without mutating
+/// process-global env from parallel tests.
+fn e2e_mock_video_info_with_pic_base(id: &str, pic_base: Option<&str>) -> Result<Video, String> {
+    // Note: The fixture JSON is pinned by assertions elsewhere — the cid/page
+    // pairs in test_e2e_mock_video_info and the 3-part assertion in
+    // e2e-tests/test/app-launch.e2e.ts both fail if the fixture is swapped
+    // for a different video, so update all three together.
+    const FIXTURE: &str = include_str!("../../tests/fixtures/web_interface_view.json");
+    let mut body: WebInterfaceApiResponse =
+        serde_json::from_str(FIXTURE).map_err(|e| format!("E2E fixture parse failed: {e}"))?;
+    let data = body.data.as_mut().ok_or("E2E fixture has no data")?;
+    // E2E determinism: the snapshot's hdslb.com URLs are live today but
+    // reachable only from Bilibili-friendly networks (CI runners are
+    // risk-control blocked), and CDN entries get pruned over time (the
+    // previous snapshot's URLs went 404). When a fixture server is
+    // configured, swap pic — and every page's first_frame, which the part
+    // mapper prefers over pic — for the committed fixture thumbnail.
+    if let Some(base) = pic_base {
+        let thumb = format!("{base}/media/thumb.png");
+        data.pic = thumb.clone();
+        if let Some(pages) = data.pages.as_mut() {
+            for page in pages {
+                page.first_frame = Some(thumb.clone());
+            }
+        }
+    }
+    // Why: is_limited_quality=true mirrors the live path's cookie-less case —
+    // E2E_TESTING bypasses session storage (qr_login::is_e2e_testing), so CI
+    // never has a cookie header (live path: is_limited_quality = cookie_header
+    // .is_empty()).
+    // Note: The fixture is a snapshot of BV1GJ411x7h7 (added for the serde
+    // contract tests, commit 6a23fbc8), not of the BV typed in the E2E spec
+    // (BV1i3411y7xB). The mapping overrides bvid with the requested id, so the
+    // UI shows the snapshot video's title/parts for whatever URL was entered.
+    Ok(web_interface_data_to_video(data, id, None, true, true))
+}
+
+/// Fills each part's `default_title` from the sanitized video title.
+///
+/// Must run after duplicate-title resolution so a suffixed part name
+/// (e.g., "Title (1)") no longer matches the title.
+fn fill_default_part_titles(
+    parts: &mut [VideoPart],
+    sanitized_title: &str,
+    raw_title: &str,
+    omit_duplicate: bool,
+) {
+    use crate::utils::sanitize::{build_default_part_title, resolve_duplicate_titles};
+
+    for part in parts.iter_mut() {
+        let sanitized_part = part.sanitized_part.as_deref().unwrap_or(&part.part);
+        part.default_title =
+            build_default_part_title(sanitized_title, sanitized_part, omit_duplicate);
+    }
+    let raw_titles: Vec<String> = parts
+        .iter()
+        .map(|part| build_default_part_title(raw_title, &part.part, omit_duplicate))
+        .collect();
+    for (part, raw) in parts.iter_mut().zip(resolve_duplicate_titles(&raw_titles)) {
+        part.raw_title = raw;
+    }
+}
+
+/// Maps a WebInterface view response into the frontend `Video` DTO.
+///
+/// Extracted from `fetch_video_info` so the mapping (title sanitization,
+/// single-part vs multi-part shaping, duplicate-title resolution) is
+/// testable without network access.
+fn web_interface_data_to_video(
+    data: &WebInterfaceApiResponseData,
+    id: &str,
+    replacements: Option<&[crate::models::settings::TitleReplacement]>,
+    omit_duplicate: bool,
+    is_limited_quality: bool,
+) -> Video {
+    use crate::utils::sanitize::{apply_title_replacements, resolve_duplicate_titles};
+
+    let sanitized_title = apply_title_replacements(&data.title, replacements);
+    let pages = data.pages.as_deref().unwrap_or(&[]);
+
+    let mut parts = if pages.is_empty() {
+        vec![VideoPart {
+            cid: data.cid,
+            page: 1,
+            part: data.title.clone(),
+            sanitized_part: Some(sanitized_title.clone()),
+            default_title: String::new(),
+            raw_title: String::new(),
+            duration: 0,
+            thumbnail: Thumbnail {
+                url: data.pic.clone(),
+            },
+            video_qualities: vec![],
+            audio_qualities: vec![],
+            subtitles: vec![],
+            ep_id: None,
+            status: None,
+            aid: None,
+            is_preview: None,
+        }]
+    } else {
+        pages
+            .iter()
+            .map(|page| {
+                let thumb_url = page
+                    .first_frame
+                    .as_deref()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(&data.pic);
+                let part_name = if page.part.is_empty() {
+                    &data.title
+                } else {
+                    &page.part
+                };
+                let sanitized_part = apply_title_replacements(part_name, replacements);
+                VideoPart {
+                    cid: page.cid,
+                    page: page.page,
+                    part: part_name.to_string(),
+                    sanitized_part: Some(sanitized_part),
+                    default_title: String::new(),
+                    raw_title: String::new(),
+                    duration: page.duration,
+                    thumbnail: Thumbnail {
+                        url: thumb_url.to_string(),
+                    },
+                    video_qualities: vec![],
+                    audio_qualities: vec![],
+                    subtitles: vec![],
+                    ep_id: None,
+                    status: None,
+                    aid: None,
+                    is_preview: None,
+                }
+            })
+            .collect()
+    };
+
+    // Duplicate part names always get index suffixes ("same", "same (1)") —
+    // formerly the autoRenameDuplicates setting, now unconditional.
+    let sanitized_titles: Vec<String> = parts
+        .iter()
+        .filter_map(|p| p.sanitized_part.as_ref())
+        .cloned()
+        .collect();
+    let resolved_titles = resolve_duplicate_titles(&sanitized_titles);
+    let mut resolved_iter = resolved_titles.into_iter();
+    for part in parts.iter_mut() {
+        if part.sanitized_part.is_some() {
+            part.sanitized_part = resolved_iter.next();
+        }
+    }
+
+    fill_default_part_titles(&mut parts, &sanitized_title, &data.title, omit_duplicate);
+
+    Video {
+        title: sanitized_title,
+        bvid: id.to_string(),
+        parts,
+        is_limited_quality,
+        content_type: "video".to_string(),
+        ep_id: None,
+        season_title: None,
+        owner_name: data.owner.as_ref().map(|o| o.name.clone()),
+        owner_face: data
+            .owner
+            .as_ref()
+            .map(|o| o.face.clone())
+            .filter(|f| !f.is_empty()),
+        pubdate: data.pubdate,
+        view_count: data.stat.as_ref().map(|st| st.view),
+        reply_count: data.stat.as_ref().map(|st| st.reply),
+        favorite_count: data.stat.as_ref().map(|st| st.favorite),
+    }
+}
+
+/// Quality rank of a video stream id.
+///
+/// The video `qn` table is a designed quality ladder (16 360p < … < 127 8K),
+/// so the numeric id itself is the rank.
+fn video_quality_rank(id: i32) -> i32 {
+    id
+}
+
+// Note: the mirrored table lives in-repo at
+// references/bilibili-API-collect/docs/video/videostream_url.md
+// (§ 视频伴音音质代码).
+/// Quality rank of an audio stream id.
+///
+/// Audio ids are allocated by history, not quality: the VIP tiers 30250
+/// (Dolby Atmos) / 30251 (Hi-Res Lossless) sit numerically BELOW the older
+/// 30280 (192K). The ladder mirrors the bilibili-API-collect
+/// 视频伴音音质代码 table, which lists the codes in ascending quality
+/// (64K < 132K < 192K < Dolby < Hi-Res). Undocumented ids rank below every
+/// known tier: they stay selectable in the UI but the best-effort default
+/// never auto-picks an unknown tier.
+fn audio_quality_rank(id: i32) -> i32 {
+    match id {
+        30251 => 5, // Hi-Res Lossless
+        30250 => 4, // Dolby Atmos
+        30280 => 3, // 192K AAC
+        30232 => 2, // 132K
+        30216 => 1, // 64K
+        _ => 0,
+    }
+}
+
+/// Best-effort audio quality id for downloads without an explicit pick:
+/// highest by quality rank (NOT numeric id — see `audio_quality_rank`),
+/// with the numeric id as a deterministic tie-break.
+fn best_audio_quality_id(streams: &[XPlayerApiResponseVideo]) -> Option<i32> {
+    streams
+        .iter()
+        .max_by_key(|a| (audio_quality_rank(a.id), a.id))
+        .map(|a| a.id)
+}
+
+/// Converts API video/audio quality data to frontend DTO format.
+///
+/// Processes raw quality data from Bilibili API and converts it to a format
+/// usable by the frontend, sorted by quality (highest first). When multiple
+/// entries share a quality ID, the highest codec ID wins the slot.
+///
+/// `rank` supplies the ordering policy per stream family: video ids are a
+/// spec-guaranteed ladder, audio ids are not (see `audio_quality_rank`).
+/// Same-rank ids tie-break on the numeric id, descending.
+fn convert_qualities(streams: &[XPlayerApiResponseVideo], rank: fn(i32) -> i32) -> Vec<Quality> {
+    let mut qualities: BTreeMap<i32, &XPlayerApiResponseVideo> = BTreeMap::new();
+
+    for item in streams {
+        qualities
+            .entry(item.id)
+            .and_modify(|existing| {
+                if item.codecid > existing.codecid {
+                    *existing = item;
+                }
+            })
+            .or_insert(item);
+    }
+
+    let mut out: Vec<Quality> = qualities
+        .into_iter()
+        .map(|(id, v)| Quality {
+            id,
+            codecid: v.codecid,
+            quality: quality_to_string(&id),
+        })
+        .collect();
+    // Reverse((rank, id)) = descending by rank, numeric id as tie-break.
+    out.sort_by_key(|q| std::cmp::Reverse((rank(q.id), q.id)));
+    out
+}
+
+/// Fetches video title and page information from Bilibili Web Interface API.
+///
+/// Retrieves basic video metadata including title, thumbnail, and page list.
+/// Used as the initial API call when fetching video information.
+///
+/// # Arguments
+///
+/// * `bvid` - Bilibili video ID (BV identifier)
+/// * `cookies` - Cookie entries for authentication (recommended but optional)
+///
+/// # Returns
+///
+/// Returns raw API response containing video data.
+///
+/// # Errors
+///
+/// Returns errors in the following cases:
+/// - Network request failure
+/// - Non-success HTTP status
+/// - API returns non-zero code
+/// - Video not found (`ERR::VIDEO_NOT_FOUND`)
+async fn fetch_video_title_by_bvid(
+    bvid: &str,
+    cookies: &[CookieEntry],
+) -> Result<WebInterfaceApiResponse, String> {
+    let api = BiliApi::from_cookies(cookies)?;
+    fetch_wbi_view(&api, bvid).await
+}
+
+/// Resolves a video identifier for WBI API query params.
+///
+/// `/video/av{id}` URLs carry the legacy numeric aid, which the endpoints
+/// accept via the `aid` param; anything else (BV…) goes through `bvid`.
+/// Passing an "av…" string as `bvid` is rejected by the API with
+/// ERR::API_ERROR (found while testing an av-URL by hand).
+fn wbi_video_param(id: &str) -> (&'static str, String) {
+    match id.strip_prefix("av") {
+        Some(aid) if !aid.is_empty() && aid.bytes().all(|b| b.is_ascii_digit()) => {
+            ("aid", aid.to_string())
+        }
+        _ => ("bvid", id.to_string()),
+    }
+}
+
+/// Canonical id for downstream use (playurl, download options, history):
+/// an av-URL lookup resolves to the BV the API returns; a BV request keeps
+/// the requested id.
+fn canonical_video_id<'a>(requested: &'a str, api_bvid: &'a str) -> &'a str {
+    if requested.starts_with("av") {
+        api_bvid
+    } else {
+        requested
+    }
+}
+
+/// Removes `<em class="keyword">` highlight tags the search API embeds in
+/// result titles (bare `<em>` variant also stripped defensively).
+fn strip_keyword_em_tags(title: &str) -> String {
+    title
+        .replace("<em class=\"keyword\">", "")
+        .replace("<em>", "")
+        .replace("</em>", "")
+}
+
+/// Unescapes the HTML entities bilibili embeds in search titles
+/// ("Mr. &amp; Mrs.", "Mrs. Kelly&#x27;s Class" — observed on the live API).
+/// Handles the common named entities plus decimal/hex numeric references;
+/// anything else is left untouched.
+fn unescape_title_entities(title: &str) -> String {
+    let Some(first) = title.find('&') else {
+        return title.to_string();
+    };
+    let mut out = String::with_capacity(title.len());
+    out.push_str(&title[..first]);
+    let rest = &title[first..];
+    let mut chars = rest.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        if c != '&' {
+            out.push(c);
+            continue;
+        }
+        // Find the entity end within a sane window; otherwise emit '&' as-is.
+        let tail = &rest[i + 1..];
+        let Some(semi) = tail.find(';').filter(|&e| e <= 10) else {
+            out.push('&');
+            continue;
+        };
+        let ent = &tail[..semi];
+        let decoded = match ent {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" | "#39" | "#x27" | "#X27" => Some('\''),
+            "nbsp" => Some(' '),
+            _ => {
+                // Numeric references: &#123; / &#x1F600;
+                if let Some(num) = ent.strip_prefix('#') {
+                    let radix = if let Some(hex) = num.strip_prefix(['x', 'X']) {
+                        u32::from_str_radix(hex, 16).ok()
+                    } else {
+                        num.parse::<u32>().ok()
+                    };
+                    radix.and_then(char::from_u32)
+                } else {
+                    None
+                }
+            }
+        };
+        match decoded {
+            Some(ch) => {
+                out.push(ch);
+                // Skip past the consumed entity.
+                for _ in 0..=semi {
+                    chars.next();
+                }
+            }
+            None => out.push('&'),
+        }
+    }
+    out
+}
+
+/// Normalizes protocol-relative cover URLs ("//host/…") to https so the
+/// webview does not resolve them against the app origin.
+fn normalize_cover_url(pic: &str) -> String {
+    if let Some(rest) = pic.strip_prefix("//") {
+        format!("https://{rest}")
+    } else {
+        pic.to_string()
+    }
+}
+
+/// Normalizes a wire-format duration into seconds.
+///
+/// Why: the real search API returns durations as "m:ss"-style strings
+/// ("4:47", "186:34", sometimes ""), while the reference doc example shows
+/// plain integers — a strict i64 field failed the whole response parse
+/// (found during first manual verification). Both shapes are accepted; the
+/// fold also handles "h:mm:ss" and bare-second strings. Unparseable → 0.
+fn duration_seconds(value: Option<&serde_json::Value>) -> i64 {
+    match value {
+        Some(serde_json::Value::Number(n)) => n.as_i64().unwrap_or(0),
+        Some(serde_json::Value::String(s)) => s
+            .split(':')
+            .try_fold(0i64, |acc, part| {
+                // ponytail: saturating (not checked) — a hostile/huge wire
+                // value must not panic the command; clamping is enough.
+                part.trim()
+                    .parse::<i64>()
+                    .map(|n| acc.saturating_mul(60).saturating_add(n))
+            })
+            .unwrap_or(0),
+        _ => 0,
+    }
+}
+
+/// WBI-signed view-API fetch shared by metadata and history saving.
+///
+/// Why: the unsigned `/x/web-interface/view` endpoint is rejected by
+/// Bilibili's risk control with HTTP 412 for cookie-less (logged-out)
+/// requests, so guest metadata fetches always failed with ERR::API_ERROR.
+/// The WBI-signed variant accepts anonymous requests (guests then get the
+/// 480p-capped playurl manifest), matching what the web player sends.
+///
+/// Takes a pre-built [`BiliApi`] (instead of cookie entries) so wiremock
+/// tests can point `base` at a local server.
+///
+/// Why `pub(crate)`: the preview availability gate (preview_embed.rs)
+/// reuses it, and the api-injectable form is the only seam that gate can
+/// be tested through — `fetch_video_title_by_bvid` hardcodes production.
+pub(crate) async fn fetch_wbi_view(
+    api: &BiliApi,
+    bvid: &str,
+) -> Result<WebInterfaceApiResponse, String> {
+    let mixin_key = crate::utils::wbi::fetch_mixin_key(
+        &api.http,
+        &api.base,
+        (!api.cookie_header.is_empty()).then_some(&api.cookie_header),
+    )
+    .await?;
+
+    let (id_key, id_val) = wbi_video_param(bvid);
+    let mut params = BTreeMap::from([(id_key.to_string(), id_val)]);
+    let signature = crate::utils::wbi::generate_wbi_signature(&mut params, &mixin_key);
+
+    // Why: generate_wbi_signature already inserts wts into `params`
+    // (src-tauri/src/utils/wbi.rs) and this query is built from `params`, so
+    // pushing wts again would send the pair twice; wbi endpoints return
+    // v_voucher when wts/w_rid are missing or wrong
+    // (references/bilibili-API-collect/docs/misc/sign/wbi.md)
+    let mut query: Vec<(&str, String)> = params
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.clone()))
+        .collect();
+    query.push(("w_rid", signature.w_rid));
+
+    let body: WebInterfaceApiResponse = api
+        .get_q("/x/web-interface/wbi/view", &query)
+        .await?
+        .json()
+        .await
+        .map_err(|e| format!("WebInterface Api Failed to parse response JSON: {e}"))?;
+
+    if let Err(e) = validate_api_response(body.code, body.data.as_ref()) {
+        // Why log here: validate_api_response standardizes the code to
+        // ERR::* and drops Bilibili's own message, which is the only
+        // signal distinguishing deleted videos from region/charge-blocked
+        // ones (-404 covers all three) when diagnosing from app.log.
+        log::warn!(
+            "[BE] fetch_wbi_view: view API rejected bvid={bvid}, code={}, message=\"{}\"",
+            body.code,
+            body.message
+        );
+        return Err(e);
+    }
+    Ok(body)
+}
+
+/// Fetches video stream URLs and quality options from the Bilibili Player API.
+///
+/// Uses WBI signature for authentication. Retrieves DASH stream URLs
+/// for both video and audio at the highest available quality.
+///
+/// # Arguments
+///
+/// * `cookies` - Cookie entries for authentication
+/// * `bvid` - Bilibili video ID (BV identifier)
+/// * `cid` - Content ID for the specific video part
+///
+/// # Returns
+///
+/// Returns the XPlayer API response containing DASH stream data.
+///
+/// # Errors
+///
+/// Returns an error if:
+/// - WBI mixin key cannot be fetched
+/// - WBI signature generation fails
+/// - Network request fails
+/// - API returns non-zero code
+async fn fetch_video_details(
+    api: &BiliApi,
+    bvid: &str,
+    cid: i64,
+) -> Result<XPlayerApiResponse, String> {
+    fetch_video_details_with_fnval(api, bvid, cid, PLAYURL_FNVAL).await
+}
+
+/// Playurl fetch with an explicit `fnval` (format negotiation) value.
+///
+/// `PLAYURL_FNVAL` requests the DASH manifest; `0` requests the legacy
+/// `durl` muxed stream (audio embedded in the container).
+async fn fetch_video_details_with_fnval(
+    api: &BiliApi,
+    bvid: &str,
+    cid: i64,
+    fnval: i32,
+) -> Result<XPlayerApiResponse, String> {
+    log::info!(
+        "[BE] fetch_video_details: requesting bvid={}, cid={}, fnval={}",
+        bvid,
+        cid,
+        fnval
+    );
+    let mixin_key = crate::utils::wbi::fetch_mixin_key(
+        &api.http,
+        &api.base,
+        (!api.cookie_header.is_empty()).then_some(&api.cookie_header),
+    )
+    .await?;
+
+    let (id_key, id_val) = wbi_video_param(bvid);
+    let mut params = BTreeMap::from([
+        (id_key.to_string(), id_val),
+        ("cid".to_string(), cid.to_string()),
+        ("qn".to_string(), PLAYURL_QN.to_string()),
+        ("fnval".to_string(), fnval.to_string()),
+        ("fnver".to_string(), "0".to_string()),
+        ("fourk".to_string(), "1".to_string()),
+    ]);
+
+    let signature = crate::utils::wbi::generate_wbi_signature(&mut params, &mixin_key);
+
+    // Why: generate_wbi_signature already inserts wts into `params`
+    // (src-tauri/src/utils/wbi.rs) and this query is built from `params`, so
+    // pushing wts again would send the pair twice; wbi endpoints return
+    // v_voucher when wts/w_rid are missing or wrong
+    // (references/bilibili-API-collect/docs/misc/sign/wbi.md)
+    let mut query: Vec<(&str, String)> = params
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.clone()))
+        .collect();
+    query.push(("w_rid", signature.w_rid));
+
+    let body: XPlayerApiResponse = api
+        .get_q("/x/player/wbi/playurl", &query)
+        .await?
+        .json()
+        .await
+        .map_err(|e| format!("XPlayerApi Failed to parse response JSON: {e}"))?;
+
+    validate_api_response(body.code, body.data.as_ref())?;
+    Ok(body)
+}
+
+/// Multi-process safe output-file reservation (issue #560, issue #595).
+///
+/// Two app instances downloading to the same output filename used to race:
+/// the old `auto_rename` checked `path.exists()` once at download start
+/// (TOCTOU), so both processes could grab `video.mp4` and their ffmpeg merges
+/// would overwrite each other. This reservation closes that window with two
+/// OS-level primitives:
+///
+/// - `File::create_new` (O_EXCL) on the sidecar lock file — exactly one
+///   process can create it; creation is atomic, so there is no
+///   check-then-create gap to slip through.
+/// - an exclusive `flock` held on the sidecar for the download's lifetime —
+///   if the owning process dies, the OS releases the lock, so the leftover
+///   reservation is detectably dead and the next download reclaims it.
+///
+/// The lock lives on a sidecar file named after the FINAL path
+/// (`video.mp4` -> `video.mp4.lock`), never on the payload (issue #595):
+/// on Windows fs2 maps `lock_exclusive` to `LockFileEx`, a mandatory
+/// whole-file byte-range lock, so a flock held on the staging
+/// `video.part.mp4` blocked the ffmpeg child process from writing the merge
+/// output (os error 33 -> "Permission denied" -> `ERR::MERGE_FAILED`).
+/// On Unix it also keeps the liveness signal intact when `download_url`
+/// unlinks and re-creates the payload mid-flight (flock follows the inode).
+///
+/// All output (direct durl downloads, ffmpeg merges) is written to the
+/// reserved staging name (`{stem}.part.{ext}`) and only renamed to the
+/// final user-visible name on success, so a crashed download can never leave
+/// a half-written `video.mp4` behind — only a `.part` staging file plus the
+/// sidecar, which startup cleanup removes.
+struct OutputReservation {
+    /// Final user-visible path (e.g. `video.mp4`).
+    final_path: PathBuf,
+    /// Staging path all bytes are written to (e.g. `video.part.mp4`).
+    reserved_path: PathBuf,
+    /// Holds the exclusive flock on the sidecar lock file for the download's
+    /// lifetime. Releasing it (drop / process death) is what marks this
+    /// reservation as reclaimable.
+    lock_file: Option<File>,
+    completed: bool,
+}
+
+impl OutputReservation {
+    fn new(final_path: PathBuf, lock_file: File) -> Self {
+        Self {
+            reserved_path: part_path(&final_path),
+            final_path,
+            lock_file: Some(lock_file),
+            completed: false,
+        }
+    }
+
+    /// The path download bytes must be written to.
+    fn reserved_path(&self) -> &Path {
+        &self.reserved_path
+    }
+
+    /// Renames the completed staging file to its final name and releases the
+    /// reservation. Consumes `self`; returns the final path.
+    ///
+    /// Secondary defense: if the final name appeared while we were
+    /// downloading (another instance completed the same name after our
+    /// reservation), falls through to the next unused variant instead of
+    /// clobbering the finished file.
+    fn complete(mut self) -> Result<PathBuf, String> {
+        let target = if self.final_path.exists() {
+            candidate_output_paths(&self.final_path)
+                .into_iter()
+                .find(|c| !c.exists())
+                .unwrap_or_else(|| self.final_path.clone())
+        } else {
+            self.final_path.clone()
+        };
+        fs::rename(&self.reserved_path, &target)
+            .map_err(|e| format!("Failed to finalize output file: {}", e))?;
+        self.completed = true;
+        // Release the flock BEFORE removing the sidecar (required on
+        // Windows; same rule as HistorySession's Drop). The sidecar is named
+        // after the claimed candidate, so shifting the rename target to a
+        // " (N)" variant never changes which lock file to remove.
+        self.lock_file = None;
+        let _ = fs::remove_file(lock_sidecar_path(&self.final_path));
+        Ok(target)
+    }
+}
+
+impl Drop for OutputReservation {
+    fn drop(&mut self) {
+        // Anything but a successful complete() — including early `?` returns,
+        // cancellation, and merge failures — removes the staging file so no
+        // zero-byte or partial garbage accumulates. (A hard process kill
+        // skips Drop; startup cleanup and dead-reservation reclamation cover
+        // that case.)
+        if !self.completed {
+            let _ = fs::remove_file(&self.reserved_path);
+        }
+        self.lock_file = None; // release the flock before removing (Windows)
+        let _ = fs::remove_file(lock_sidecar_path(&self.final_path));
+    }
+}
+
+/// Holds an exclusive flock on each temp file's SIDE CAR lock file
+/// (`temp_video_X.m4s` -> `temp_video_X.m4s.lock`) for the caller's
+/// lifetime. The payload temp itself is never locked (issue #595): on
+/// Windows `LockFileEx` is a mandatory lock that would block our own
+/// writers, and on every platform `download_url(is_override=true)` unlinks
+/// and re-creates the payload, which would orphan a payload-bound flock.
+/// Best-effort: an unpersistable path logs and is skipped rather than
+/// failing the download (cleanup then falls back to probing the payload's
+/// own flock, same as a pre-#595 leftover).
+fn lock_temp_paths(paths: &[&Path]) -> Vec<File> {
+    let mut locked = Vec::with_capacity(paths.len());
+    for path in paths {
+        let lock_path = lock_sidecar_path(path);
+        let file = match OpenOptions::new()
+            .create(true)
+            // truncate(false): a leftover sidecar from a dead run is reused
+            // as-is; it holds no payload bytes, so zeroing never matters.
+            .truncate(false)
+            .write(true)
+            .read(true)
+            .open(&lock_path)
+        {
+            Ok(file) => file,
+            Err(e) => {
+                log::warn!(
+                    "[BE] lock_temp_paths: open failed for {}: {}",
+                    lock_path.display(),
+                    e
+                );
+                continue;
+            }
+        };
+        if let Err(e) = file.lock_exclusive() {
+            log::warn!(
+                "[BE] lock_temp_paths: lock failed for {}: {}",
+                lock_path.display(),
+                e
+            );
+            continue;
+        }
+        locked.push(file);
+    }
+    locked
+}
+
+/// Builds the staging path for a candidate final path
+/// (`video.mp4` -> `video.part.mp4`).
+///
+/// Why keep the real extension: ffmpeg infers the output container format
+/// from the output path extension.
+fn part_path(candidate: &Path) -> PathBuf {
+    let stem = candidate
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("file");
+    let ext = candidate
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("mp4");
+    candidate.with_file_name(format!("{}.part.{}", stem, ext))
+}
+
+/// Appends `.lock` to the file name (`video.mp4` -> `video.mp4.lock`,
+/// `temp_video_X.m4s` -> `temp_video_X.m4s.lock`).
+///
+/// The download-sidecar is named after the FINAL path (not the staging
+/// `video.part.mp4`), so it survives the staging->final rename semantics
+/// unchanged and mirrors the `{path}.lock` convention of `locked_json.rs`
+/// (issue #595).
+pub(crate) fn lock_sidecar_path(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".lock");
+    path.with_file_name(name)
+}
+
+/// Yields candidate final paths: the desired name first, then `" (N)"`
+/// variants for N in 1..=10_000 (mirrors the historical auto_rename scheme).
+fn candidate_output_paths(path: &Path) -> Vec<PathBuf> {
+    let parent = path.parent().unwrap_or(Path::new("."));
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("mp4");
+
+    let mut candidates = vec![path.to_path_buf()];
+    candidates
+        .extend((1..=10_000u32).map(|idx| parent.join(format!("{} ({}).{}", stem, idx, ext))));
+    candidates
+}
+
+/// Tries to claim `candidate` by atomically creating its sidecar lock file
+/// (`video.mp4` -> `video.mp4.lock`) and holding an exclusive flock on it
+/// (issue #595). The staging payload itself is NOT created here — every
+/// writer (ffmpeg `-y`, `download_url`'s preallocate/single-stream paths)
+/// creates it on first write, and locking the payload is exactly what broke
+/// the Windows merge.
+///
+/// Reuses [`crate::handlers::history_session::acquire_session_lock`], which
+/// also performs dead-holder reclamation: an existing sidecar whose flock
+/// can be taken has no live owner (its process died), so it is removed and
+/// re-created, and a crashed download never blocks its filename. Returns
+/// `None` when the name is taken by a live reservation or cannot be claimed.
+fn try_claim(candidate: &Path) -> Option<File> {
+    crate::handlers::history_session::acquire_session_lock(&lock_sidecar_path(candidate)).ok()
+}
+
+/// Reserves a unique output path for a download (issue #560).
+///
+/// Walks `desired`, `desired (1)`, ... until a sidecar lock file can be
+/// claimed atomically. Falls back to a timestamp-based name if all 10,000
+/// variants are taken (mirrors the historical auto_rename behavior).
+fn reserve_output_path(desired: &Path) -> Result<OutputReservation, String> {
+    for candidate in candidate_output_paths(desired) {
+        // Preserve the historical auto_rename contract: never target a name
+        // whose final file already exists (a finished download).
+        if candidate.exists() {
+            continue;
+        }
+        if let Some(lock_file) = try_claim(&candidate) {
+            return Ok(OutputReservation::new(candidate, lock_file));
+        }
+    }
+
+    // Fallback: timestamp-based name (same scheme as historical auto_rename)
+    let parent = desired.parent().unwrap_or(Path::new("."));
+    let stem = desired
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("file");
+    let ext = desired
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("mp4");
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let fallback = parent.join(format!("{}_{}.{}", stem, timestamp, ext));
+    let Some(lock_file) = try_claim(&fallback) else {
+        return Err("ERR::OUTPUT_RESERVE_FAILED".to_string());
+    };
+    Ok(OutputReservation::new(fallback, lock_file))
+}
+
+/// Builds the full output path for a download file.
+///
+/// Combines the user-configured download directory with the filename.
+/// Automatically appends `.mp4` extension if not already present.
+/// Sanitizes the filename by applying title replacement rules from settings.
+///
+/// # Arguments
+///
+/// * `app` - Tauri application handle for settings access
+/// * `filename` - Desired output filename (with or without extension)
+///
+/// # Returns
+///
+/// Returns the complete output path.
+///
+/// # Errors
+///
+/// Returns errors in the following cases:
+/// - Cannot retrieve settings
+/// - Download output path is not configured
+async fn build_output_path(app: &AppHandle, filename: &str) -> Result<PathBuf, String> {
+    let dl_output_path = settings::get_settings(app)
+        .await
+        .map_err(|e| format!("Failed to get settings: {e}"))?
+        .dl_output_path;
+    build_output_path_in(dl_output_path.as_deref(), filename)
+}
+
+/// Pure split of [`build_output_path`] over an explicit output dir so tests
+/// never touch the (real-home) settings store. `None` mirrors the
+/// unconfigured case.
+fn build_output_path_in(dl_output_path: Option<&str>, filename: &str) -> Result<PathBuf, String> {
+    let output_path =
+        dl_output_path.ok_or_else(|| "Download output path is not configured".to_string())?;
+
+    let filename_with_ext = if filename.to_lowercase().ends_with(".mp4") {
+        filename.to_string()
+    } else {
+        format!("{filename}.mp4")
+    };
+
+    Ok(PathBuf::from(output_path).join(filename_with_ext))
+}
+
+/// Gets the Content-Length of a resource via HEAD request.
+///
+/// Used to estimate file size for disk space validation before download.
+/// Returns `None` on any failure (network error, missing header, etc.).
+///
+/// # Arguments
+///
+/// * `url` - URL to check
+/// * `cookie` - Optional cookie header for authentication
+///
+/// # Returns
+///
+/// Returns `Some(content_length)` on success.
+/// Returns `None` on failure.
+async fn head_content_length(url: &str, cookie: Option<&str>) -> Option<u64> {
+    head_content_length_with(&build_client().ok()?, url, cookie).await
+}
+
+/// Client-injected split of [`head_content_length`] (test seam: wiremock).
+async fn head_content_length_with(client: &Client, url: &str, cookie: Option<&str>) -> Option<u64> {
+    let mut req = client.head(url);
+    if let Some(c) = cookie {
+        req = req.header(reqwest::header::COOKIE, c);
+    }
+    let response = req.send().await.ok()?;
+
+    // Only accept successful responses (200 OK)
+    if !response.status().is_success() {
+        return None;
+    }
+
+    response
+        .headers()
+        .get(reqwest::header::CONTENT_LENGTH)?
+        .to_str()
+        .ok()?
+        .parse()
+        .ok()
+}
+
+/// Ensures sufficient disk space is available for download.
+///
+/// Uses `fs2::available_space` (statvfs on Unix, GetDiskFreeSpaceExW on
+/// Windows) to check free space at the target location's parent directory.
+///
+/// # Arguments
+///
+/// * `target_path` - Path where file will be saved (checks parent directory)
+/// * `needed_bytes` - Required disk space in bytes
+///
+/// # Returns
+///
+/// Returns `Ok(())` if sufficient space is available, or if free space cannot
+/// be queried (fail-open, same as the previous statvfs behavior).
+///
+/// # Errors
+///
+/// Returns `ERR::DISK_FULL` if available space is less than needed.
+fn ensure_free_space(target_path: &Path, needed_bytes: u64) -> Result<(), String> {
+    let dir = target_path.parent().unwrap_or(Path::new("."));
+    let Ok(free_bytes) = fs2::available_space(dir) else {
+        return Ok(());
+    };
+    if free_bytes < needed_bytes {
+        return Err("ERR::DISK_FULL".into());
+    }
+    Ok(())
+}
+
+/// Retries download operations up to 3 times with linear backoff.
+///
+/// Implements retry logic for transient network failures originating from
+/// `download_url`. Errors are classified by prefix:
+///
+/// - `ERR::` prefix: Business logic errors (e.g. `ERR::DISK_FULL`,
+///   `ERR::CANCELLED`, `ERR::FILE_EXISTS`) are passed through immediately
+///   without retry. Exception: whitelisted codes
+///   (`ERR::INVALID_MEDIA_RESPONSE`, issue #484) are CDN-edge-scoped error
+///   bodies tied to a specific signed URL, so they are retried — the next
+///   attempt re-fetches a fresh signed playurl URL (see the closures at
+///   each call site).
+/// - All other errors: Treated as transient network failures and retried.
+///   `download_url` only produces non-`ERR::` errors for network-related
+///   causes (request failures, connection resets, timeouts, segment issues),
+///   so retrying them unconditionally is safer than keyword matching which
+///   previously missed common cases like `connection reset by peer`, DNS
+///   failures, and TLS errors.
+///
+/// # Retry Settings
+///
+/// - Maximum attempts: 3
+/// - Backoff strategy: staged (15s before attempt 2, 60s before attempt 3)
+///   so degraded CDN edges get time to recover; unit tests use a 1ms
+///   shortcut (`retry_backoff_ms`)
+/// - Final failure is wrapped as `ERR::NETWORK::{original_message}`;
+///   whitelisted `ERR::` codes keep their own code so callers and the UI
+///   can classify them (issue #484)
+///
+/// # Retry State Notification
+///
+/// Emits `download-retrying` events to notify the frontend of retry state
+/// changes. Before each retry attempt (attempt > 1), an event with
+/// `is_retrying: true` is sent so the frontend can hide the transfer rate
+/// display. On success or final failure, `is_retrying: false` is sent to
+/// resume normal display.
+///
+/// # Arguments
+///
+/// * `app` - Tauri application handle for event emission
+/// * `download_id` - Unique identifier for this download
+/// * `stage` - Current download stage ("audio" or "video"); when `None`,
+///   the frontend applies retry state to all stages for this download
+/// * `f` - Async closure that performs the download operation
+///
+/// # Returns
+///
+/// Returns `Ok(())` on successful download.
+///
+/// # Errors
+///
+/// Returns errors in the following cases:
+/// - All retry attempts failed (wrapped as `ERR::NETWORK::*`; whitelisted
+///   `ERR::` codes keep their own code)
+/// - Error contains a non-whitelisted `ERR::` prefix (passed through
+///   unchanged)
+///
+/// See also: `is_retryable_err_code` / `exhausted_retry_error` for the
+/// whitelist and exhaustion-wrapping decisions (issue #484).
+async fn retry_download<R: tauri::Runtime, F, Fut>(
+    app: &AppHandle<R>,
+    download_id: &str,
+    stage: Option<&str>,
+    mut f: F,
+) -> Result<(), String>
+where
+    F: FnMut(u8) -> Fut,
+    Fut: std::future::Future<Output = Result<(), anyhow::Error>>,
+{
+    const MAX_ATTEMPTS: u8 = 3;
+    /// Backoff (ms) before the retry after `attempt` (1-based). Staged so
+    /// attempt 3 lands far enough after attempt 2 for a degraded CDN edge
+    /// to recover; see the sleep site for the incident rationale.
+    fn retry_backoff_ms(attempt: u8) -> u64 {
+        const RETRY_BACKOFF_MS: [u64; 2] = [15_000, 60_000];
+        if cfg!(test) {
+            // Keep unit tests fast; the production values are compile-time
+            // constants pinned above, not runtime-computed.
+            return 1;
+        }
+        RETRY_BACKOFF_MS[((attempt as usize).saturating_sub(1)).min(RETRY_BACKOFF_MS.len() - 1)]
+    }
+
+    let emit_retrying = |is_retrying: bool| {
+        let _ = app.emit(
+            "download-retrying",
+            DownloadRetrying {
+                download_id: download_id.to_string(),
+                stage: stage.map(|s| s.to_string()),
+                is_retrying,
+            },
+        );
+    };
+
+    for attempt in 1..=MAX_ATTEMPTS {
+        if attempt > 1 {
+            // Notify frontend to hide transfer rate display during retry.
+            emit_retrying(true);
+        }
+        match f(attempt).await {
+            Ok(_) => {
+                if attempt > 1 {
+                    emit_retrying(false);
+                }
+                return Ok(());
+            }
+            Err(e) => {
+                let msg = e.to_string();
+
+                // ERR:: prefix = business logic error, never retry.
+                // Exception: whitelisted codes (issue #484) are CDN-edge
+                // error bodies — fall through so the next attempt re-fetches
+                // a fresh signed playurl URL before re-downloading.
+                if msg.contains("ERR::") && !is_retryable_err_code(&msg) {
+                    log::warn!("[BE] retry_download: non-retryable: {msg}");
+                    if attempt > 1 {
+                        emit_retrying(false);
+                    }
+                    return Err(msg);
+                }
+
+                // Transient network errors and whitelisted ERR:: codes retry;
+                // the final attempt wraps as ERR::NETWORK, except whitelisted
+                // codes which keep their own semantic code.
+                if attempt >= MAX_ATTEMPTS {
+                    log::error!("[BE] retry_download: exhausted {MAX_ATTEMPTS} attempts: {msg}");
+                    if attempt > 1 {
+                        emit_retrying(false);
+                    }
+                    return Err(exhausted_retry_error(msg));
+                }
+
+                log::warn!("[BE] retry_download: attempt {attempt}/{MAX_ATTEMPTS} failed: {msg}");
+                // Wait long enough for degraded CDN edges to recover: with
+                // the segment checkpoint the re-attempt only refetches the
+                // failed segments, so a longer wait is cheap compared to
+                // hammering a poisoned edge back-to-back (2026-10-10
+                // incident: three attempts inside 24 minutes all failed on
+                // the same byte range while the CDN was recovering).
+                tokio::time::sleep(Duration::from_millis(retry_backoff_ms(attempt))).await;
+            }
+        }
+    }
+
+    unreachable!()
+}
+
+/// True for `ERR::` codes that are CDN-edge-scoped (error body tied to a
+/// specific signed URL) and worth retrying with a re-fetched playurl URL.
+/// All other `ERR::` codes are true business errors and stay non-retryable.
+/// Whitelist intentionally minimal (issue #484).
+fn is_retryable_err_code(msg: &str) -> bool {
+    msg.contains("ERR::INVALID_MEDIA_RESPONSE")
+}
+
+/// Final error after exhausting all retry attempts. Only whitelisted
+/// `ERR::` codes reach exhaustion (non-whitelisted ones return early);
+/// they keep their semantic code while transient network messages are
+/// wrapped as `ERR::NETWORK` (issue #484).
+fn exhausted_retry_error(msg: String) -> String {
+    if msg.contains("ERR::") {
+        msg
+    } else {
+        format!("ERR::NETWORK::{msg}")
+    }
+}
+
+/// Selects a stream URL from the quality list.
+///
+/// Searches for a stream matching the requested quality ID. If not found,
+/// falls back to the best available quality (first item).
+///
+/// # Behavior Details
+///
+/// - If requested quality ID exists in the list, returns that stream
+/// - If requested quality is not found, falls back to best quality (first)
+/// - Specifying `-1` always selects best quality
+/// - Backup URLs are also returned
+///
+/// # Arguments
+///
+/// * `items` - Slice of available video/audio streams
+/// * `quality` - Requested quality ID (`-1` for best quality)
+///
+/// # Returns
+///
+/// Returns tuple `(primary_url, backup_urls, is_fallback)` on success:
+/// - `primary_url` - Main stream URL
+/// - `backup_urls` - List of backup URLs (if any)
+/// - `is_fallback` - `true` if fallback occurred
+///
+/// # Errors
+///
+/// Returns `ERR::QUALITY_NOT_FOUND` if quality list is empty.
+fn select_stream_url(
+    items: &[crate::models::bilibili_api::XPlayerApiResponseVideo],
+    quality: Option<i32>,
+) -> Result<(String, Option<Vec<String>>, bool), String> {
+    match quality {
+        // Best effort: the user never picked a quality, so the expectation
+        // is the HIGHEST available rendition — NOT the manifest's first
+        // entry. Bilibili does not guarantee descending order (this bangumi
+        // listed 1080p+ before HDR10, so `first()` auto-picked 1080p+).
+        // Max id = highest rendition because quality ids are ordered
+        // (127 8K > 126 Dolby > 125 HDR10 > … > 16 360p).
+        None => items
+            .iter()
+            .max_by_key(|v| v.id)
+            .map(|v| (v.base_url.clone(), v.backup_urls.clone(), false))
+            .ok_or_else(|| "ERR::QUALITY_NOT_FOUND".into()),
+        Some(qn) => items
+            .iter()
+            .find(|v| v.id == qn)
+            .map(|v| (v.base_url.clone(), v.backup_urls.clone(), false))
+            .or_else(|| {
+                items
+                    .first()
+                    .map(|v| (v.base_url.clone(), v.backup_urls.clone(), true))
+            })
+            .ok_or_else(|| "ERR::QUALITY_NOT_FOUND".into()),
+    }
+}
+
+/// Filters streams down to the requested quality when it exists (issue #584).
+///
+/// HDR10 (qn=125) and Dolby Vision (qn=126) are HEVC-only renditions, so an
+/// AV1-first codec filter applied across the whole manifest would drop them
+/// before quality selection ever runs. Scoping to the requested quality keeps
+/// the codec fallback downward-only *within* that quality. Unknown or absent
+/// quality (`None`) falls back to all streams — callers then rely on the
+/// existing first-item (highest quality) fallback.
+fn scope_streams_to_quality(
+    video_streams: &[XPlayerApiResponseVideo],
+    requested_quality: Option<i32>,
+) -> Vec<XPlayerApiResponseVideo> {
+    match requested_quality {
+        Some(qn) if video_streams.iter().any(|v| v.id == qn) => video_streams
+            .iter()
+            .filter(|v| v.id == qn)
+            .cloned()
+            .collect(),
+        _ => video_streams.to_vec(),
+    }
+}
+
+/// Resolves the user's codec priority and filters video streams accordingly.
+///
+/// Reads the codec priority setting once and returns:
+/// - The streams to use for quality selection: scoped to `requested_quality`
+///   when that quality exists (see `scope_streams_to_quality`), then filtered
+///   by the preferred codec — or all streams when the preferred codec is
+///   unavailable for any quality (so the download never fails).
+/// - The codec selection result, used by callers to detect codec fallback.
+///   `None` means no priority codec was available at all (caller treats this
+///   as a codec fallback for warning purposes).
+///
+/// Shared by `download_video` and `refetch_dash_urls` to keep the codec
+/// selection logic in a single place.
+/// Pure codec-priority-aware selection over an explicit codec
+/// priority (the caller resolves it once per download — settings store is
+/// Wry-coupled and lives in the real app-data dir, unreachable from tests).
+fn select_streams_by_codec_priority_with(
+    codec_priority: crate::utils::codec::VideoCodecPriority,
+    video_streams: &[XPlayerApiResponseVideo],
+    requested_quality: Option<i32>,
+) -> (Vec<XPlayerApiResponseVideo>, Option<VideoStreamSelection>) {
+    // Best effort (None): the highest rendition first — codec priority is
+    // a tie-breaker WITHIN that rendition only. Scoping the codec filter
+    // across the whole manifest capped unselected downloads at the best
+    // stream of the preferred codec (AV1-first default → 1080p+) and
+    // silently dropped higher HEVC-only renditions like HDR10 (qn=125).
+    let quality_scoped = match requested_quality {
+        None => {
+            let max_id = video_streams.iter().map(|v| v.id).max();
+            match max_id {
+                Some(id) => video_streams
+                    .iter()
+                    .filter(|v| v.id == id)
+                    .cloned()
+                    .collect(),
+                None => Vec::new(),
+            }
+        }
+        Some(_) => scope_streams_to_quality(video_streams, requested_quality),
+    };
+
+    let available_codecs: Vec<i16> = quality_scoped.iter().map(|v| v.codecid).collect();
+    let codec_selection = select_video_stream(&codec_priority, &available_codecs);
+
+    let filtered: Vec<_> = quality_scoped
+        .iter()
+        .filter(|v| {
+            codec_selection
+                .as_ref()
+                .map(|sel| v.codecid == sel.codecid)
+                .unwrap_or(true)
+        })
+        .cloned()
+        .collect();
+
+    if filtered.is_empty() {
+        log::info!("[BE] no streams with preferred codec, using all streams");
+        (quality_scoped, codec_selection)
+    } else {
+        (filtered, codec_selection)
+    }
+}
+
+/// Response from Bilibili watch history API.
+///
+/// Contains paginated watch history entries with a cursor for fetching
+/// subsequent pages.
+///
+/// # Fields
+///
+/// * `entries` - List of watch history entries with video metadata
+/// * `cursor` - Pagination cursor for the next page request
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchHistoryResponse {
+    pub entries: Vec<WatchHistoryEntry>,
+    pub cursor: WatchHistoryCursor,
+}
+
+/// Fetches watch history from Bilibili with pagination support.
+///
+/// Uses cursor-based pagination to retrieve user's watch history from Bilibili API.
+/// Requires valid authentication cookies.
+///
+/// # Pagination
+///
+/// Uses cursor-based pagination:
+/// - Initial request: `max=0`, `view_at=0`
+/// - Subsequent requests: Use `cursor.max`, `cursor.view_at` from previous response
+///
+/// Why: needs a live AppHandle with real Bilibili cookies; doctests run in CI
+/// (rust-test job) and must stay hermetic
+/// ```ignore
+/// let first_page = fetch_watch_history(app, 0, 0).await?;
+/// let next_page = fetch_watch_history(app, first_page.cursor.max, first_page.cursor.view_at).await?;
+/// ```
+///
+/// # Arguments
+///
+/// * `app` - Tauri application handle for cookie cache access
+/// * `max` - Maximum number of entries to retrieve (0 for default, usually 20)
+/// * `view_at` - Timestamp cursor for pagination (0 for first page)
+///
+/// # Returns
+///
+/// Returns `WatchHistoryResponse`:
+/// - `entries`: List of watch history entries with video metadata
+/// - `cursor`: Pagination cursor for fetching next page
+///
+/// # Errors
+///
+/// Returns errors in the following cases:
+/// - Cookies unavailable (`ERR::COOKIE_MISSING`)
+/// - User not logged in (`ERR::UNAUTHORIZED`)
+/// - HTTP request failure
+/// - Response parse failure
+pub async fn fetch_watch_history(
+    app: &AppHandle,
+    max: i64,
+    view_at: i64,
+) -> Result<WatchHistoryResponse, String> {
+    log::info!(
+        "[BE] fetch_watch_history: requesting max={}, view_at={}",
+        max,
+        view_at
+    );
+
+    // 1. Get cookies (required)
+    let cookies = read_cookie(app)?.unwrap_or_default();
+
+    if cookies.is_empty() {
+        return Err("ERR::COOKIE_MISSING".into());
+    }
+
+    let cookie_header = build_cookie_header(&cookies);
+
+    let api = BiliApi::from_cookie_header(cookie_header)?;
+    fetch_watch_history_with(&api, max, view_at).await
+}
+
+/// Transport-injectable core of [`fetch_watch_history`] (test seam).
+async fn fetch_watch_history_with(
+    api: &BiliApi,
+    max: i64,
+    view_at: i64,
+) -> Result<WatchHistoryResponse, String> {
+    // Omit parameters on first request; use max/view_at for subsequent pages
+    let path = if max == 0 && view_at == 0 {
+        "/x/web-interface/history/cursor?business=archive".to_string()
+    } else {
+        format!(
+            "/x/web-interface/history/cursor?max={}&view_at={}&business=archive",
+            max, view_at
+        )
+    };
+
+    // Why: BiliApi::get status-checks the response, which this fetcher previously
+    // skipped; a 429/5xx used to fall through to the JSON parse below and surface
+    // as a parse error instead of ERR::RATE_LIMITED, the code the frontend maps
+    // for rate-limit handling (src/shared/lib/mapBackendError.ts).
+    let response = api.get(&path).await?;
+
+    let response_text = response
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read response text: {e}"))?;
+
+    let body: WatchHistoryApiResponse = serde_json::from_str(&response_text).map_err(|e| {
+        format!(
+            "Failed to parse watch history response: {e}. Response: {}",
+            response_text
+        )
+    })?;
+
+    // 3. Error handling (-101: not logged in)
+    if body.code == -101 {
+        return Err("ERR::UNAUTHORIZED".into());
+    }
+
+    if body.code != 0 {
+        return Err(format!(
+            "Watch history API error (code {}): {}",
+            body.code, body.message
+        ));
+    }
+
+    let data = body
+        .data
+        .ok_or_else(|| "Watch history API returned no data".to_string())?;
+
+    // 4. DTO conversion (encode thumbnails to Base64 in parallel)
+    let entry_futures: Vec<_> = data
+        .list
+        .into_iter()
+        .map(|item| {
+            let url = if item.history.page > 1 {
+                format!(
+                    "https://www.bilibili.com/video/{}?p={}",
+                    item.history.bvid, item.history.page
+                )
+            } else {
+                format!("https://www.bilibili.com/video/{}", item.history.bvid)
+            };
+
+            async move {
+                WatchHistoryEntry {
+                    title: item.title,
+                    cover: item.cover,
+                    bvid: item.history.bvid,
+                    cid: item.history.cid,
+                    page: item.history.page,
+                    view_at: item.view_at,
+                    duration: item.duration,
+                    progress: item.progress,
+                    url,
+                }
+            }
+        })
+        .collect();
+
+    let entries = futures::future::join_all(entry_futures).await;
+
+    let cursor = WatchHistoryCursor {
+        view_at: data.cursor.view_at,
+        max: data.cursor.max,
+        is_end: data.cursor.is_end,
+    };
+
+    Ok(WatchHistoryResponse { entries, cursor })
+}
+
+/// Searches bilibili videos by keyword (`search_type=video`, 20 per page).
+///
+/// Works logged out: the endpoint needs only a `buvid3` device cookie plus
+/// WBI signing (no SESSDATA personalization — results are identical logged
+/// in). When the cookie cache lacks `buvid3`, one is fetched via the login
+/// flow's Spirite endpoint and cached for the process lifetime.
+///
+/// `filters` carries the bilibili video-search filter params (order /
+/// duration / tids); invalid values normalize to the bilibili defaults.
+///
+/// Error codes: `ERR::SEARCH_KEYWORD_EMPTY` (blank keyword),
+/// `ERR::RATE_LIMITED` (API -412 or HTTP 429), `ERR::API_ERROR` (other HTTP
+/// failures), or a `Search API error (code …)` string for API-level errors.
+pub async fn search_videos(
+    app: &AppHandle,
+    keyword: &str,
+    page: i64,
+    filters: Option<SearchFilters>,
+) -> Result<SearchResponse, String> {
+    log::info!("[BE] search_videos: keyword={:?}, page={}", keyword, page);
+    let keyword = keyword.trim();
+    if keyword.is_empty() {
+        return Err("ERR::SEARCH_KEYWORD_EMPTY".into());
+    }
+
+    let cookies = read_cookie(app)?.unwrap_or_default();
+    let header = build_cookie_header(&cookies);
+    // Anonymous (logged-out) search: the cookie cache carries no device
+    // fingerprint — search_videos_anon fetches a FRESH buvid3 per request
+    // (risk score accumulates per device id; see its doc comment) and runs
+    // the whole lifecycle on the curl transport.
+    let anonymous = !header
+        .split(';')
+        .any(|c| c.trim_start().starts_with("buvid3="));
+
+    if anonymous {
+        let base = BiliApi::from_cookie_header("")?.base;
+        let result = search_videos_anon(&base, keyword, page, filters.as_ref()).await;
+        if let Err(e) = &result {
+            log::warn!("[BE] search_videos: failed: {e}");
+        }
+        return result;
+    }
+
+    let api = BiliApi::from_cookie_header(header)?;
+    let result = search_videos_with(&api, keyword, page, filters.as_ref()).await;
+    // Why: surface the failing stage (mixin key / HTTP status / parse) in
+    // app.log — the first manual verification hit a parse error that was
+    // invisible without this line.
+    if let Err(e) = &result {
+        log::warn!("[BE] search_videos: failed: {e}");
+    }
+    result
+}
+
+/// Builds the WBI-signed query pairs for the video-search endpoint.
+fn signed_search_query(
+    mixin_key: &str,
+    keyword: &str,
+    page: i64,
+    filters: Option<&SearchFilters>,
+) -> Result<Vec<(String, String)>, String> {
+    let page = page.max(1);
+
+    let f = filters.cloned().unwrap_or_default();
+    // Whitelist of the documented video-search sort values; anything else
+    // (including None) falls back to the API default.
+    const SEARCH_ORDERS: [&str; 5] = ["totalrank", "click", "pubdate", "dm", "stow"];
+    let order = f
+        .order
+        .as_deref()
+        .filter(|o| SEARCH_ORDERS.contains(o))
+        .unwrap_or("totalrank");
+    // Why: the API defines duration buckets 0-4 (0 all … 4 >60min) and
+    // tids=0 as "all zones" — clamping keeps out-of-range frontend values
+    // inside the documented filter semantics
+    // (references/bilibili-API-collect/docs/search/search_request.md).
+    let duration = f.duration.unwrap_or(0).clamp(0, 4);
+    let tids = f.tids.unwrap_or(0).max(0);
+
+    let mut params = std::collections::BTreeMap::from([
+        ("search_type".to_string(), "video".to_string()),
+        ("keyword".to_string(), keyword.to_string()),
+        ("page".to_string(), page.to_string()),
+        ("order".to_string(), order.to_string()),
+        ("duration".to_string(), duration.to_string()),
+        ("tids".to_string(), tids.to_string()),
+    ]);
+    let signature = crate::utils::wbi::generate_wbi_signature(&mut params, mixin_key);
+    // Why: generate_wbi_signature already inserts wts into `params`
+    // (src-tauri/src/utils/wbi.rs); only w_rid is appended — same pattern as
+    // fetch_wbi_view. Sending wts twice makes wbi endpoints return v_voucher.
+    let mut query: Vec<(String, String)> = params.into_iter().collect();
+    query.push(("w_rid".to_string(), signature.w_rid));
+    Ok(query)
+}
+
+/// Parses and maps a `wbi/search/type` response body into the frontend DTO.
+///
+/// Extracted from the reqwest seam so the curl-based anonymous transport
+/// reuses the exact same code-mapping and entry-shaping logic.
+fn parse_search_response(response_text: &str, page: i64) -> Result<SearchResponse, String> {
+    let page = page.max(1);
+    let body: SearchApiResponse = serde_json::from_str(response_text)
+        .map_err(|e| format!("Failed to parse search response: {e}. Response: {response_text}"))?;
+
+    if body.code == -412 {
+        return Err("ERR::RATE_LIMITED".into());
+    }
+    if body.code != 0 {
+        return Err(format!(
+            "Search API error (code {}): {}",
+            body.code, body.message
+        ));
+    }
+
+    // `data` is absent only on error bodies; treat it as an empty page so a
+    // malformed-but-code-0 response degrades to "no results" instead of an
+    // error screen.
+    let data = body.data.unwrap_or(SearchApiData {
+        page,
+        num_results: 0,
+        num_pages: 0,
+        result: Vec::new(),
+    });
+
+    Ok(SearchResponse {
+        page: data.page,
+        num_results: data.num_results,
+        num_pages: data.num_pages,
+        // Why: the result list can carry ad/interference rows with an empty
+        // bvid (observed on the live API); they are undownloadable.
+        entries: data
+            .result
+            .into_iter()
+            .filter(|item| !item.bvid.is_empty())
+            .map(|item| {
+                let duration = duration_seconds(item.duration.as_ref());
+                SearchResultEntry {
+                    title: unescape_title_entities(&strip_keyword_em_tags(&item.title)),
+                    cover: normalize_cover_url(&item.pic),
+                    bvid: item.bvid,
+                    author: item.author,
+                    play: item.play,
+                    duration,
+                    typeid: item.typeid,
+                    typename: item.typename,
+                    pubdate: item.pubdate,
+                }
+            })
+            .collect(),
+    })
+}
+
+/// Transport-injectable core of [`search_videos`] (test seam).
+async fn search_videos_with(
+    api: &BiliApi,
+    keyword: &str,
+    page: i64,
+    filters: Option<&SearchFilters>,
+) -> Result<SearchResponse, String> {
+    let mixin_key = crate::utils::wbi::fetch_mixin_key(
+        &api.http,
+        &api.base,
+        (!api.cookie_header.is_empty()).then_some(&api.cookie_header),
+    )
+    .await?;
+    let query = signed_search_query(&mixin_key, keyword, page, filters)?;
+    let borrowed: Vec<(&str, String)> =
+        query.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+    let response = api
+        .get_q("/x/web-interface/wbi/search/type", &borrowed)
+        .await?;
+    let response_text = response
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read search response text: {e}"))?;
+    parse_search_response(&response_text, page)
+}
+
+/// GETs `url` via the system `curl` and returns the response body.
+///
+/// Why a subprocess: bilibili's risk control probabilistically degrades
+/// ANONYMOUS `wbi/search/type` responses to an empty result list for this
+/// app's reqwest TLS stacks (native-tls AND rustls, HTTP/1.1 AND h2 — all
+/// verified failing against the live API on 2026-10-04), while OS-tool TLS
+/// shapes pass consistently (curl: 3/3, python-urllib: 12/12, same
+/// cookies/signing/IP/headers). Logged-in requests are unaffected. A spawn
+/// failure (no curl on PATH) is returned as Err so the caller can fall
+fn curl_args(url: &str, cookie_header: &str) -> Vec<String> {
+    // Why the Cookie header is conditional: sending an EMPTY `Cookie:`
+    // header marks the client as a script to bilibili's risk control and
+    // challenges the follow-up search with v_voucher (observed live
+    // 2026-10-04) — cookie-less requests must omit the header entirely.
+    let mut args = vec![
+        "-sS".to_string(),
+        "--max-time".to_string(),
+        "15".to_string(),
+        "-H".to_string(),
+        format!("User-Agent: {USER_AGENT}"),
+        "-H".to_string(),
+        format!("Referer: {REFERER}"),
+    ];
+    if !cookie_header.is_empty() {
+        args.push("-H".to_string());
+        args.push(format!("Cookie: {cookie_header}"));
+    }
+    args.push(url.to_string());
+    args
+}
+
+/// GETs `url` via the system `curl` and returns the response body.
+async fn fetch_url_via_curl(url: &str, cookie_header: &str) -> Result<String, String> {
+    use tokio::process::Command as AsyncCommand;
+
+    // Why absolute on macOS: PATH resolution inside the dev/bundle process
+    // can pick a non-system curl build whose TLS shape bilibili's risk
+    // control flags; /usr/bin/curl (LibreSSL) is the verified-passing one.
+    #[cfg(target_os = "macos")]
+    let curl = "/usr/bin/curl";
+    #[cfg(not(target_os = "macos"))]
+    let curl = "curl";
+
+    let mut cmd = AsyncCommand::new(curl);
+    cmd.args(curl_args(url, cookie_header));
+    {
+        // Same CREATE_NO_WINDOW discipline as every external process in
+        // handlers/ (e.g. gif.rs) — without it a console window pops up on
+        // Windows release builds.
+        #[cfg(target_os = "windows")]
+        {
+            // tokio's AsyncCommand has an inherent creation_flags method on
+            // Windows — no CommandExt import needed (unlike std Command).
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+    }
+    let output = cmd
+        .output()
+        .await
+        .map_err(|e| format!("failed to spawn curl: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "curl exited with {}: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Anonymous (logged-out) video search over the curl transport.
+///
+/// Why fresh buvid3 per request: bilibili's risk score accumulates per
+/// device id — a process-lifetime cached buvid3 degrades to empty results
+/// and eventually a `v_voucher` captcha challenge (observed live
+/// 2026-10-04), while every probe with a freshly issued buvid3 returned
+/// full results (~15/15). Each attempt therefore fetches its own device
+/// id; one retry with a brand-new id rides out a transient degrade.
+///
+/// Falls back to the reqwest seam when curl is unavailable so the feature
+/// degrades to the previous behavior instead of erroring.
+async fn search_videos_anon(
+    base: &str,
+    keyword: &str,
+    page: i64,
+    filters: Option<&SearchFilters>,
+) -> Result<SearchResponse, String> {
+    match search_videos_anon_with(
+        |url, cookie| Box::pin(fetch_url_via_curl(url, cookie)),
+        base,
+        keyword,
+        page,
+        filters,
+    )
+    .await
+    {
+        // None = curl transport unavailable → fall back to the reqwest
+        // seam (the pre-curl behavior) instead of erroring.
+        Ok(Some(resp)) => Ok(resp),
+        Ok(None) => {
+            log::warn!("[BE] search_videos: curl transport unavailable — falling back to reqwest");
+            let api = BiliApi::from_cookie_header(String::new())?;
+            search_videos_with(&api, keyword, page, filters).await
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Transport-injectable core of [`search_videos_anon`] (test seam).
+///
+/// `fetch` maps `(url, cookie_header)` to the response body — the
+/// production closure shells out to curl (see [`fetch_url_via_curl`]);
+/// tests inject canned bodies. Returns `Ok(None)` when the transport
+/// itself is unavailable (spawn failure) so the caller can fall back.
+async fn search_videos_anon_with<F>(
+    fetch: F,
+    base: &str,
+    keyword: &str,
+    page: i64,
+    filters: Option<&SearchFilters>,
+) -> Result<Option<SearchResponse>, String>
+where
+    // Boxed borrow-carrying future: a plain `-> Fut` bound cannot express
+    // the higher-ranked borrow a Fn over borrowed URLs needs (E0106/E0277).
+    F: for<'a> Fn(
+        &'a str,
+        &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<String, String>> + 'a + Send>>,
+{
+    for attempt in 0..3 {
+        // Why spi over the same transport too: a buvid3 ISSUED to the
+        // reqwest TLS class gets flagged server-side and every later
+        // request carrying it degrades — the anonymous lifecycle stays on
+        // one transport.
+        let spi_body = match fetch(&format!("{base}/x/frontend/finger/spi"), "").await {
+            Ok(b) => b,
+            Err(_) => return Ok(None),
+        };
+        let b3 = serde_json::from_str::<serde_json::Value>(&spi_body)
+            .ok()
+            .and_then(|v| {
+                v.pointer("/data/b_3")
+                    .and_then(|b| b.as_str())
+                    .map(str::to_string)
+            })
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| "Failed to parse buvid3 from spi response".to_string())?;
+        let cookie = format!("buvid3={b3}");
+
+        // Nav needs no cookie; same-transport fetch keeps the lifecycle
+        // uniform (mixin key derivation via wbi::mixin_key_from_nav_body).
+        let nav_body = match fetch(&format!("{base}/x/web-interface/nav"), "").await {
+            Ok(b) => b,
+            Err(_) => return Ok(None),
+        };
+        let nav: serde_json::Value = serde_json::from_str(&nav_body)
+            .map_err(|e| format!("Failed to parse nav response: {e}"))?;
+        let mixin_key = crate::utils::wbi::mixin_key_from_nav_body(&nav)?;
+
+        let query = signed_search_query(&mixin_key, keyword, page, filters)?;
+        // Why: form-encoding percent-encodes reserved characters (`&`,
+        // spaces) in signed params / keywords — same constraint as get_q,
+        // whose reqwest encoder does this implicitly.
+        let qs = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(query.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+            .finish();
+        let url = format!("{base}/x/web-interface/wbi/search/type?{qs}");
+
+        let body = match fetch(&url, &cookie).await {
+            Ok(b) => b,
+            Err(_) => return Ok(None),
+        };
+        let resp = parse_search_response(&body, page)?;
+        // Degrade markers: a `v_voucher` captcha challenge, or a page-0
+        // body for a page≥1 request (real responses echo the page back).
+        let degraded = body.contains("\"v_voucher\"") || (resp.page == 0 && page.max(1) >= 1);
+        if !degraded || attempt == 2 {
+            return Ok(Some(resp));
+        }
+        log::warn!(
+            "[BE] search_videos: anonymous response degraded (v_voucher/empty) — retrying with a fresh buvid3"
+        );
+    }
+    unreachable!("retry loop returns on its final iteration")
+}
+
+/// Page size of the popular-feed requests; 20 matches the search page's
+/// grid (the API accepts up to 50 per its docs).
+const POPULAR_PAGE_SIZE: i64 = 20;
+
+/// Fetches the popular (综合热门) video feed — the search page's default
+/// entry view before the first keyword search (bilibili-official behavior).
+///
+/// Works logged out (no WBI signing, no buvid3 — verified against the live
+/// API, unlike `wbi/search/type` this endpoint does not degrade anonymous
+/// reqwest requests). Logged-in users get a personalized ranking (cookie
+/// header rides `BiliApi` automatically).
+///
+/// Reuses the search DTO: `num_results` is 0 (the feed reports no total;
+/// this keeps the filter bar's result-count chip hidden) and `num_pages`
+/// is synthesized from `no_more` with "has next page" semantics.
+///
+/// Error codes: `ERR::RATE_LIMITED` (API -412 or HTTP 429),
+/// `ERR::API_ERROR` (other HTTP failures), or a freeform parse/API string.
+pub async fn fetch_popular_videos(app: &AppHandle, page: i64) -> Result<SearchResponse, String> {
+    log::info!("[BE] fetch_popular_videos: page={}", page.max(1));
+    let cookies = read_cookie(app)?.unwrap_or_default();
+    let header = build_cookie_header(&cookies);
+    let api = BiliApi::from_cookie_header(header)?;
+    let result = fetch_popular_videos_with(&api, page).await;
+    if let Err(e) = &result {
+        log::warn!("[BE] fetch_popular_videos: failed: {e}");
+    }
+    result
+}
+
+/// Transport-injectable core of [`fetch_popular_videos`] (test seam).
+async fn fetch_popular_videos_with(api: &BiliApi, page: i64) -> Result<SearchResponse, String> {
+    let page = page.max(1);
+    let response = api
+        .get_q(
+            "/x/web-interface/popular",
+            &[
+                ("ps", POPULAR_PAGE_SIZE.to_string()),
+                ("pn", page.to_string()),
+            ],
+        )
+        .await?;
+    let response_text = response
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read popular response text: {e}"))?;
+    parse_popular_response(&response_text, page)
+}
+
+/// Parses and maps a `popular` response body into the frontend search DTO.
+fn parse_popular_response(response_text: &str, page: i64) -> Result<SearchResponse, String> {
+    let body: PopularApiResponse = serde_json::from_str(response_text)
+        .map_err(|e| format!("Failed to parse popular response: {e}. Response: {response_text}"))?;
+
+    if body.code == -412 {
+        return Err("ERR::RATE_LIMITED".into());
+    }
+    if body.code != 0 {
+        return Err(format!(
+            "Popular API error (code {}): {}",
+            body.code, body.message
+        ));
+    }
+
+    // `data` is absent only on error bodies; treat it as an empty page so a
+    // malformed-but-code-0 response degrades to "no recommendations"
+    // instead of an error screen (same policy as the search parser).
+    let data = body.data.unwrap_or_default();
+
+    Ok(SearchResponse {
+        page,
+        num_results: 0,
+        num_pages: if data.no_more { page } else { page + 1 },
+        entries: data
+            .list
+            .into_iter()
+            // Ad/interference rows carry an empty bvid (same filter as search).
+            .filter(|item| !item.bvid.is_empty())
+            .map(|item| SearchResultEntry {
+                title: item.title,
+                cover: normalize_cover_url(&item.pic),
+                bvid: item.bvid,
+                author: item.owner.name,
+                play: item.stat.view,
+                // Already integer seconds on this API (search sends "M:S").
+                duration: item.duration,
+                typeid: item.tid.to_string(),
+                typename: item.tname,
+                pubdate: item.pubdate,
+            })
+            .collect(),
+    })
+}
+
+/// Signed query for the home feed — web-home defaults from the API docs
+/// (fresh_type=4 = most relevant; ps=12 fills the featured grid once).
+fn signed_home_feed_query(mixin_key: &str) -> Vec<(String, String)> {
+    let mut params = std::collections::BTreeMap::from([
+        ("fresh_type".to_string(), "4".to_string()),
+        ("ps".to_string(), "12".to_string()),
+        ("fresh_idx".to_string(), "1".to_string()),
+        ("fresh_idx_1h".to_string(), "1".to_string()),
+        ("brush".to_string(), "1".to_string()),
+        ("fetch_row".to_string(), "1".to_string()),
+        ("web_location".to_string(), "1430650".to_string()),
+    ]);
+    let signature = crate::utils::wbi::generate_wbi_signature(&mut params, mixin_key);
+    // generate_wbi_signature already inserted wts (see signed_search_query).
+    let mut query: Vec<(String, String)> = params.into_iter().collect();
+    query.push(("w_rid".to_string(), signature.w_rid));
+    query
+}
+
+/// Parses a home-feed body into featured entries: keeps `goto == "av"`
+/// rows without `business_info` (drops live/ogv/ad rows), caps at 12.
+fn parse_home_feed_response(response_text: &str) -> Result<Vec<SearchResultEntry>, String> {
+    let body: crate::models::bilibili_api::HomeFeedApiResponse =
+        serde_json::from_str(response_text)
+            .map_err(|e| format!("Failed to parse home feed response: {e}"))?;
+    if body.code != 0 {
+        return Err(format!(
+            "Home feed API error (code {}): {}",
+            body.code, body.message
+        ));
+    }
+    let items = body.data.map(|d| d.item).unwrap_or_default();
+    Ok(items
+        .into_iter()
+        // Why: live/ogv/ad rows are not downloadable videos and this shelf
+        // feeds the same download-hand-off card grid as search/popular.
+        .filter(|i| i.goto == "av" && i.business_info.is_none())
+        .take(12)
+        .map(|i| SearchResultEntry {
+            bvid: i.bvid,
+            title: i.title,
+            cover: normalize_cover_url(&i.pic),
+            author: i.owner.map(|o| o.name).unwrap_or_default(),
+            play: i.stat.map(|s| s.view).unwrap_or(0),
+            duration: i.duration,
+            // feed/rcmd items carry no zone (tid/tname) — empty strings keep
+            // the existing ZoneBadge-hidden behavior.
+            typeid: String::new(),
+            typename: String::new(),
+            pubdate: i.pubdate,
+        })
+        .collect())
+}
+
+/// Fetches the personalized web-home recommendation feed for logged-in
+/// users. Decorative shelf: logged-out and ANY fetch failure return an
+/// empty vector (never an error) so the frontend can uniformly hide the
+/// section while the popular feed below keeps its own error handling.
+pub async fn fetch_home_recommendations(app: &AppHandle) -> Result<Vec<SearchResultEntry>, String> {
+    // Both steps below can fail (cache state inaccessible, client build);
+    // per the never-error contract they degrade to an empty shelf too.
+    let header = match read_cookie(app) {
+        Ok(cookies) => build_cookie_header(&cookies.unwrap_or_default()),
+        Err(e) => {
+            log::warn!("[BE] fetch_home_recommendations: failed to read cookies: {e}");
+            return Ok(Vec::new());
+        }
+    };
+    // Why: /x/web-interface/wbi/index/top/feed/rcmd is personalized only
+    // when logged in (SESSDATA cookie) — anonymous requests yield no
+    // recommendations, so skip the round-trip and return the empty shelf.
+    let logged_in = header
+        .split(';')
+        .any(|c| c.trim_start().starts_with("SESSDATA="));
+    if !logged_in {
+        return Ok(Vec::new());
+    }
+    log::info!("[BE] fetch_home_recommendations: fetching web-home feed");
+    let api = match BiliApi::from_cookie_header(header) {
+        Ok(api) => api,
+        Err(e) => {
+            log::warn!("[BE] fetch_home_recommendations: failed: {e}");
+            return Ok(Vec::new());
+        }
+    };
+    let result = fetch_home_recommendations_with(&api).await;
+    if let Err(e) = &result {
+        log::warn!("[BE] fetch_home_recommendations: failed: {e}");
+    }
+    Ok(result.unwrap_or_default())
+}
+
+/// Transport-injectable core of [`fetch_home_recommendations`] (test seam).
+async fn fetch_home_recommendations_with(api: &BiliApi) -> Result<Vec<SearchResultEntry>, String> {
+    let mixin_key = crate::utils::wbi::fetch_mixin_key(
+        &api.http,
+        &api.base,
+        (!api.cookie_header.is_empty()).then_some(&api.cookie_header),
+    )
+    .await?;
+    let query = signed_home_feed_query(&mixin_key);
+    let borrowed: Vec<(&str, String)> =
+        query.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+    let response = api
+        .get_q("/x/web-interface/wbi/index/top/feed/rcmd", &borrowed)
+        .await?;
+    let response_text = response
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read home feed response text: {e}"))?;
+    parse_home_feed_response(&response_text)
+}
+
+/// Origin of the suggest API (lives outside api.bilibili.com).
+const SUGGEST_BASE: &str = "https://s.search.bilibili.com";
+
+/// Fetches search keyword suggestions for a partial input.
+///
+/// Wraps `https://s.search.bilibili.com/main/suggest` (up to 10 keywords,
+/// CJK/pinyin aware). No login and no WBI signing required — the endpoint is
+/// open (verified against the live API). Suggestions are best-effort: a
+/// failed fetch returns an empty list so typing never surfaces an error.
+pub async fn search_suggest(app: &AppHandle, keyword: &str) -> Result<Vec<String>, String> {
+    let keyword = keyword.trim();
+    if keyword.is_empty() {
+        return Ok(Vec::new());
+    }
+    log::info!("[BE] search_suggest: keyword={:?}", keyword);
+
+    let cookies = read_cookie(app)?.unwrap_or_default();
+    let header = build_cookie_header(&cookies);
+    // Why: reuse the shared transport (UA/timeout/E2E override) but point it
+    // at the suggest origin; the cookie header rides along when logged in.
+    let api = BiliApi::from_cookie_header(header)?.with_base(SUGGEST_BASE.to_string());
+
+    search_suggest_with(&api, keyword).await
+}
+
+/// Transport-injectable core of [`search_suggest`] (test seam).
+async fn search_suggest_with(api: &BiliApi, keyword: &str) -> Result<Vec<String>, String> {
+    // Why: get_q percent-encodes the term (CJK/reserved chars) instead of
+    // format!-embedding raw bytes into the path.
+    let Ok(response) = api
+        .get_q("/main/suggest", &[("term", keyword.to_string())])
+        .await
+    else {
+        // Best-effort: any transport failure degrades to "no suggestions"
+        // instead of an error the page would surface mid-typing.
+        return Ok(Vec::new());
+    };
+    let text = response
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read suggest response text: {e}"))?;
+    let body: SuggestApiResponse = serde_json::from_str(&text)
+        .map_err(|e| format!("Failed to parse suggest response: {e}. Response: {text}"))?;
+    if body.code != 0 {
+        return Ok(Vec::new());
+    }
+    Ok(body
+        .result
+        .map(|r| r.tag.into_iter().map(|t| t.value).collect())
+        .unwrap_or_default())
+}
+
+/// A bilibili hot-search (trending) keyword.
+///
+/// `keyword` is the value to feed back into a search; `show_name` is the
+/// display string (occasionally longer than the keyword).
+/// Why camelCase: this struct is the IPC wire format — the shape must match
+/// the TS `TrendingKeyword` interface
+/// (src/features/video-search/api/searchTrending.ts).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrendingKeyword {
+    pub keyword: String,
+    pub show_name: String,
+}
+
+/// How many trending keywords to request (the web dropdown shows 10).
+const TRENDING_LIMIT: u32 = 10;
+
+/// Raw body of `/x/web-interface/wbi/search/square`.
+#[derive(Deserialize)]
+struct SearchSquareResponse {
+    code: i64,
+    #[serde(default)]
+    data: Option<SearchSquareData>,
+}
+
+#[derive(Deserialize)]
+struct SearchSquareData {
+    #[serde(default)]
+    trending: Option<SearchSquareTrending>,
+}
+
+#[derive(Deserialize)]
+struct SearchSquareTrending {
+    #[serde(default)]
+    list: Vec<SearchSquareItem>,
+}
+
+#[derive(Deserialize)]
+struct SearchSquareItem {
+    keyword: String,
+    #[serde(default)]
+    show_name: Option<String>,
+}
+
+/// Fetches the bilibili hot-search (trending) keyword list.
+///
+/// Wraps the WBI-signed `GET /x/web-interface/wbi/search/square` endpoint
+/// (references/bilibili-API-collect/docs/search/hot.md). Works logged out —
+/// same transport/cookie posture as `search_suggest`. Best-effort like
+/// `search_suggest`: transport failures, mixin-key failures, and API-level
+/// errors degrade to an empty list instead of surfacing on the search page.
+pub async fn search_trending(app: &AppHandle) -> Result<Vec<TrendingKeyword>, String> {
+    log::info!("[BE] search_trending");
+    let cookies = read_cookie(app)?.unwrap_or_default();
+    let header = build_cookie_header(&cookies);
+    let api = BiliApi::from_cookie_header(header)?;
+    search_trending_with(&api).await
+}
+
+/// Transport-injectable core of [`search_trending`] (test seam).
+async fn search_trending_with(api: &BiliApi) -> Result<Vec<TrendingKeyword>, String> {
+    let mixin_key = match crate::utils::wbi::fetch_mixin_key(
+        &api.http,
+        &api.base,
+        (!api.cookie_header.is_empty()).then_some(&api.cookie_header),
+    )
+    .await
+    {
+        Ok(k) => k,
+        Err(e) => {
+            // Best-effort panel: no key → no list, never an error.
+            log::warn!("[BE] search_trending: mixin key fetch failed: {e}");
+            return Ok(Vec::new());
+        }
+    };
+
+    let mut params =
+        std::collections::BTreeMap::from([("limit".to_string(), TRENDING_LIMIT.to_string())]);
+    let signature = crate::utils::wbi::generate_wbi_signature(&mut params, &mixin_key);
+    // Why: generate_wbi_signature already inserts wts into `params`
+    // (src-tauri/src/utils/wbi.rs); only w_rid is appended — same pattern as
+    // signed_search_query. Sending wts twice makes wbi endpoints return
+    // v_voucher.
+    let mut query: Vec<(&str, String)> = params
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.clone()))
+        .collect();
+    query.push(("w_rid", signature.w_rid));
+
+    let Ok(response) = api
+        .get_q("/x/web-interface/wbi/search/square", &query)
+        .await
+    else {
+        // Best-effort: any transport failure degrades to "no trending list".
+        return Ok(Vec::new());
+    };
+    let text = response
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read trending response text: {e}"))?;
+    let body: SearchSquareResponse = serde_json::from_str(&text)
+        .map_err(|e| format!("Failed to parse trending response: {e}. Response: {text}"))?;
+    if body.code != 0 {
+        log::warn!("[BE] search_trending: API code {}", body.code);
+        return Ok(Vec::new());
+    }
+    Ok(body
+        .data
+        .and_then(|d| d.trending)
+        .map(|t| {
+            t.list
+                .into_iter()
+                .map(|i| TrendingKeyword {
+                    keyword: i.keyword.clone(),
+                    show_name: i.show_name.unwrap_or(i.keyword),
+                })
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+/// Outcome of a subtitle-list fetch (issue #872): the list itself, or the
+/// explicit "a valid login is required" signal from the player API.
+enum SubtitleListOutcome {
+    Subtitles(Vec<SubtitleDto>),
+    LoginRequired,
+}
+
+/// Total attempts for the subtitle list fetch: 1 try + 2 short retries.
+const SUBTITLE_LIST_MAX_ATTEMPTS: usize = 3;
+
+/// Base delay between subtitle-list attempts; grows linearly per attempt
+/// (1s, 2s) so tests exercising one retry stay fast.
+const SUBTITLE_LIST_RETRY_DELAY_SECS: u64 = 1;
+
+/// Fetches the subtitle list for a video part, retrying short-lived
+/// empty results (issue #872).
+///
+/// Bilibili's risk control intermittently serves `code == 0` with an
+/// empty `subtitles` array for logged-in sessions; the same request
+/// returns the full list seconds later. When the list comes back empty
+/// and the response does not flag `need_login_subtitle`, this retries a
+/// few times before giving up.
+///
+/// `need_login_subtitle: true` (or having no cookies at all) means the
+/// list would stay empty regardless of retries; that is reported as
+/// [`SubtitleListOutcome::LoginRequired`] so callers can tell it apart
+/// from a video that simply has no subtitles.
+///
+/// Hard failures (WBI key fetch, transport, JSON parse, non-zero API
+/// code) soft-fail to an empty list, matching the previous behavior.
+async fn fetch_subtitles_with_retry(api: &BiliApi, bvid: &str, cid: i64) -> SubtitleListOutcome {
+    log::info!(
+        "[BE] fetch_subtitles: starting for bvid={}, cid={}",
+        bvid,
+        cid
+    );
+
+    if api.cookie_header.is_empty() {
+        log::warn!(
+            "[BE] fetch_subtitles: no cookies available, \
+             subtitles require login"
+        );
+        return SubtitleListOutcome::LoginRequired;
+    }
+
+    let client = &api.http;
+    let cookie_header = api.cookie_header.clone();
+
+    // WBI-signed access. The unsigned `/x/player/v2` endpoint is
+    // unreliable: Bilibili's CDN returns stale cached responses that
+    // contain only a partial AI subtitle set. The signed `/wbi/v2`
+    // endpoint returns the full set in a single request.
+    let mixin_key =
+        match crate::utils::wbi::fetch_mixin_key(client, &api.base, Some(&cookie_header)).await {
+            Ok(k) => k,
+            Err(e) => {
+                log::error!("[BE] fetch_subtitles: failed to fetch WBI mixin key: {}", e);
+                return SubtitleListOutcome::Subtitles(Vec::new());
+            }
+        };
+
+    for attempt in 1..=SUBTITLE_LIST_MAX_ATTEMPTS {
+        // Why re-sign every attempt: wts is baked into the signature, so
+        // replaying the first attempt's signed query would resend a stale
+        // timestamp on retries.
+        let (id_key, id_val) = wbi_video_param(bvid);
+        let mut params = BTreeMap::from([
+            (id_key.to_string(), id_val),
+            ("cid".to_string(), cid.to_string()),
+        ]);
+        let signature = crate::utils::wbi::generate_wbi_signature(&mut params, &mixin_key);
+
+        // Why: generate_wbi_signature already inserts wts into `params`
+        // (src-tauri/src/utils/wbi.rs) and this query is built from `params`, so
+        // pushing wts again would send the pair twice; wbi endpoints return
+        // v_voucher when wts/w_rid are missing or wrong
+        // (references/bilibili-API-collect/docs/misc/sign/wbi.md)
+        let mut query: Vec<(&str, String)> = params
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.clone()))
+            .collect();
+        query.push(("w_rid", signature.w_rid));
+
+        // Transport errors (send failure or non-2xx status) both soft-fail here.
+        let response = match api.get_q("/x/player/wbi/v2", &query).await {
+            Ok(resp) => resp,
+            Err(e) => {
+                log::error!("[BE] fetch_subtitles: request failed: {e}");
+                return SubtitleListOutcome::Subtitles(Vec::new());
+            }
+        };
+
+        let body: PlayerV2ApiResponse = match response.json().await {
+            Ok(b) => b,
+            Err(e) => {
+                log::error!("[BE] fetch_subtitles: failed to parse JSON: {}", e);
+                return SubtitleListOutcome::Subtitles(Vec::new());
+            }
+        };
+
+        if body.code != 0 {
+            log::error!(
+                "[BE] fetch_subtitles: API error code={}, \
+                 message={:?}",
+                body.code,
+                body.message
+            );
+            return SubtitleListOutcome::Subtitles(Vec::new());
+        }
+
+        // need_login_subtitle distinguishes "login required" from "no
+        // subtitles": retrying cannot help, so surface the signal instead
+        // of an indistinguishable empty list (issue #872).
+        if body
+            .data
+            .as_ref()
+            .and_then(|d| d.need_login_subtitle)
+            .unwrap_or(false)
+        {
+            log::warn!(
+                "[BE] fetch_subtitles: need_login_subtitle=true for \
+                 bvid={}, cid={}: a valid login is required",
+                bvid,
+                cid
+            );
+            return SubtitleListOutcome::LoginRequired;
+        }
+
+        let subtitles = body
+            .data
+            .and_then(|d| d.subtitle)
+            .and_then(|s| s.subtitles)
+            .unwrap_or_default();
+
+        if !subtitles.is_empty() {
+            log::info!(
+                "[BE] fetch_subtitles: retrieved {} subtitles for \
+                 bvid={}, cid={} (attempt {}/{})",
+                subtitles.len(),
+                bvid,
+                cid,
+                attempt,
+                SUBTITLE_LIST_MAX_ATTEMPTS
+            );
+            return SubtitleListOutcome::Subtitles(
+                subtitles
+                    .into_iter()
+                    .map(|item| {
+                        let is_ai = item.subtitle_url.contains("/ai_subtitle/");
+                        SubtitleDto {
+                            lan: item.lan,
+                            lan_doc: item.lan_doc,
+                            subtitle_url: item.subtitle_url,
+                            is_ai,
+                            ai_type: item.ai_type,
+                        }
+                    })
+                    .collect(),
+            );
+        }
+
+        if attempt < SUBTITLE_LIST_MAX_ATTEMPTS {
+            let delay = SUBTITLE_LIST_RETRY_DELAY_SECS * attempt as u64;
+            log::warn!(
+                "[BE] fetch_subtitles: attempt {}/{} returned an empty \
+                 list for bvid={}, cid={}; retrying in {}s",
+                attempt,
+                SUBTITLE_LIST_MAX_ATTEMPTS,
+                bvid,
+                cid,
+                delay
+            );
+            tokio::time::sleep(Duration::from_secs(delay)).await;
+        }
+    }
+
+    log::warn!(
+        "[BE] fetch_subtitles: empty list after {} attempts \
+         for bvid={}, cid={}",
+        SUBTITLE_LIST_MAX_ATTEMPTS,
+        bvid,
+        cid
+    );
+    SubtitleListOutcome::Subtitles(Vec::new())
+}
+
+/// Fetches available subtitles for a video part from the Player v2 API.
+///
+/// Vec-returning wrapper over [`fetch_subtitles_with_retry`] for callers
+/// that continue silently without subtitles (the download path): a
+/// login-required result degrades to an empty vector, already logged by
+/// the inner function.
+///
+/// - Uses `/x/player/wbi/v2` with WBI signature + Cookie authentication;
+///   retries short-lived empty lists (issue #872).
+/// - Requires login (SESSDATA cookie) to retrieve subtitle data.
+/// - Determines if subtitle is AI-generated via the URL path containing
+///   `/ai_subtitle/`.
+pub(crate) async fn fetch_subtitles(api: &BiliApi, bvid: &str, cid: i64) -> Vec<SubtitleDto> {
+    match fetch_subtitles_with_retry(api, bvid, cid).await {
+        SubtitleListOutcome::Subtitles(subs) => subs,
+        SubtitleListOutcome::LoginRequired => Vec::new(),
+    }
+}
+
+/// Fetches available subtitles for a specific video part.
+///
+/// Used for lazy loading when user opens the subtitle accordion in the UI.
+///
+/// # Arguments
+///
+/// * `app` - Tauri application handle for cookie cache access
+/// * `bvid` - Bilibili video ID (BV identifier)
+/// * `cid` - Content ID
+///
+/// # Returns
+///
+/// Returns a list of available subtitles with language info and URLs.
+/// Returns an empty vector if no subtitles are available or on error.
+///
+/// # Errors
+///
+/// Returns `ERR::SUBTITLE_LOGIN_REQUIRED` when Bilibili reports that a
+/// valid login is required to view subtitles (`need_login_subtitle`, or
+/// no cookies at all) — distinguishing it from a video that simply has
+/// no subtitles (issue #872).
+///
+/// Uses the WBI-signed [`fetch_subtitles_with_retry`], which returns the
+/// full subtitle set in a single request, retrying short-lived empty lists.
+pub async fn fetch_subtitles_for_part(
+    app: &AppHandle,
+    bvid: &str,
+    cid: i64,
+) -> Result<Vec<SubtitleDto>, String> {
+    log::info!(
+        "[BE] fetch_subtitles_for_part: requesting \
+         subtitles for bvid={}, cid={}",
+        bvid,
+        cid
+    );
+    let cookies = read_cookie(app)?.unwrap_or_default();
+    let api = BiliApi::from_cookies(&cookies)?;
+    let subtitles = match fetch_subtitles_with_retry(&api, bvid, cid).await {
+        SubtitleListOutcome::Subtitles(subs) => subs,
+        SubtitleListOutcome::LoginRequired => {
+            return Err("ERR::SUBTITLE_LOGIN_REQUIRED".to_string());
+        }
+    };
+
+    log::info!(
+        "[BE] fetch_subtitles_for_part: received {} subtitles",
+        subtitles.len()
+    );
+    Ok(subtitles)
+}
+
+/// Fetches available video and audio qualities for a specific part.
+///
+/// Used for lazy loading when parts are rendered in the UI
+/// (virtual scrolling optimization).
+///
+/// # Supported Formats
+///
+/// - **DASH format**: Returns both video and audio quality lists when streams are separated
+/// - **durl format**: Returns video quality only when audio is embedded, audio quality list is empty
+///
+/// # Arguments
+///
+/// * `app` - Tauri application handle for cookie cache access
+/// * `bvid` - Bilibili video ID (BV identifier)
+/// * `cid` - Content ID
+///
+/// # Returns
+///
+/// Returns `(video_qualities, audio_qualities, audio_absent)` tuple:
+/// - `video_qualities` - List of available video qualities
+/// - `audio_qualities` - List of available audio qualities (empty for durl format)
+/// - `audio_absent` - True when the source video has no audio track at all
+///   (DASH manifest with video streams but `audio: null`, issue #446) —
+///   distinct from durl format where audio is embedded in the file
+pub async fn fetch_part_qualities(
+    app: &AppHandle,
+    bvid: &str,
+    cid: i64,
+) -> Result<(Vec<Quality>, Vec<Quality>, bool), String> {
+    log::info!(
+        "[BE] fetch_part_qualities: requesting qualities for bvid={}, cid={}",
+        bvid,
+        cid
+    );
+    let cookies = read_cookie(app)?.unwrap_or_default();
+    let api = BiliApi::from_cookies(&cookies)?;
+    fetch_part_qualities_with(&api, bvid, cid).await
+}
+
+/// Transport-injectable core of [`fetch_part_qualities`] (test seam).
+async fn fetch_part_qualities_with(
+    api: &BiliApi,
+    bvid: &str,
+    cid: i64,
+) -> Result<(Vec<Quality>, Vec<Quality>, bool), String> {
+    let details = fetch_video_details(api, bvid, cid).await?;
+    let data = details.data.ok_or("ERR::NO_STREAM")?;
+
+    // DASH format: separate video and audio streams
+    if let Some(dash) = data.dash {
+        let selectable_audio = dash.selectable_audio();
+        let video_qualities = convert_qualities(&dash.video, video_quality_rank);
+        let audio_qualities = convert_qualities(&selectable_audio, audio_quality_rank);
+        // Silent source (issue #446): video streams exist but the manifest
+        // carries no audio track at all.
+        let audio_absent = !dash.video.is_empty() && selectable_audio.is_empty();
+        log::info!(
+            "[BE] fetch_part_qualities: received {} video qualities, {} audio qualities (audio_absent={})",
+            video_qualities.len(),
+            audio_qualities.len(),
+            audio_absent
+        );
+        return Ok((video_qualities, audio_qualities, audio_absent));
+    }
+
+    // durl format: audio is embedded in video, derive qualities from
+    // support_formats
+    if let Some(formats) = data.support_formats {
+        let video_qualities: Vec<Quality> = formats
+            .iter()
+            .map(|f| Quality {
+                id: f.quality,
+                codecid: 0,
+                quality: first_non_empty(&[&f.new_description, &f.display_desc, &f.description])
+                    .unwrap_or_else(|| quality_to_string(&f.quality)),
+            })
+            .collect();
+        // durl format has no separate audio stream (it is embedded)
+        return Ok((video_qualities, vec![], false));
+    }
+
+    Err("ERR::NO_STREAM".to_string())
+}
+
+/// Timeout (seconds) for a single subtitle download request.
+///
+/// Subtitle payloads are small, but Bilibili's CDN occasionally stalls and
+/// holds the connection open. Without a cap the request hangs indefinitely,
+/// which surfaces to the user as a frozen download. The retry layer
+/// (`download_subtitle_with_retry`) still handles transient failures.
+const SUBTITLE_DOWNLOAD_TIMEOUT_SECS: u64 = 30;
+
+/// Downloads a subtitle and saves it in SRT format.
+///
+/// Fetches BCC format JSON subtitle from Bilibili, converts to SRT format,
+/// and saves to the specified path.
+///
+/// # Processing Flow
+///
+/// 1. Add "https:" prefix if URL starts with "//"
+/// 2. Download BCC format JSON via HTTP request
+/// 3. Parse JSON and convert to `BccSubtitle` struct
+/// 4. Convert BCC format to SRT format
+/// 5. Write to file
+///
+/// # Arguments
+///
+/// * `client` - HTTP client for requests
+/// * `subtitle_url` - BCC subtitle JSON URL (may start with "//")
+/// * `output_path` - Path to save the SRT file
+/// * `max_duration_secs` - Optional video duration cap (seconds). Cues whose
+///   `to` exceeds this are clamped during SRT conversion (see [`bcc_to_srt`]).
+/// * `progress` - Per-track byte accounting fed with this track's bytes
+/// * `lan` - Language code identifying this track in `progress`
+///
+/// # Errors
+///
+/// Returns errors in the following cases:
+/// - URL parse failure (malformed subtitle URL)
+/// - Download failure
+/// - Non-success HTTP response
+/// - JSON parse failure
+/// - File write failure
+async fn download_subtitle<R: tauri::Runtime>(
+    client: &Client,
+    subtitle_url: &str,
+    output_path: &std::path::Path,
+    max_duration_secs: Option<f64>,
+    progress: &SubtitleTracks<R>,
+    lan: &str,
+) -> Result<(), String> {
+    let url = if subtitle_url.starts_with("//") {
+        format!("https:{}", subtitle_url)
+    } else {
+        subtitle_url.to_string()
+    };
+
+    // Pre-parse with the url crate so a malformed subtitle URL fails here
+    // with a precise error (raw URL + parser reason) instead of an opaque
+    // reqwest "builder error" at send() time. Passing the parsed `Url`
+    // also skips reqwest's own equivalent parse step.
+    let parsed_url = url::Url::parse(&url).map_err(|e| {
+        log::warn!(
+            "[BE] download_subtitle: URL parse failed for '{}': {}",
+            url,
+            e
+        );
+        format!("Failed to parse subtitle URL '{}': {}", url, e)
+    })?;
+
+    // Why Referer: Bilibili's CDN gates the subtitle file behind a
+    // bilibili.com referer like every other endpoint; yt-dlp sends it on
+    // both the list request and this download (issue #872).
+    let mut response = client
+        .get(parsed_url)
+        .header(header::REFERER, REFERER)
+        // Why: the shared client auto-decompresses gzip/brotli, which drops
+        // Content-Length and rescales chunk bytes; identity keeps the byte
+        // accounting exact (issue #989).
+        .header(header::ACCEPT_ENCODING, "identity")
+        .timeout(Duration::from_secs(SUBTITLE_DOWNLOAD_TIMEOUT_SECS))
+        .send()
+        .await
+        .map_err(|e| format!("Failed to download subtitle '{}': {}", url, e))?;
+
+    if !response.status().is_success() {
+        return Err(format!("HTTP error {} for '{}'", response.status(), url));
+    }
+
+    progress.set_total(lan, response.content_length()).await;
+
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| format!("Failed to download subtitle '{}': {}", url, e))?
+    {
+        progress.add(lan, chunk.len() as u64).await;
+        body.extend_from_slice(&chunk);
+    }
+
+    let bcc: crate::models::bilibili_api::BccSubtitle = serde_json::from_slice(&body)
+        .map_err(|e| format!("Failed to parse subtitle JSON: {}", e))?;
+
+    let srt_content = crate::utils::subtitle::bcc_to_srt(&bcc, max_duration_secs);
+
+    tokio::fs::write(output_path, srt_content)
+        .await
+        .map_err(|e| format!("Failed to write subtitle file: {}", e))?;
+    progress.finish(lan).await;
+
+    Ok(())
+}
+
+#[derive(Default, Clone, Copy)]
+struct TrackBytes {
+    downloaded: u64,
+    total: Option<u64>,
+}
+
+// Why: the total stays None until every track has a Content-Length — a
+// partial sum would show a false percentage mid-download, and the frontend's
+// monotonic clamp would lock it in (issue #989).
+fn track_sums(tracks: &[(String, TrackBytes)]) -> (u64, Option<u64>) {
+    let mut downloaded = 0u64;
+    let mut total = Some(0u64);
+    for (_, track) in tracks {
+        downloaded += track.downloaded;
+        total = total.and_then(|sum| track.total.map(|t| sum + t));
+    }
+    (downloaded, total)
+}
+
+pub(crate) struct SubtitleTracks<R: tauri::Runtime> {
+    emits: crate::emits::Emits<R>,
+    tracks: tokio::sync::Mutex<Vec<(String, TrackBytes)>>,
+}
+
+impl<R: tauri::Runtime> SubtitleTracks<R> {
+    pub(crate) fn new(app: AppHandle<R>, download_id: &str) -> Self {
+        Self {
+            emits: crate::emits::Emits::new(app, download_id.to_string(), None),
+            tracks: tokio::sync::Mutex::new(Vec::new()),
+        }
+    }
+
+    pub(crate) async fn start(&self) {
+        self.emits.set_stage("subtitle").await;
+    }
+
+    pub(crate) async fn reset(&self, lans: impl IntoIterator<Item = String>) {
+        *self.tracks.lock().await = lans
+            .into_iter()
+            .map(|lan| (lan, TrackBytes::default()))
+            .collect();
+    }
+
+    pub(crate) async fn begin(&self, lan: &str) {
+        self.edit_track(lan, |track| track.downloaded = 0).await;
+    }
+
+    pub(crate) async fn set_total(&self, lan: &str, total: Option<u64>) {
+        self.sync_total(lan, |track| track.total = total).await;
+    }
+
+    pub(crate) async fn add(&self, lan: &str, bytes: u64) {
+        let (downloaded, _) = self
+            .edit_track(lan, |track| track.downloaded += bytes)
+            .await;
+        self.emits.update_progress(downloaded);
+    }
+
+    pub(crate) async fn finish(&self, lan: &str) {
+        // Why: a track served without Content-Length never learns its total;
+        // on finish its downloaded size becomes the total so the aggregate
+        // can resolve (issue #989).
+        self.sync_total(lan, |track| {
+            track.total.get_or_insert(track.downloaded);
+        })
+        .await;
+    }
+
+    pub(crate) async fn stop(&self) {
+        self.emits.stop().await;
+    }
+
+    async fn edit_track(
+        &self,
+        lan: &str,
+        edit: impl FnOnce(&mut TrackBytes),
+    ) -> (u64, Option<u64>) {
+        let mut tracks = self.tracks.lock().await;
+        if let Some((_, track)) = tracks.iter_mut().find(|(l, _)| l == lan) {
+            edit(track);
+        }
+        track_sums(&tracks)
+    }
+
+    async fn sync_total(&self, lan: &str, edit: impl FnOnce(&mut TrackBytes)) {
+        let (_, total) = self.edit_track(lan, edit).await;
+        if let Some(total) = total {
+            self.emits.update_total(total).await;
+        }
+    }
+
+    #[cfg(test)]
+    async fn sums(&self) -> (u64, Option<u64>) {
+        track_sums(&self.tracks.lock().await)
+    }
+}
+
+/// Downloads a subtitle with exponential backoff retry.
+///
+/// Retries up to [`MAX_RETRIES`] times when Bilibili's CDN returns stale
+/// cached responses. The delay increases exponentially: 2s, 4s, 8s, 16s, 32s.
+/// On each failed attempt, the output file is deleted to avoid leaving
+/// partial files before proceeding to the next attempt.
+///
+/// # Arguments
+///
+/// * `client` - HTTP client used for the request
+/// * `subtitle_url` - BCC subtitle JSON URL (may start with "//")
+/// * `output_path` - Output path for the converted SRT file
+/// * `max_duration_secs` - Optional video duration cap forwarded to
+///   [`download_subtitle`] for SRT clamping.
+/// * `progress` - Per-track byte accounting fed with this track's bytes
+/// * `lan` - Language code identifying this track in `progress`
+///
+/// # Returns
+///
+/// Returns `Ok(())` if the download and SRT conversion succeed.
+///
+/// # Errors
+///
+/// Returns `Err(String)` with the last error message if all retry attempts
+/// fail. Maximum retry count is [`MAX_RETRIES`] (default: 3).
+async fn download_subtitle_with_retry<R: tauri::Runtime>(
+    client: &Client,
+    subtitle_url: &str,
+    output_path: &std::path::Path,
+    max_duration_secs: Option<f64>,
+    progress: &SubtitleTracks<R>,
+    lan: &str,
+) -> Result<(), String> {
+    const MAX_RETRIES: usize = 3;
+    const BASE_DELAY_SECS: u64 = 2;
+
+    for attempt in 0..MAX_RETRIES {
+        // Why: each attempt re-fetches from byte 0 — without this, a failed
+        // attempt's bytes would stay summed into the aggregate (issue #989).
+        progress.begin(lan).await;
+        match download_subtitle(
+            client,
+            subtitle_url,
+            output_path,
+            max_duration_secs,
+            progress,
+            lan,
+        )
+        .await
+        {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                let _ = tokio::fs::remove_file(output_path).await;
+                if attempt + 1 < MAX_RETRIES {
+                    let delay = BASE_DELAY_SECS * 2u64.pow(attempt as u32);
+                    log::warn!(
+                        "[BE] download_subtitle_with_retry: attempt \
+                         {}/{} failed for {}: {}. Retrying in {}s",
+                        attempt + 1,
+                        MAX_RETRIES,
+                        output_path.display(),
+                        e,
+                        delay,
+                    );
+                    tokio::time::sleep(Duration::from_secs(delay)).await;
+                } else {
+                    log::error!(
+                        "[BE] download_subtitle_with_retry: all {} \
+                         attempts exhausted for {}: {}",
+                        MAX_RETRIES,
+                        output_path.display(),
+                        e,
+                    );
+                }
+            }
+        }
+    }
+
+    Err(format!(
+        "Failed after {} retries for {}",
+        MAX_RETRIES,
+        output_path.display(),
+    ))
+}
+
+/// Normalizes a bilibili subtitle code for matching: AI prefix stripped,
+/// Chinese variants resolved to their script (simplified → zh-Hans,
+/// traditional → zh-Hant), other region suffixes dropped ("en-US" → "en").
+/// Mirrors the frontend's normalizeLan so fixed-list picks ("zh-Hans")
+/// match the API's actual codes ("zh-CN", "ai-zh") on parts the frontend
+/// never fetched.
+fn normalize_lan(lan: &str) -> &str {
+    let base = lan.strip_prefix("ai-").unwrap_or(lan);
+    match base {
+        "zh" | "zh-CN" | "zh-Hans" => "zh-Hans",
+        "zh-Hant" | "zh-TW" | "zh-HK" => "zh-Hant",
+        _ => base.split_once('-').map_or(base, |(head, _)| head),
+    }
+}
+
+/// Resolves the selection into concrete language codes this part
+/// actually has. Explicit picks come first in their priority order, each
+/// expanded to the matching tracks (exact code first, else the normalized
+/// form — "zh-Hans" covers "zh-CN" and "ai-zh") with manual tracks before
+/// AI ones. The "*" wildcard then appends any remaining tracks, manual
+/// before AI. Hard-sub burns the first entry, so this order decides the
+/// burned language.
+fn expand_subtitle_wildcard(selected_lans: &[String], subs: &[SubtitleDto]) -> Vec<String> {
+    let mut resolved: Vec<String> = Vec::new();
+    for sel in selected_lans.iter().filter(|l| **l != "*") {
+        let mut matched: Vec<&SubtitleDto> = subs.iter().filter(|s| s.lan == *sel).collect();
+        if matched.is_empty() {
+            let norm = normalize_lan(sel);
+            matched = subs
+                .iter()
+                .filter(|s| normalize_lan(&s.lan) == norm)
+                .collect();
+        }
+        matched.sort_by_key(|s| s.is_ai);
+        for m in matched {
+            if !resolved.contains(&m.lan) {
+                resolved.push(m.lan.clone());
+            }
+        }
+    }
+    if !selected_lans.iter().any(|l| l == "*") {
+        return resolved;
+    }
+    // Manual tracks before AI ones so hard-sub's first-pick stays deterministic.
+    let mut fill: Vec<&SubtitleDto> = subs.iter().filter(|s| !resolved.contains(&s.lan)).collect();
+    fill.sort_by_key(|s| s.is_ai);
+    resolved.extend(fill.into_iter().map(|s| s.lan.clone()));
+    resolved
+}
+
+/// Prepares subtitle merge mode based on user subtitle options.
+///
+/// Downloads selected subtitles and returns the appropriate merge mode for
+/// ffmpeg. Converts BCC JSON subtitles to SRT format and saves them as
+/// temporary files.
+///
+/// # Retry Strategy
+///
+/// Subtitle downloads execute up to 3 outer-loop attempts:
+/// 1. Download each subtitle in parallel using current URLs (each with
+///    3 exponential-backoff retries via [`download_subtitle_with_retry`])
+/// 2. If any subtitles fail, re-fetch fresh URLs from the API
+/// 3. Re-download only the failed subtitles using the new URLs
+///
+/// When the same URL fails repeatedly due to stale CDN cache data,
+/// re-fetching from the API provides URLs from a different CDN node,
+/// improving the success rate.
+///
+/// # Arguments
+///
+/// * `subtitle_opts` - User subtitle selection (mode and language codes)
+/// * `cookies` - Cookie entries for authentication
+/// * `bvid` - Bilibili video ID
+/// * `cid` - Content ID
+/// * `download_id` - Unique identifier used for temporary file names
+/// * `lib_path` - Output directory for temporary subtitle files
+/// * `duration_secs` - Optional video duration (seconds) used to clamp
+///   out-of-range subtitle timestamps during SRT conversion.
+///
+/// # Returns
+///
+/// Returns a `(MergeMode, language_labels, failed_labels)` tuple:
+/// - `MergeMode::None` - Subtitles disabled, none selected, or no matching subtitles found
+/// - `MergeMode::SoftSub` - Soft subtitle mode (supports multiple languages)
+/// - `MergeMode::HardSub` - Hard subtitle mode (burned-in, single language only)
+/// - `language_labels` - Display names (`lan_doc`) of successfully downloaded subtitles
+/// - `failed_labels` - Display names of subtitles that failed all 3 outer attempts
+///
+/// # Errors
+///
+/// Client construction happens in `download_video_impl` before this is
+/// called, so this step never fails on its own. When the caller drops the
+/// future (stream failure or cancel), the "subtitle" entry last emitted
+/// stays in the frontend's progress slice until the failed download is
+/// cleared.
+#[allow(clippy::too_many_arguments)]
+async fn prepare_subtitle_mode<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    api: &BiliApi,
+    subtitle_opts: &Option<SubtitleOptions>,
+    bvid: &str,
+    cid: i64,
+    download_id: &str,
+    lib_path: &Path,
+    duration_secs: Option<f64>,
+) -> Result<(crate::handlers::ffmpeg::MergeMode, Vec<String>, Vec<String>), String> {
+    use crate::handlers::ffmpeg::{MergeMode, SubtitleMergeOptions};
+    use crate::utils::subtitle::lan_to_iso639;
+
+    let sub_opts = match subtitle_opts {
+        Some(opts) if opts.mode != "off" && !opts.selected_lans.is_empty() => opts,
+        _ => return Ok((MergeMode::None, vec![], vec![])),
+    };
+
+    // Initial subtitles from frontend or API
+    let mut initial_subs: Vec<SubtitleDto> = if !sub_opts.subtitles.is_empty() {
+        log::info!(
+            "[BE] prepare_subtitle_mode: using {} subtitles from frontend",
+            sub_opts.subtitles.len()
+        );
+        sub_opts
+            .subtitles
+            .iter()
+            .map(|s| SubtitleDto {
+                lan: s.lan.clone(),
+                lan_doc: s.lan_doc.clone(),
+                subtitle_url: s.subtitle_url.clone(),
+                is_ai: s.is_ai,
+                ai_type: None,
+            })
+            .collect()
+    } else {
+        let subs = fetch_subtitles(api, bvid, cid).await;
+        log::info!(
+            "[BE] prepare_subtitle_mode: fetched {} subtitles from API",
+            subs.len()
+        );
+        subs
+    };
+
+    let mut subtitle_files: Vec<SubtitleMergeOptions> = Vec::new();
+    let mut language_labels: Vec<String> = Vec::new();
+    let mut remaining_lans: Vec<String> = sub_opts.selected_lans.clone();
+
+    // Why resolve + reorder: subtitle_files (and hard-sub's burned pick)
+    // follow initial_subs order, which is API order for backend-fetched
+    // parts. The resolved selection puts explicit picks (the hard-sub
+    // priority list) first, so sorting by its positions keeps the burned
+    // language deterministic; normalization also maps fixed-list picks
+    // ("zh-Hans") onto the API's actual codes ("zh-CN", "ai-zh").
+    let resolved = expand_subtitle_wildcard(&remaining_lans, &initial_subs);
+    if resolved != remaining_lans {
+        log::info!(
+            "[BE] prepare_subtitle_mode: resolved {} selection(s) to {} language(s): {:?}",
+            remaining_lans.len(),
+            resolved.len(),
+            resolved
+        );
+        remaining_lans = resolved;
+    }
+    initial_subs.sort_by_key(|s| {
+        remaining_lans
+            .iter()
+            .position(|l| *l == s.lan)
+            .unwrap_or(usize::MAX)
+    });
+
+    const MAX_OUTER_ATTEMPTS: usize = 3;
+
+    let mut tracker: Option<Arc<SubtitleTracks<R>>> = None;
+
+    for attempt in 0..MAX_OUTER_ATTEMPTS {
+        if remaining_lans.is_empty() {
+            break;
+        }
+
+        let subs_for_attempt: Vec<SubtitleDto> = if attempt == 0 {
+            initial_subs
+                .iter()
+                .filter(|s| remaining_lans.contains(&s.lan))
+                .cloned()
+                .collect()
+        } else {
+            log::warn!(
+                "[BE] prepare_subtitle_mode: attempt {}/{}: \
+                 re-fetching URLs for {} failed subtitle(s)",
+                attempt + 1,
+                MAX_OUTER_ATTEMPTS,
+                remaining_lans.len(),
+            );
+            let fresh = fetch_subtitles(api, bvid, cid).await;
+            fresh
+                .into_iter()
+                .filter(|s| remaining_lans.contains(&s.lan))
+                .collect()
+        };
+
+        if subs_for_attempt.is_empty() {
+            log::warn!(
+                "[BE] prepare_subtitle_mode: no subtitles found \
+                 for remaining languages: {:?}",
+                remaining_lans
+            );
+            break;
+        }
+        // Emit a "subtitle" progress stage so the frontend can surface that
+        // the subtitle download is running. Why only here: the stage exists
+        // once a selected language really is on this part (a batch "all
+        // languages" selection learns that from the fetch above), so a part
+        // without subtitles never flashes a 0% column (issue #1003).
+        // Why created once: retry rounds keep the bytes already accumulated
+        // by succeeded tracks; a retrying track is re-zeroed by begin()
+        // instead (issue #989).
+        let tracks = match tracker.clone() {
+            Some(tracks) => tracks,
+            None => {
+                let tracks = Arc::new(SubtitleTracks::new(app.clone(), download_id));
+                tracks.start().await;
+                tracks
+                    .reset(subs_for_attempt.iter().map(|s| s.lan.clone()))
+                    .await;
+                tracker = Some(tracks.clone());
+                tracks
+            }
+        };
+
+        let futures: Vec<_> = subs_for_attempt
+            .into_iter()
+            .map(|sub| {
+                let srt_path = lib_path.join(format!("temp_sub_{download_id}_{}.srt", sub.lan));
+                let client = api.http.clone();
+                let tracks = tracks.clone();
+                async move {
+                    let result = download_subtitle_with_retry(
+                        &client,
+                        &sub.subtitle_url,
+                        &srt_path,
+                        duration_secs,
+                        &tracks,
+                        &sub.lan,
+                    )
+                    .await;
+                    (sub.lan, sub.lan_doc, srt_path, result)
+                }
+            })
+            .collect();
+
+        let results = futures::future::join_all(futures).await;
+
+        let mut failed_lans = Vec::new();
+        for (lan, lan_doc, srt_path, result) in results {
+            match result {
+                Ok(()) => {
+                    subtitle_files.push(SubtitleMergeOptions {
+                        path: srt_path,
+                        language: lan_to_iso639(&lan).to_string(),
+                        title: lan_doc.clone(),
+                    });
+                    language_labels.push(lan_doc);
+                }
+                Err(e) => {
+                    log::warn!(
+                        "[BE] prepare_subtitle_mode: failed to \
+                         download subtitle {}: {}",
+                        lan,
+                        e
+                    );
+                    failed_lans.push(lan);
+                }
+            }
+        }
+
+        remaining_lans = failed_lans;
+        if remaining_lans.is_empty() {
+            break;
+        }
+    }
+
+    // Why: stop() not complete() — complete() would force 100% and switch
+    // the frontend stage to "complete" even when tracks failed; stop() ends
+    // the subtitle entry preserving real progress (see Emits::stop).
+    if let Some(tracks) = tracker {
+        tracks.stop().await;
+    }
+
+    if subtitle_files.is_empty() {
+        log::warn!("[BE] prepare_subtitle_mode: all subtitle downloads failed");
+    }
+
+    // Resolve display names for languages that failed all outer attempts
+    let failed_labels: Vec<String> = remaining_lans
+        .iter()
+        .filter_map(|lan| {
+            initial_subs
+                .iter()
+                .find(|s| s.lan == *lan)
+                .map(|s| s.lan_doc.clone())
+        })
+        .collect();
+
+    if !failed_labels.is_empty() {
+        log::warn!(
+            "[BE] prepare_subtitle_mode: {} subtitle(s) failed: {:?}",
+            failed_labels.len(),
+            failed_labels
+        );
+    }
+
+    if subtitle_files.is_empty() {
+        return Ok((MergeMode::None, vec![], failed_labels));
+    }
+
+    let mode = match sub_opts.mode.as_str() {
+        "hard" => subtitle_files
+            .into_iter()
+            .next()
+            .map(MergeMode::HardSub)
+            .unwrap_or(MergeMode::None),
+        _ => MergeMode::SoftSub(subtitle_files),
+    };
+    Ok((mode, language_labels, failed_labels))
+}
+
+// ============================================================================
+// Bangumi Handlers
+// ============================================================================
+
+/// Fetches bangumi (anime/series) episode metadata from Bilibili.
+///
+/// Retrieves comprehensive information for a bangumi episode including title,
+/// all available episodes, quality options, and VIP/preview status.
+///
+/// # Arguments
+///
+/// * `app` - Tauri application handle for accessing cookie cache and settings
+/// * `ep_id` - Bangumi episode ID (e.g., 3051843)
+///
+/// # Returns
+///
+/// Returns a `Video` struct containing:
+/// - Episode title and metadata
+/// - List of all episodes in the series
+/// - Quality options (may be limited for non-VIP users)
+/// - VIP and preview status flags
+///
+/// # Errors
+///
+/// Returns an error if:
+/// - Episode is not found (`ERR::BANGUMI_NOT_FOUND`)
+/// - Episode requires VIP membership (`ERR::BANGUMI_VIP_ONLY`)
+/// - Episode is region restricted (`ERR::BANGUMI_REGION_RESTRICTED`)
+/// - Episode is copyright restricted (`ERR::BANGUMI_COPYRIGHT_RESTRICTED`)
+/// - Access is denied (`ERR::BANGUMI_ACCESS_DENIED`)
+/// - API request fails (`ERR::API_ERROR`)
+pub async fn fetch_bangumi_info(app: &AppHandle, ep_id: i64) -> Result<Video, String> {
+    log::info!(
+        "[BE] fetch_bangumi_info: requesting bangumi info for ep_id={}",
+        ep_id
+    );
+
+    let cookies = read_cookie(app)?.unwrap_or_default();
+    let cookie_header = build_cookie_header(&cookies);
+    let is_limited_quality = cookie_header.is_empty();
+
+    let api = BiliApi::from_cookie_header(cookie_header)?;
+    let body: BangumiSeasonApiResponse = api
+        .get(&format!("/pgc/view/web/season?ep_id={}", ep_id))
+        .await?
+        .json()
+        .await
+        .map_err(|e| format!("Failed to parse bangumi response: {}", e))?;
+
+    validate_bangumi_response(body.code, &body.message)?;
+
+    let result = body
+        .result
+        .ok_or_else(|| "ERR::BANGUMI_NOT_FOUND".to_string())?;
+
+    let settings = settings::get_settings(app).await.ok();
+
+    bangumi_season_to_video(
+        &result,
+        ep_id,
+        settings
+            .as_ref()
+            .and_then(|s| s.title_replacements.as_deref()),
+        settings
+            .as_ref()
+            .and_then(|s| s.omit_duplicate_part_title)
+            .unwrap_or(true),
+        is_limited_quality,
+    )
+}
+
+fn bangumi_season_to_video(
+    result: &crate::models::bilibili_api::BangumiSeasonResult,
+    ep_id: i64,
+    replacements: Option<&[crate::models::settings::TitleReplacement]>,
+    omit_duplicate: bool,
+    is_limited_quality: bool,
+) -> Result<Video, String> {
+    use crate::utils::sanitize::{apply_title_replacements, resolve_duplicate_titles};
+
+    // Find the target episode and use its AID as BVID placeholder
+    let target_ep = result
+        .episodes
+        .iter()
+        .find(|ep| ep.id == ep_id)
+        .ok_or_else(|| "ERR::BANGUMI_NOT_FOUND".to_string())?;
+
+    // Note: We don't block VIP-only episodes (status=13) here because
+    // VIP members can still access them. The playurl API will return
+    // DASH data for VIP users, and ERR::BANGUMI_NO_DASH for non-VIP users.
+    // Each VideoPart keeps its status field for UI reference.
+    // Convert episodes to VideoParts
+    let mut parts: Vec<VideoPart> = result
+        .episodes
+        .iter()
+        .enumerate()
+        .map(|(idx, ep)| {
+            let original_part = if ep.long_title.is_empty() {
+                ep.title.clone()
+            } else {
+                format!("{} {}", ep.title, ep.long_title).trim().to_string()
+            };
+            let sanitized_part = apply_title_replacements(&original_part, replacements);
+            VideoPart {
+                cid: ep.cid,
+                page: (idx + 1) as i32,
+                part: original_part,
+                sanitized_part: Some(sanitized_part),
+                default_title: String::new(),
+                raw_title: String::new(),
+                duration: ep.duration / 1000, // Convert ms to seconds
+                thumbnail: Thumbnail {
+                    url: ep.cover.clone(),
+                },
+                video_qualities: vec![],
+                audio_qualities: vec![],
+                subtitles: vec![],
+                ep_id: Some(ep.id),
+                status: Some(ep.status),
+                aid: Some(ep.aid),
+                is_preview: None, // Will be set when fetching qualities
+            }
+        })
+        .collect();
+
+    // Duplicate part names always get index suffixes — formerly the
+    // autoRenameDuplicates setting, now unconditional.
+    let sanitized_titles: Vec<String> = parts
+        .iter()
+        .filter_map(|p| p.sanitized_part.as_ref())
+        .cloned()
+        .collect();
+    let resolved_titles = resolve_duplicate_titles(&sanitized_titles);
+    // Apply resolved titles back to sanitized_part
+    let mut resolved_iter = resolved_titles.into_iter();
+    for part in parts.iter_mut() {
+        if part.sanitized_part.is_some() {
+            part.sanitized_part = resolved_iter.next();
+        }
+    }
+
+    // Apply title replacement to main title
+    let sanitized_title = apply_title_replacements(&result.title, replacements);
+
+    fill_default_part_titles(&mut parts, &sanitized_title, &result.title, omit_duplicate);
+
+    Ok(Video {
+        title: sanitized_title,
+        bvid: format!("av{}", target_ep.aid), // Use AID as identifier
+        parts,
+        is_limited_quality,
+        content_type: "bangumi".to_string(),
+        ep_id: Some(ep_id),
+        season_title: Some(result.title.clone()),
+        owner_name: None,
+        owner_face: None,
+        pubdate: None,
+        view_count: None,
+        reply_count: None,
+        favorite_count: None,
+    })
+}
+
+/// Fetches bangumi player result for quality selection.
+///
+/// Returns raw player result containing either DASH or durl format.
+/// Used to determine download format for bangumi content.
+///
+/// # Arguments
+///
+/// * `cookies` - Cookie entries for authentication
+/// * `ep_id` - Bangumi episode ID
+/// * `cid` - Content ID
+///
+/// # Returns
+///
+/// Returns raw player result containing DASH or durl stream data.
+///
+/// # Errors
+///
+/// Returns errors in the following cases:
+/// - Network request failure
+/// - Non-success HTTP status
+/// - API errors (`ERR::BANGUMI_NOT_FOUND`, `ERR::BANGUMI_ACCESS_DENIED`, etc.)
+/// - Neither DASH nor durl available (`ERR::BANGUMI_NO_DASH`)
+async fn fetch_bangumi_player_result(
+    api: &BiliApi,
+    ep_id: i64,
+    cid: i64,
+) -> Result<BangumiPlayerResult, String> {
+    let response = api
+        .get(&format!(
+            "/pgc/player/web/playurl?ep_id={}&cid={}&qn={}&fnval={}&fnver=0&fourk=1",
+            ep_id, cid, PLAYURL_QN, PLAYURL_FNVAL
+        ))
+        .await?;
+
+    let body: BangumiPlayerApiResponse = response
+        .json()
+        .await
+        .map_err(|e| format!("Failed to parse bangumi playurl response: {}", e))?;
+
+    validate_bangumi_response(body.code, &body.message)?;
+
+    let result = body
+        .result
+        .ok_or_else(|| "ERR::API_ERROR No result field".to_string())?;
+
+    let has_dash = result.dash.is_some();
+    let has_durl = result.durls.as_ref().is_some_and(|d| !d.is_empty());
+
+    if !has_dash && !has_durl {
+        return Err("ERR::BANGUMI_NO_DASH".into());
+    }
+
+    Ok(result)
+}
+
+/// Converts a [`BangumiPlayerResult`] into the [`XPlayerApiResponse`] shape
+/// used by the DASH download flow.
+///
+/// Pure transformation with no HTTP, so it is directly unit-testable and is
+/// shared by both the initial fetch in [`download_video`] (see issue #485) and
+/// the refetch path in [`fetch_bangumi_details_for_download`]. Reusing the
+/// already-fetched result on the initial bangumi DASH path eliminates the
+/// duplicate playurl request.
+///
+/// # Errors
+///
+/// Returns `ERR::BANGUMI_DURL_NOT_SUPPORTED` when `result.dash` is `None`.
+/// Callers must route durl-format results to `download_bangumi_durl` before
+/// reaching this function.
+fn bangumi_player_result_to_xplayer(
+    result: BangumiPlayerResult,
+) -> Result<XPlayerApiResponse, String> {
+    match result.dash {
+        Some(dash) => Ok(XPlayerApiResponse {
+            code: 0,
+            message: "success".to_string(),
+            data: Some(XPlayerApiResponseData {
+                dash: Some(dash),
+                durl: None,
+                support_formats: None,
+                quality: None,
+            }),
+        }),
+        None => Err("ERR::BANGUMI_DURL_NOT_SUPPORTED".into()),
+    }
+}
+
+/// Fetches bangumi stream URLs for download (DASH format only).
+///
+/// Returns `XPlayerApiResponse` for compatibility with existing download flow.
+/// This function only supports DASH format. For durl format (MP4),
+/// the `download_video` function handles it separately.
+///
+/// # Arguments
+///
+/// * `cookies` - Cookie entries for authentication
+/// * `ep_id` - Bangumi episode ID
+/// * `cid` - Content ID
+///
+/// # Returns
+///
+/// Returns `XPlayerApiResponse` containing DASH data.
+///
+/// # Errors
+///
+/// Returns errors in the following cases:
+/// - Failed to fetch player result
+/// - Only durl format available (`ERR::BANGUMI_DURL_NOT_SUPPORTED`)
+async fn fetch_bangumi_details_for_download(
+    api: &BiliApi,
+    ep_id: i64,
+    cid: i64,
+) -> Result<XPlayerApiResponse, String> {
+    let result = fetch_bangumi_player_result(api, ep_id, cid).await?;
+    bangumi_player_result_to_xplayer(result)
+}
+
+/// Fresh signed stream URLs obtained by re-calling the playurl API on retry.
+///
+/// Bilibili CDN URLs carry a signature that expires after 120 minutes. When a
+/// segment download fails on retry (attempt > 1), the originally captured URL
+/// may have expired. This struct holds the re-fetched URLs so the retry uses a
+/// fresh signature instead of replaying the same stale URL.
+struct FreshDashUrls {
+    video_url: String,
+    video_backup_urls: Option<Vec<String>>,
+    audio_url: String,
+    audio_backup_urls: Option<Vec<String>>,
+}
+
+/// Refetch context passed into `download_audio_with_fallback` so the primary
+/// audio closure can re-fetch fresh signed URLs on retry (attempt > 1).
+///
+/// `audio_quality` is the resolved quality id of the primary stream (None when
+/// the user did not pick one and best-available was used). `video_quality` is
+/// not needed for an audio-only refetch, so it is omitted; `refetch_dash_urls`
+/// is called with -1 (best) for the video slot, whose result is discarded.
+/// `api` carries the transport (client + origin + cookie) for refetches.
+struct AudioRefetchCtx {
+    api: BiliApi,
+    bvid: String,
+    cid: i64,
+    ep_id: Option<i64>,
+    audio_quality: Option<i32>,
+}
+
+/// Re-fetches fresh signed DASH stream URLs from the playurl API.
+///
+/// Dispatches by `ep_id.is_some()`: bangumi uses
+/// `fetch_bangumi_details_for_download`, regular videos use
+/// `fetch_video_details`. Both normalize to `XPlayerApiResponse` with a `dash`
+/// field, so the same selection logic applies. The caller resolves the same
+/// quality pair it originally selected (requested video quality + resolved
+/// audio quality). On error, callers fall back to the stale captured URL
+/// (see the retry closures) rather than aborting the retry loop.
+async fn refetch_dash_urls(
+    api: &BiliApi,
+    codec_priority: crate::utils::codec::VideoCodecPriority,
+    bvid: &str,
+    cid: i64,
+    ep_id: Option<i64>,
+    video_quality: i32,
+    audio_quality: Option<i32>,
+) -> Result<FreshDashUrls, String> {
+    log::info!(
+        "[BE] refetch_dash_urls: refreshing signed DASH URLs (ep_id={:?}, cid={}, vq={}, aq={:?})",
+        ep_id,
+        cid,
+        video_quality,
+        audio_quality
+    );
+    let details = if let Some(ep) = ep_id {
+        fetch_bangumi_details_for_download(api, ep, cid).await?
+    } else {
+        fetch_video_details(api, bvid, cid).await?
+    };
+    let data = details
+        .data
+        .ok_or_else(|| "refetch_dash_urls: playurl response has no data".to_string())?;
+    let dash = data
+        .dash
+        .ok_or_else(|| "refetch_dash_urls: playurl response has no dash".to_string())?;
+
+    // Reuse the same codec-aware stream selection as the initial download so
+    // a retry picks the same codec (keeps the merged output consistent).
+    // `video_quality` is the resolved quality, so scoping to it mirrors the
+    // initial download's per-quality codec selection.
+    let (streams_for_selection, _) =
+        select_streams_by_codec_priority_with(codec_priority, &dash.video, Some(video_quality));
+    let (video_url, video_backup_urls, _) =
+        select_stream_url(&streams_for_selection, Some(video_quality))?;
+    // Silent sources carry no audio list — selecting would fail the whole
+    // refetch and cost the video side its fresh URL (issue #446). The audio
+    // fields are simply unused by the silent download path.
+    let selectable_audio = dash.selectable_audio();
+    let (audio_url, audio_backup_urls) = if selectable_audio.is_empty() {
+        (String::new(), None)
+    } else {
+        let resolved_audio_quality = audio_quality
+            .unwrap_or_else(|| best_audio_quality_id(&selectable_audio).unwrap_or(30280));
+        let (url, backups, _) = select_stream_url(&selectable_audio, Some(resolved_audio_quality))?;
+        (url, backups)
+    };
+    Ok(FreshDashUrls {
+        video_url,
+        video_backup_urls,
+        audio_url,
+        audio_backup_urls,
+    })
+}
+
+/// Re-fetches a fresh signed durl URL (MP4 / single-stream format) from the playurl API.
+///
+/// durl takes two structurally different shapes that must be handled separately:
+/// - Regular videos: `data.durl` (flat list of `DurlSegment`).
+/// - Bangumi: `result.durls` (per-quality nested entries; `fetch_bangumi_details_for_download`
+///   rejects durl, so we read `fetch_bangumi_player_result` directly here).
+///
+/// Re-selects the first segment (durl format has a single combined stream).
+async fn refetch_durl_url(
+    api: &BiliApi,
+    bvid: &str,
+    cid: i64,
+    ep_id: Option<i64>,
+) -> Result<(String, Option<Vec<String>>), String> {
+    log::info!(
+        "[BE] refetch_durl_url: refreshing signed durl URL (ep_id={:?}, cid={})",
+        ep_id,
+        cid
+    );
+    if let Some(ep) = ep_id {
+        let result = fetch_bangumi_player_result(api, ep, cid).await?;
+        let durls = result
+            .durls
+            .as_ref()
+            .filter(|d| !d.is_empty())
+            .ok_or_else(|| "refetch_durl_url: bangumi has no durls".to_string())?;
+        let entry = durls
+            .first()
+            .ok_or_else(|| "refetch_durl_url: empty durls".to_string())?;
+        let seg = entry
+            .durl
+            .first()
+            .ok_or_else(|| "refetch_durl_url: empty durl".to_string())?;
+        let backup = seg
+            .backup_url
+            .as_ref()
+            .map(|u| u.iter().map(|s| s.to_string()).collect());
+        Ok((seg.url.clone(), backup))
+    } else {
+        // fnval=0 keeps the response on the durl format even for
+        // audio-stripped DASH videos (issue #446), so a fresh muxed URL is
+        // always available here.
+        let details = fetch_video_details_with_fnval(api, bvid, cid, 0).await?;
+        let data = details
+            .data
+            .ok_or_else(|| "refetch_durl_url: no data".to_string())?;
+        let durl = data
+            .durl
+            .as_ref()
+            .filter(|d| !d.is_empty())
+            .ok_or_else(|| "refetch_durl_url: no durl".to_string())?;
+        let seg = durl
+            .first()
+            .ok_or_else(|| "refetch_durl_url: empty durl".to_string())?;
+        let backup = seg
+            .backup_url
+            .as_ref()
+            .map(|u| u.iter().map(|s| s.to_string()).collect());
+        Ok((seg.url.clone(), backup))
+    }
+}
+
+/// Fetches available video and audio qualities for a bangumi episode part.
+///
+/// Used for lazy-loading quality options when a specific part is rendered
+/// in the UI (virtual scrolling optimization).
+///
+/// # Arguments
+///
+/// * `app` - Tauri application handle for accessing cookie cache
+/// * `ep_id` - Bangumi episode ID
+/// * `cid` - Content ID for the specific video part
+///
+/// # Returns
+///
+/// Returns a tuple containing:
+/// - `video_qualities`: Vector of available video quality options
+/// - `audio_qualities`: Vector of available audio quality options (empty for durl format)
+/// - `is_preview`: Optional boolean indicating if this is a preview-only episode
+///
+/// # Errors
+///
+/// Returns an error if:
+/// - API request fails
+/// - Response parsing fails
+/// - No stream data is available
+pub async fn fetch_bangumi_part_qualities(
+    app: &AppHandle,
+    ep_id: i64,
+    cid: i64,
+) -> Result<(Vec<Quality>, Vec<Quality>, Option<bool>), String> {
+    log::info!(
+        "[BE] fetch_bangumi_part_qualities: requesting qualities for ep_id={}, cid={}",
+        ep_id,
+        cid
+    );
+    let cookies = read_cookie(app)?.unwrap_or_default();
+    let api = BiliApi::from_cookies(&cookies)?;
+    fetch_bangumi_part_qualities_with(&api, ep_id, cid).await
+}
+
+/// Transport-injectable core of [`fetch_bangumi_part_qualities`] (test seam).
+async fn fetch_bangumi_part_qualities_with(
+    api: &BiliApi,
+    ep_id: i64,
+    cid: i64,
+) -> Result<(Vec<Quality>, Vec<Quality>, Option<bool>), String> {
+    let result = fetch_bangumi_player_result(api, ep_id, cid).await?;
+
+    let is_preview = result.is_preview.map(|v| v == 1);
+
+    // Try DASH format first
+    if let Some(dash) = &result.dash {
+        let selectable_audio = dash.selectable_audio();
+        let video_qualities = convert_qualities(&dash.video, video_quality_rank);
+        let audio_qualities = convert_qualities(&selectable_audio, audio_quality_rank);
+        log::info!(
+            "[BE] fetch_bangumi_part_qualities: received {} video qualities, {} audio qualities",
+            video_qualities.len(),
+            audio_qualities.len()
+        );
+        return Ok((video_qualities, audio_qualities, is_preview));
+    }
+
+    // Fall back to durl format (MP4 direct URL)
+    // In durl format, audio is embedded in the video file, so no separate audio qualities
+    if let Some(durls) = &result.durls {
+        let video_qualities: Vec<Quality> = durls
+            .iter()
+            .filter(|entry| !entry.durl.is_empty())
+            .map(|entry| Quality {
+                id: entry.quality,
+                codecid: 7, // AVC for MP4 format
+                quality: quality_to_string(&entry.quality),
+            })
+            .collect();
+
+        // Return empty audio qualities for durl format (audio is embedded)
+        return Ok((video_qualities, vec![], is_preview));
+    }
+
+    // Should not reach here as fetch_bangumi_player_result validates data presence
+    Err("ERR::BANGUMI_NO_DASH".into())
+}
+
+// ============================================================================
+// Short URL Expansion
+// ============================================================================
+
+/// Expands a b23.tv short URL to its full bilibili.com URL.
+///
+/// This function follows HTTP redirects to resolve the final URL.
+/// Used to convert short URLs like `https://b23.tv/BV1xx411c7XD` to
+/// full URLs like `https://www.bilibili.com/video/BV1xx411c7XD`.
+///
+/// # Arguments
+///
+/// * `url` - The b23.tv short URL to expand
+///
+/// # Returns
+///
+/// Returns the final URL after following all redirects.
+///
+/// # Errors
+///
+/// Returns `ERR::SHORT_URL_EXPAND` if:
+/// - The HTTP request fails
+/// - The redirect limit (5) is exceeded
+/// - Network issues occur
+///
+/// # Example
+///
+/// Why: expand_short_url follows a live b23.tv redirect over the network; doctests
+/// run in CI (rust-test job) and must not hit external services
+/// ```ignore
+/// let full_url = expand_short_url("https://b23.tv/abc123".to_string()).await?;
+/// assert!(full_url.starts_with("https://www.bilibili.com/video/"));
+/// ```
+pub async fn expand_short_url(url: String) -> Result<String, String> {
+    // Build a client with redirect policy for short URL expansion
+    let client = Client::builder()
+        .user_agent(USER_AGENT)
+        .redirect(reqwest::redirect::Policy::limited(5))
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|e| format!("ERR::SHORT_URL_EXPAND: failed to build client: {}", e))?;
+
+    expand_short_url_with(client, url).await
+}
+
+/// Redirect-following expansion over an injected client so wiremock tests
+/// can exercise the redirect chain against a local server.
+async fn expand_short_url_with(client: Client, url: String) -> Result<String, String> {
+    let response = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| format!("ERR::SHORT_URL_EXPAND: {}", e))?;
+
+    Ok(response.url().to_string())
+}
+
 #[cfg(test)]
 mod tests {
     // ---- PR④: metadata fetchers via injected transport ----
@@ -6108,4217 +10321,4 @@ mod tests {
             "ERR::NETWORK::final size mismatch: 10 vs 20"
         );
     }
-}
-
-/// Returns the first non-empty string in a slice, or `None` if all are empty.
-///
-/// Used to select the first valid (non-empty) string from multiple candidates.
-/// Primarily used for selecting quality display names.
-///
-/// # Arguments
-///
-/// * `strings` - String slice to search
-///
-/// # Returns
-///
-/// Returns `Some(String)` if a non-empty string is found,
-/// or `None` if all strings are empty.
-///
-/// # Examples
-///
-/// Why: private fn; doctests compile as a separate crate and cannot import it
-/// (enforced by the rust-test CI job)
-/// ```ignore
-/// let options = vec![&"".to_string(), &"1080P".to_string(), &"720P".to_string()];
-/// assert_eq!(first_non_empty(&options), Some("1080P".to_string()));
-/// ```
-fn first_non_empty(strings: &[&String]) -> Option<String> {
-    strings.iter().find(|s| !s.is_empty()).map(|s| (*s).clone())
-}
-
-/// Converts a quality ID to a human-readable string representation.
-///
-/// Maps Bilibili quality IDs to display names like "4K", "1080P60", "1080P", etc.
-/// Falls back to "Q{id}" format for unknown quality IDs.
-///
-/// # Arguments
-///
-/// * `quality` - Bilibili quality ID per the official playurl qn table
-///   (e.g., 120 for 4K, 80 for 1080P; see `references/bilibili-API-collect`)
-///
-/// # Returns
-///
-/// Human-readable quality string.
-pub(crate) fn quality_to_string(quality: &i32) -> String {
-    match quality {
-        127 => "8K".to_string(),
-        126 => "Dolby Vision".to_string(),
-        125 => "HDR10".to_string(),
-        120 => "4K".to_string(),
-        116 => "1080P60".to_string(),
-        112 => "1080P+".to_string(),
-        80 => "1080P".to_string(),
-        74 => "720P60".to_string(),
-        64 => "720P".to_string(),
-        32 => "480P".to_string(),
-        16 => "360P".to_string(),
-        _ => format!("Q{quality}"),
-    }
-}
-
-/// Fetches video information for history entries.
-///
-/// Used to retrieve video title and thumbnail when saving download history.
-/// Returns `None` on all failures (network errors, API errors, etc.) without error propagation.
-///
-/// # Arguments
-///
-/// * `bvid` - Bilibili video ID
-/// * `cookies` - Cookie entries for authentication
-///
-/// # Returns
-///
-/// Returns `Some((title, thumbnail_url))` on success.
-/// Returns `None` on failure.
-pub(crate) async fn fetch_video_info_for_history(
-    bvid: &str,
-    cookies: &[CookieEntry],
-) -> Option<(String, Option<String>)> {
-    // Why: shared wbi/view path — the unsigned endpoint 412-blocks
-    // cookie-less requests, which used to strip the title/thumbnail from
-    // history entries for logged-out users.
-    let api = BiliApi::from_cookies(cookies).ok()?;
-    let body = fetch_wbi_view(&api, bvid).await.ok()?;
-
-    let data = body.data?;
-    let thumbnail_url = (!data.pic.is_empty()).then_some(data.pic);
-    Some((data.title, thumbnail_url))
-}
-
-/// Extracts just the host (CDN origin) from a Bilibili media URL for
-/// logging, so signed query parameters (mid, upsig, deadline, ...) are
-/// never written to logs that may be shared for diagnostics.
-fn url_host(url: &str) -> String {
-    reqwest::Url::parse(url)
-        .ok()
-        .and_then(|u| u.host_str().map(|h| h.to_string()))
-        .unwrap_or_else(|| "<invalid>".to_string())
-}
-
-/// Downloads audio with fallback to alternative streams.
-///
-/// When primary audio URL fails with an invalid media response (e.g., 18-byte error
-/// page instead of actual audio), tries alternative audio streams from the quality
-/// list. This handles VIP-specific CDN edge cases where some audio formats are
-/// unavailable or return error responses.
-///
-/// # Arguments
-///
-/// * `app` - Tauri application handle
-/// * `download_id` - Unique download ID for progress tracking
-/// * `primary_url` - Primary audio URL to try first
-/// * `backup_urls` - Backup URLs for the primary stream
-/// * `output_path` - Where to save the downloaded audio
-/// * `cookie` - Cookie header for authentication
-/// * `all_audio_streams` - All available audio streams for fallback
-///
-/// # Returns
-///
-/// Returns `Ok(())` on successful download (primary or fallback).
-///
-/// # Errors
-///
-/// Returns `ERR::AUDIO_DOWNLOAD_FAILED` if all attempts fail.
-#[allow(clippy::too_many_arguments)]
-async fn download_audio_with_fallback<R: tauri::Runtime>(
-    app: &AppHandle<R>,
-    codec_priority: crate::utils::codec::VideoCodecPriority,
-    segment_concurrency: usize,
-    download_id: &str,
-    primary_url: String,
-    backup_urls: Option<Vec<String>>,
-    output_path: PathBuf,
-    cookie: Option<String>,
-    all_audio_streams: &[crate::models::bilibili_api::XPlayerApiResponseVideo],
-    refetch_ctx: &AudioRefetchCtx,
-    host_health: Arc<crate::utils::cdn_selector::HostHealth>,
-) -> Result<(), String> {
-    // Resolve the requested (primary) audio quality id from the stream
-    // list so any fallback can be logged as an explicit
-    // "quality X -> Y" transition for traceability.
-    let primary_quality_id = all_audio_streams
-        .iter()
-        .find(|s| s.base_url == primary_url)
-        .map(|s| s.id);
-
-    log::info!(
-        "[BE] download_audio_with_fallback: starting audio download id={}, primary quality_id={:?}, host={}",
-        download_id,
-        primary_quality_id,
-        url_host(&primary_url)
-    );
-
-    // Refetch inputs for attempt > 1 (bilibili signed URLs expire after 120 min).
-    let a_refetch_api = refetch_ctx.api.clone();
-    let a_refetch_bvid = refetch_ctx.bvid.clone();
-    let a_cid = refetch_ctx.cid;
-    let a_ep_id = refetch_ctx.ep_id;
-    let a_quality = refetch_ctx.audio_quality;
-    let a_download_id = download_id.to_string();
-    // Clone the download args so the primary closure can own them without
-    // moving the originals (the fallback loop below still needs them).
-    let a_primary_url = primary_url.clone();
-    let a_backup_urls = backup_urls.clone();
-    let a_output_path = output_path.clone();
-    let a_cookie = cookie.clone();
-    let a_host_health = host_health.clone();
-
-    // Try primary URL first
-    let primary_result = retry_download(app, download_id, Some("audio"), move |attempt: u8| {
-        // Re-clone per call: async move consumes captured values, but FnMut may
-        // invoke the closure up to MAX_ATTEMPTS times.
-        let a_api = a_refetch_api.clone();
-        let a_codec_priority = codec_priority;
-        let bvid = a_refetch_bvid.clone();
-        let primary_url = a_primary_url.clone();
-        let backup_urls = a_backup_urls.clone();
-        let output_path = a_output_path.clone();
-        let cookie = a_cookie.clone();
-        let download_id = a_download_id.clone();
-        let host_health = a_host_health.clone();
-        async move {
-            let (url, backups) = if attempt == 1 {
-                (primary_url.clone(), backup_urls.clone())
-            } else {
-                log::info!(
-                    "[BE] download_audio: playurl refetch attempt={} for primary audio",
-                    attempt
-                );
-                // video_quality = -1 (best) is unused; only the audio slot matters.
-                match refetch_dash_urls(
-                    &a_api,
-                    a_codec_priority,
-                    &bvid,
-                    a_cid,
-                    a_ep_id,
-                    -1,
-                    a_quality,
-                )
-                .await
-                {
-                    Ok(fresh) => (fresh.audio_url, fresh.audio_backup_urls),
-                    Err(e) => {
-                        log::warn!("[BE] audio refetch failed, retrying with stale URL: {}", e);
-                        (primary_url.clone(), backup_urls.clone())
-                    }
-                }
-            };
-            download_url(
-                app,
-                url,
-                backups,
-                output_path,
-                cookie,
-                true,
-                Some(download_id),
-                None,
-                false,
-                segment_concurrency,
-                host_health,
-            )
-            .await
-        }
-    })
-    .await;
-
-    match primary_result {
-        Ok(()) => {
-            log::info!(
-                "[BE] download_audio_with_fallback: primary audio succeeded (quality_id={:?}) id={}",
-                primary_quality_id,
-                download_id
-            );
-            Ok(())
-        }
-        Err(e) => {
-            // Check if this is an invalid media response (18-byte error page)
-            // In this case, try alternative audio streams
-            // Why: ERR::NETWORK is grouped with the invalid-media error because
-            // both are tied to a specific URL/CDN edge rather than the whole
-            // environment, so a different stream URL may still succeed. This is
-            // the complement of the systemic errors (cancel/disk-full/file-exists)
-            // that are documented as affecting every remaining stream and abort.
-            if e.contains("ERR::INVALID_MEDIA_RESPONSE") || e.contains("ERR::NETWORK") {
-                log::warn!(
-                    "[BE] download_audio_with_fallback: primary audio (quality_id={:?}) failed with {} - trying fallback streams id={}",
-                    primary_quality_id,
-                    e,
-                    download_id
-                );
-
-                // Try alternative audio streams (excluding the already-tried primary URL)
-                for (idx, stream) in all_audio_streams.iter().enumerate() {
-                    // Skip the primary stream if it's in the list
-                    if stream.base_url == primary_url {
-                        continue;
-                    }
-
-                    log::info!(
-                        "[BE] download_audio_with_fallback: trying fallback audio stream {}/{} id={}, quality_id={}, host={}",
-                        idx + 1,
-                        all_audio_streams.len(),
-                        download_id,
-                        stream.id,
-                        url_host(&stream.base_url)
-                    );
-
-                    // Clone variables for the fallback closure to avoid move errors
-                    let output_path_clone = output_path.clone();
-                    let cookie_clone = cookie.clone();
-                    let stream_health = host_health.clone();
-
-                    // CONSTRAINT: fallback loop intentionally does NOT refetch playurl on
-                    // retry (issue #482 design decision). Each iteration already switches
-                    // to a different audio stream (different CDN edge), which is the
-                    // recovery mechanism here; refetching the same quality's signature
-                    // would add complexity (stream-id remapping) for little gain.
-                    let fallback_result =
-                        retry_download(app, download_id, Some("audio"), move |_attempt: u8| {
-                            download_url(
-                                app,
-                                stream.base_url.clone(),
-                                stream.backup_urls.clone(),
-                                output_path_clone.clone(),
-                                cookie_clone.clone(),
-                                true,
-                                Some(download_id.to_string()),
-                                None,
-                                false,
-                                segment_concurrency,
-                                stream_health.clone(),
-                            )
-                        })
-                        .await;
-
-                    match fallback_result {
-                        Ok(()) => {
-                            log::info!(
-                                "[BE] download_audio_with_fallback: audio quality fallback {:?} -> {} succeeded id={}",
-                                primary_quality_id,
-                                stream.id,
-                                download_id
-                            );
-                            return Ok(());
-                        }
-                        Err(fallback_err) => {
-                            // Systemic errors (user cancel, full disk, ...)
-                            // affect every remaining stream — abort
-                            // immediately and preserve the true cause
-                            // instead of looping through the rest and
-                            // masking it as ERR::AUDIO_DOWNLOAD_FAILED.
-                            if fallback_err.contains("ERR::CANCELLED")
-                                || fallback_err.contains("ERR::DISK_FULL")
-                                || fallback_err.contains("ERR::FILE_EXISTS")
-                            {
-                                return Err(fallback_err);
-                            }
-                            log::warn!(
-                                "[BE] download_audio_with_fallback: fallback audio stream {} (quality_id={}) failed with {} id={}",
-                                idx + 1,
-                                stream.id,
-                                fallback_err,
-                                download_id
-                            );
-                            continue;
-                        }
-                    }
-                }
-
-                log::error!(
-                    "[BE] download_audio_with_fallback: all audio streams exhausted id={} (primary quality_id={:?})",
-                    download_id,
-                    primary_quality_id
-                );
-                Err("ERR::AUDIO_DOWNLOAD_FAILED".to_string())
-            } else {
-                // For other errors (disk full, cancelled, etc.), don't attempt fallback
-                log::error!(
-                    "[BE] download_audio_with_fallback: non-retryable error id={}: {}",
-                    download_id,
-                    e
-                );
-                Err(e)
-            }
-        }
-    }
-}
-
-/// Fetches logged-in user information from Bilibili.
-///
-/// If no cookies exist, returns user info with `is_login=false`.
-/// Used to check authentication status and retrieve logged-in user's name and ID.
-///
-/// # Arguments
-///
-/// * `app` - Tauri application handle for cookie cache access
-///
-/// # Returns
-///
-/// Returns a `User` struct:
-/// - With cookies: User info fetched from API
-/// - Without cookies: Default info with `is_login=false`, `has_cookie=false`
-///
-/// # Errors
-///
-/// Returns error on HTTP request or JSON parse failure.
-pub async fn fetch_user_info(app: &AppHandle) -> Result<User, String> {
-    log::info!("[BE] fetch_user_info: checking login status");
-
-    let cookies = read_cookie(app)?.unwrap_or_default();
-    let cookie_header = build_cookie_header(&cookies);
-    let has_cookie = !cookie_header.is_empty();
-
-    if !has_cookie {
-        return Ok(User {
-            code: 0,
-            message: String::new(),
-            data: UserData {
-                mid: None,
-                uname: None,
-                is_login: false,
-                vip_status: false,
-            },
-            has_cookie: false,
-        });
-    }
-
-    let api = BiliApi::from_cookie_header(cookie_header)?;
-    fetch_user_info_with(&api).await
-}
-
-/// Transport-injectable core of [`fetch_user_info`] (test seam).
-async fn fetch_user_info_with(api: &BiliApi) -> Result<User, String> {
-    let body = api
-        .get("/x/web-interface/nav")
-        .await?
-        .json::<UserApiResponse>()
-        .await
-        .map_err(|e| format!("UserApi Failed to parse response JSON:: {e}"))?;
-
-    // Why: uname is intentionally absent — it identifies the bilibili
-    // account (often a nickname or real-ish name) and this fires on every
-    // login-status check; app.log gets attached to issue reports, so do
-    // not re-add it for diagnostics (issue #941).
-    log::info!("[BE] fetch_user_info: is_login={}", body.data.is_login);
-
-    Ok(User {
-        code: body.code,
-        message: body.message,
-        data: UserData {
-            mid: body.data.mid,
-            uname: body.data.uname,
-            is_login: body.data.is_login,
-            vip_status: body.data.vip_status == 1,
-        },
-        has_cookie: true,
-    })
-}
-
-/// Builds a Cookie header string from cookie entries.
-///
-/// Filters only bilibili.com domain cookies and
-/// formats them in "name=value; name=value" format.
-///
-/// # Arguments
-///
-/// * `cookies` - Slice of cookie entries to filter and format
-///
-/// # Returns
-///
-/// Returns the Cookie header string (empty string if no matching cookies).
-fn build_cookie_header(cookies: &[CookieEntry]) -> String {
-    cookies
-        .iter()
-        .filter(|c| c.host.ends_with("bilibili.com"))
-        .map(|c| format!("{}={}", c.name, c.value))
-        .collect::<Vec<_>>()
-        .join("; ")
-}
-
-/// Builds a Cookie header string from cached cookies.
-///
-/// Reads cookies from the application's cookie cache and builds a header string.
-/// This function assumes cookies exist and returns an error if the cache is empty.
-///
-/// # Arguments
-///
-/// * `app` - Tauri application handle for cookie cache access
-///
-/// # Returns
-///
-/// Returns the Cookie header string on success.
-///
-/// # Errors
-///
-/// Returns `ERR::COOKIE_MISSING` if no cookies are available in the cache.
-pub fn build_cookie_header_from_cache(app: &AppHandle) -> Result<String, String> {
-    let cookies = read_cookie(app)?.unwrap_or_default();
-    let header = build_cookie_header(&cookies);
-    if header.is_empty() {
-        return Err("ERR::COOKIE_MISSING".into());
-    }
-    Ok(header)
-}
-
-/// Fetches video metadata from Bilibili.
-///
-/// Retrieves video title, parts (pages), and basic information.
-/// Quality options and subtitles are fetched lazily via separate API calls.
-///
-/// # Arguments
-///
-/// * `app` - Tauri application handle for accessing cookie cache
-/// * `id` - Bilibili video ID (BV identifier, e.g., "BV1xx411c7XD")
-///
-/// # Returns
-///
-/// Returns a `Video` struct with title, bvid, parts, and quality limitation flag.
-///
-/// # Errors
-///
-/// Returns an error if:
-/// - Video is not found (`ERR::VIDEO_NOT_FOUND`)
-/// - API request fails (`ERR::API_ERROR`)
-pub async fn fetch_video_info(app: &AppHandle, id: &str) -> Result<Video, String> {
-    log::info!("[BE] fetch_video_info: requesting video info for id={}", id);
-
-    // E2E mode: CI runner IPs are blocked by Bilibili's risk control
-    // (issue #565), so serve the bundled fixture instead of the live
-    // view API. Requires E2E_API_BASE (the fixture server) as well:
-    // local-real E2E runs (e2e-tests/local, real cookies + live API)
-    // set only E2E_TESTING and must hit the live view API — same
-    // combined condition as the BiliApi base override.
-    if crate::handlers::qr_login::is_e2e_testing() && std::env::var("E2E_API_BASE").is_ok() {
-        log::info!("[BE] fetch_video_info: returning E2E_TESTING fixture");
-        return e2e_mock_video_info(id);
-    }
-
-    let cookies = read_cookie(app)?.unwrap_or_default();
-    let cookie_header = build_cookie_header(&cookies);
-    let is_limited_quality = cookie_header.is_empty();
-
-    let res_body = fetch_video_title_by_bvid(id, &cookies).await?;
-    let data = res_body.data.as_ref().unwrap();
-
-    // av-URL lookup: map to the canonical BV the API returns so every
-    // downstream consumer (playurl, download options, history) sees a BV.
-    let canonical_id = canonical_video_id(id, &data.bvid);
-
-    log::info!(
-        "[BE] fetch_video_info: received video title=\"{}\", parts={}",
-        data.title,
-        data.pages.as_ref().map(|p| p.len()).unwrap_or(0)
-    );
-
-    // Check if this video redirects to a bangumi episode
-    if let Some(redirect_url) = &data.redirect_url {
-        if let Some(ep_id) = extract_bangumi_ep_id(redirect_url) {
-            return fetch_bangumi_info(app, ep_id).await;
-        }
-    }
-
-    let settings = settings::get_settings(app).await.ok();
-    let replacements = settings
-        .as_ref()
-        .and_then(|s| s.title_replacements.as_deref());
-    let omit_duplicate = settings
-        .as_ref()
-        .and_then(|s| s.omit_duplicate_part_title)
-        .unwrap_or(true);
-
-    Ok(web_interface_data_to_video(
-        data,
-        canonical_id,
-        replacements,
-        omit_duplicate,
-        is_limited_quality,
-    ))
-}
-
-/// Builds the E2E fixture `Video` from the bundled view-API fixture JSON.
-///
-/// Parses `tests/fixtures/web_interface_view.json` (a 2-page view
-/// response) and runs it through the production `Video` mapping so the
-/// E2E flow exercises the same shaping logic as the live path.
-fn e2e_mock_video_info(id: &str) -> Result<Video, String> {
-    e2e_mock_video_info_with_pic_base(id, std::env::var("E2E_API_BASE").ok().as_deref())
-}
-
-/// Pic-override core of [`e2e_mock_video_info`]; takes the fixture-server
-/// origin explicitly so the swap matrix is unit-testable without mutating
-/// process-global env from parallel tests.
-fn e2e_mock_video_info_with_pic_base(id: &str, pic_base: Option<&str>) -> Result<Video, String> {
-    // Note: The fixture JSON is pinned by assertions elsewhere — the cid/page
-    // pairs in test_e2e_mock_video_info and the 3-part assertion in
-    // e2e-tests/test/app-launch.e2e.ts both fail if the fixture is swapped
-    // for a different video, so update all three together.
-    const FIXTURE: &str = include_str!("../../tests/fixtures/web_interface_view.json");
-    let mut body: WebInterfaceApiResponse =
-        serde_json::from_str(FIXTURE).map_err(|e| format!("E2E fixture parse failed: {e}"))?;
-    let data = body.data.as_mut().ok_or("E2E fixture has no data")?;
-    // E2E determinism: the snapshot's hdslb.com URLs are live today but
-    // reachable only from Bilibili-friendly networks (CI runners are
-    // risk-control blocked), and CDN entries get pruned over time (the
-    // previous snapshot's URLs went 404). When a fixture server is
-    // configured, swap pic — and every page's first_frame, which the part
-    // mapper prefers over pic — for the committed fixture thumbnail.
-    if let Some(base) = pic_base {
-        let thumb = format!("{base}/media/thumb.png");
-        data.pic = thumb.clone();
-        if let Some(pages) = data.pages.as_mut() {
-            for page in pages {
-                page.first_frame = Some(thumb.clone());
-            }
-        }
-    }
-    // Why: is_limited_quality=true mirrors the live path's cookie-less case —
-    // E2E_TESTING bypasses session storage (qr_login::is_e2e_testing), so CI
-    // never has a cookie header (live path: is_limited_quality = cookie_header
-    // .is_empty()).
-    // Note: The fixture is a snapshot of BV1GJ411x7h7 (added for the serde
-    // contract tests, commit 6a23fbc8), not of the BV typed in the E2E spec
-    // (BV1i3411y7xB). The mapping overrides bvid with the requested id, so the
-    // UI shows the snapshot video's title/parts for whatever URL was entered.
-    Ok(web_interface_data_to_video(data, id, None, true, true))
-}
-
-/// Fills each part's `default_title` from the sanitized video title.
-///
-/// Must run after duplicate-title resolution so a suffixed part name
-/// (e.g., "Title (1)") no longer matches the title.
-fn fill_default_part_titles(
-    parts: &mut [VideoPart],
-    sanitized_title: &str,
-    raw_title: &str,
-    omit_duplicate: bool,
-) {
-    use crate::utils::sanitize::{build_default_part_title, resolve_duplicate_titles};
-
-    for part in parts.iter_mut() {
-        let sanitized_part = part.sanitized_part.as_deref().unwrap_or(&part.part);
-        part.default_title =
-            build_default_part_title(sanitized_title, sanitized_part, omit_duplicate);
-    }
-    let raw_titles: Vec<String> = parts
-        .iter()
-        .map(|part| build_default_part_title(raw_title, &part.part, omit_duplicate))
-        .collect();
-    for (part, raw) in parts.iter_mut().zip(resolve_duplicate_titles(&raw_titles)) {
-        part.raw_title = raw;
-    }
-}
-
-/// Maps a WebInterface view response into the frontend `Video` DTO.
-///
-/// Extracted from `fetch_video_info` so the mapping (title sanitization,
-/// single-part vs multi-part shaping, duplicate-title resolution) is
-/// testable without network access.
-fn web_interface_data_to_video(
-    data: &WebInterfaceApiResponseData,
-    id: &str,
-    replacements: Option<&[crate::models::settings::TitleReplacement]>,
-    omit_duplicate: bool,
-    is_limited_quality: bool,
-) -> Video {
-    use crate::utils::sanitize::{apply_title_replacements, resolve_duplicate_titles};
-
-    let sanitized_title = apply_title_replacements(&data.title, replacements);
-    let pages = data.pages.as_deref().unwrap_or(&[]);
-
-    let mut parts = if pages.is_empty() {
-        vec![VideoPart {
-            cid: data.cid,
-            page: 1,
-            part: data.title.clone(),
-            sanitized_part: Some(sanitized_title.clone()),
-            default_title: String::new(),
-            raw_title: String::new(),
-            duration: 0,
-            thumbnail: Thumbnail {
-                url: data.pic.clone(),
-            },
-            video_qualities: vec![],
-            audio_qualities: vec![],
-            subtitles: vec![],
-            ep_id: None,
-            status: None,
-            aid: None,
-            is_preview: None,
-        }]
-    } else {
-        pages
-            .iter()
-            .map(|page| {
-                let thumb_url = page
-                    .first_frame
-                    .as_deref()
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or(&data.pic);
-                let part_name = if page.part.is_empty() {
-                    &data.title
-                } else {
-                    &page.part
-                };
-                let sanitized_part = apply_title_replacements(part_name, replacements);
-                VideoPart {
-                    cid: page.cid,
-                    page: page.page,
-                    part: part_name.to_string(),
-                    sanitized_part: Some(sanitized_part),
-                    default_title: String::new(),
-                    raw_title: String::new(),
-                    duration: page.duration,
-                    thumbnail: Thumbnail {
-                        url: thumb_url.to_string(),
-                    },
-                    video_qualities: vec![],
-                    audio_qualities: vec![],
-                    subtitles: vec![],
-                    ep_id: None,
-                    status: None,
-                    aid: None,
-                    is_preview: None,
-                }
-            })
-            .collect()
-    };
-
-    // Duplicate part names always get index suffixes ("same", "same (1)") —
-    // formerly the autoRenameDuplicates setting, now unconditional.
-    let sanitized_titles: Vec<String> = parts
-        .iter()
-        .filter_map(|p| p.sanitized_part.as_ref())
-        .cloned()
-        .collect();
-    let resolved_titles = resolve_duplicate_titles(&sanitized_titles);
-    let mut resolved_iter = resolved_titles.into_iter();
-    for part in parts.iter_mut() {
-        if part.sanitized_part.is_some() {
-            part.sanitized_part = resolved_iter.next();
-        }
-    }
-
-    fill_default_part_titles(&mut parts, &sanitized_title, &data.title, omit_duplicate);
-
-    Video {
-        title: sanitized_title,
-        bvid: id.to_string(),
-        parts,
-        is_limited_quality,
-        content_type: "video".to_string(),
-        ep_id: None,
-        season_title: None,
-        owner_name: data.owner.as_ref().map(|o| o.name.clone()),
-        owner_face: data
-            .owner
-            .as_ref()
-            .map(|o| o.face.clone())
-            .filter(|f| !f.is_empty()),
-        pubdate: data.pubdate,
-        view_count: data.stat.as_ref().map(|st| st.view),
-        reply_count: data.stat.as_ref().map(|st| st.reply),
-        favorite_count: data.stat.as_ref().map(|st| st.favorite),
-    }
-}
-
-/// Quality rank of a video stream id.
-///
-/// The video `qn` table is a designed quality ladder (16 360p < … < 127 8K),
-/// so the numeric id itself is the rank.
-fn video_quality_rank(id: i32) -> i32 {
-    id
-}
-
-// Note: the mirrored table lives in-repo at
-// references/bilibili-API-collect/docs/video/videostream_url.md
-// (§ 视频伴音音质代码).
-/// Quality rank of an audio stream id.
-///
-/// Audio ids are allocated by history, not quality: the VIP tiers 30250
-/// (Dolby Atmos) / 30251 (Hi-Res Lossless) sit numerically BELOW the older
-/// 30280 (192K). The ladder mirrors the bilibili-API-collect
-/// 视频伴音音质代码 table, which lists the codes in ascending quality
-/// (64K < 132K < 192K < Dolby < Hi-Res). Undocumented ids rank below every
-/// known tier: they stay selectable in the UI but the best-effort default
-/// never auto-picks an unknown tier.
-fn audio_quality_rank(id: i32) -> i32 {
-    match id {
-        30251 => 5, // Hi-Res Lossless
-        30250 => 4, // Dolby Atmos
-        30280 => 3, // 192K AAC
-        30232 => 2, // 132K
-        30216 => 1, // 64K
-        _ => 0,
-    }
-}
-
-/// Best-effort audio quality id for downloads without an explicit pick:
-/// highest by quality rank (NOT numeric id — see `audio_quality_rank`),
-/// with the numeric id as a deterministic tie-break.
-fn best_audio_quality_id(streams: &[XPlayerApiResponseVideo]) -> Option<i32> {
-    streams
-        .iter()
-        .max_by_key(|a| (audio_quality_rank(a.id), a.id))
-        .map(|a| a.id)
-}
-
-/// Converts API video/audio quality data to frontend DTO format.
-///
-/// Processes raw quality data from Bilibili API and converts it to a format
-/// usable by the frontend, sorted by quality (highest first). When multiple
-/// entries share a quality ID, the highest codec ID wins the slot.
-///
-/// `rank` supplies the ordering policy per stream family: video ids are a
-/// spec-guaranteed ladder, audio ids are not (see `audio_quality_rank`).
-/// Same-rank ids tie-break on the numeric id, descending.
-fn convert_qualities(streams: &[XPlayerApiResponseVideo], rank: fn(i32) -> i32) -> Vec<Quality> {
-    let mut qualities: BTreeMap<i32, &XPlayerApiResponseVideo> = BTreeMap::new();
-
-    for item in streams {
-        qualities
-            .entry(item.id)
-            .and_modify(|existing| {
-                if item.codecid > existing.codecid {
-                    *existing = item;
-                }
-            })
-            .or_insert(item);
-    }
-
-    let mut out: Vec<Quality> = qualities
-        .into_iter()
-        .map(|(id, v)| Quality {
-            id,
-            codecid: v.codecid,
-            quality: quality_to_string(&id),
-        })
-        .collect();
-    // Reverse((rank, id)) = descending by rank, numeric id as tie-break.
-    out.sort_by_key(|q| std::cmp::Reverse((rank(q.id), q.id)));
-    out
-}
-
-/// Fetches video title and page information from Bilibili Web Interface API.
-///
-/// Retrieves basic video metadata including title, thumbnail, and page list.
-/// Used as the initial API call when fetching video information.
-///
-/// # Arguments
-///
-/// * `bvid` - Bilibili video ID (BV identifier)
-/// * `cookies` - Cookie entries for authentication (recommended but optional)
-///
-/// # Returns
-///
-/// Returns raw API response containing video data.
-///
-/// # Errors
-///
-/// Returns errors in the following cases:
-/// - Network request failure
-/// - Non-success HTTP status
-/// - API returns non-zero code
-/// - Video not found (`ERR::VIDEO_NOT_FOUND`)
-async fn fetch_video_title_by_bvid(
-    bvid: &str,
-    cookies: &[CookieEntry],
-) -> Result<WebInterfaceApiResponse, String> {
-    let api = BiliApi::from_cookies(cookies)?;
-    fetch_wbi_view(&api, bvid).await
-}
-
-/// Resolves a video identifier for WBI API query params.
-///
-/// `/video/av{id}` URLs carry the legacy numeric aid, which the endpoints
-/// accept via the `aid` param; anything else (BV…) goes through `bvid`.
-/// Passing an "av…" string as `bvid` is rejected by the API with
-/// ERR::API_ERROR (found while testing an av-URL by hand).
-fn wbi_video_param(id: &str) -> (&'static str, String) {
-    match id.strip_prefix("av") {
-        Some(aid) if !aid.is_empty() && aid.bytes().all(|b| b.is_ascii_digit()) => {
-            ("aid", aid.to_string())
-        }
-        _ => ("bvid", id.to_string()),
-    }
-}
-
-/// Canonical id for downstream use (playurl, download options, history):
-/// an av-URL lookup resolves to the BV the API returns; a BV request keeps
-/// the requested id.
-fn canonical_video_id<'a>(requested: &'a str, api_bvid: &'a str) -> &'a str {
-    if requested.starts_with("av") {
-        api_bvid
-    } else {
-        requested
-    }
-}
-
-/// Removes `<em class="keyword">` highlight tags the search API embeds in
-/// result titles (bare `<em>` variant also stripped defensively).
-fn strip_keyword_em_tags(title: &str) -> String {
-    title
-        .replace("<em class=\"keyword\">", "")
-        .replace("<em>", "")
-        .replace("</em>", "")
-}
-
-/// Unescapes the HTML entities bilibili embeds in search titles
-/// ("Mr. &amp; Mrs.", "Mrs. Kelly&#x27;s Class" — observed on the live API).
-/// Handles the common named entities plus decimal/hex numeric references;
-/// anything else is left untouched.
-fn unescape_title_entities(title: &str) -> String {
-    let Some(first) = title.find('&') else {
-        return title.to_string();
-    };
-    let mut out = String::with_capacity(title.len());
-    out.push_str(&title[..first]);
-    let rest = &title[first..];
-    let mut chars = rest.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        if c != '&' {
-            out.push(c);
-            continue;
-        }
-        // Find the entity end within a sane window; otherwise emit '&' as-is.
-        let tail = &rest[i + 1..];
-        let Some(semi) = tail.find(';').filter(|&e| e <= 10) else {
-            out.push('&');
-            continue;
-        };
-        let ent = &tail[..semi];
-        let decoded = match ent {
-            "amp" => Some('&'),
-            "lt" => Some('<'),
-            "gt" => Some('>'),
-            "quot" => Some('"'),
-            "apos" | "#39" | "#x27" | "#X27" => Some('\''),
-            "nbsp" => Some(' '),
-            _ => {
-                // Numeric references: &#123; / &#x1F600;
-                if let Some(num) = ent.strip_prefix('#') {
-                    let radix = if let Some(hex) = num.strip_prefix(['x', 'X']) {
-                        u32::from_str_radix(hex, 16).ok()
-                    } else {
-                        num.parse::<u32>().ok()
-                    };
-                    radix.and_then(char::from_u32)
-                } else {
-                    None
-                }
-            }
-        };
-        match decoded {
-            Some(ch) => {
-                out.push(ch);
-                // Skip past the consumed entity.
-                for _ in 0..=semi {
-                    chars.next();
-                }
-            }
-            None => out.push('&'),
-        }
-    }
-    out
-}
-
-/// Normalizes protocol-relative cover URLs ("//host/…") to https so the
-/// webview does not resolve them against the app origin.
-fn normalize_cover_url(pic: &str) -> String {
-    if let Some(rest) = pic.strip_prefix("//") {
-        format!("https://{rest}")
-    } else {
-        pic.to_string()
-    }
-}
-
-/// Normalizes a wire-format duration into seconds.
-///
-/// Why: the real search API returns durations as "m:ss"-style strings
-/// ("4:47", "186:34", sometimes ""), while the reference doc example shows
-/// plain integers — a strict i64 field failed the whole response parse
-/// (found during first manual verification). Both shapes are accepted; the
-/// fold also handles "h:mm:ss" and bare-second strings. Unparseable → 0.
-fn duration_seconds(value: Option<&serde_json::Value>) -> i64 {
-    match value {
-        Some(serde_json::Value::Number(n)) => n.as_i64().unwrap_or(0),
-        Some(serde_json::Value::String(s)) => s
-            .split(':')
-            .try_fold(0i64, |acc, part| {
-                // ponytail: saturating (not checked) — a hostile/huge wire
-                // value must not panic the command; clamping is enough.
-                part.trim()
-                    .parse::<i64>()
-                    .map(|n| acc.saturating_mul(60).saturating_add(n))
-            })
-            .unwrap_or(0),
-        _ => 0,
-    }
-}
-
-/// WBI-signed view-API fetch shared by metadata and history saving.
-///
-/// Why: the unsigned `/x/web-interface/view` endpoint is rejected by
-/// Bilibili's risk control with HTTP 412 for cookie-less (logged-out)
-/// requests, so guest metadata fetches always failed with ERR::API_ERROR.
-/// The WBI-signed variant accepts anonymous requests (guests then get the
-/// 480p-capped playurl manifest), matching what the web player sends.
-///
-/// Takes a pre-built [`BiliApi`] (instead of cookie entries) so wiremock
-/// tests can point `base` at a local server.
-///
-/// Why `pub(crate)`: the preview availability gate (preview_embed.rs)
-/// reuses it, and the api-injectable form is the only seam that gate can
-/// be tested through — `fetch_video_title_by_bvid` hardcodes production.
-pub(crate) async fn fetch_wbi_view(
-    api: &BiliApi,
-    bvid: &str,
-) -> Result<WebInterfaceApiResponse, String> {
-    let mixin_key = crate::utils::wbi::fetch_mixin_key(
-        &api.http,
-        &api.base,
-        (!api.cookie_header.is_empty()).then_some(&api.cookie_header),
-    )
-    .await?;
-
-    let (id_key, id_val) = wbi_video_param(bvid);
-    let mut params = BTreeMap::from([(id_key.to_string(), id_val)]);
-    let signature = crate::utils::wbi::generate_wbi_signature(&mut params, &mixin_key);
-
-    // Why: generate_wbi_signature already inserts wts into `params`
-    // (src-tauri/src/utils/wbi.rs) and this query is built from `params`, so
-    // pushing wts again would send the pair twice; wbi endpoints return
-    // v_voucher when wts/w_rid are missing or wrong
-    // (references/bilibili-API-collect/docs/misc/sign/wbi.md)
-    let mut query: Vec<(&str, String)> = params
-        .iter()
-        .map(|(k, v)| (k.as_str(), v.clone()))
-        .collect();
-    query.push(("w_rid", signature.w_rid));
-
-    let body: WebInterfaceApiResponse = api
-        .get_q("/x/web-interface/wbi/view", &query)
-        .await?
-        .json()
-        .await
-        .map_err(|e| format!("WebInterface Api Failed to parse response JSON: {e}"))?;
-
-    if let Err(e) = validate_api_response(body.code, body.data.as_ref()) {
-        // Why log here: validate_api_response standardizes the code to
-        // ERR::* and drops Bilibili's own message, which is the only
-        // signal distinguishing deleted videos from region/charge-blocked
-        // ones (-404 covers all three) when diagnosing from app.log.
-        log::warn!(
-            "[BE] fetch_wbi_view: view API rejected bvid={bvid}, code={}, message=\"{}\"",
-            body.code,
-            body.message
-        );
-        return Err(e);
-    }
-    Ok(body)
-}
-
-/// Fetches video stream URLs and quality options from the Bilibili Player API.
-///
-/// Uses WBI signature for authentication. Retrieves DASH stream URLs
-/// for both video and audio at the highest available quality.
-///
-/// # Arguments
-///
-/// * `cookies` - Cookie entries for authentication
-/// * `bvid` - Bilibili video ID (BV identifier)
-/// * `cid` - Content ID for the specific video part
-///
-/// # Returns
-///
-/// Returns the XPlayer API response containing DASH stream data.
-///
-/// # Errors
-///
-/// Returns an error if:
-/// - WBI mixin key cannot be fetched
-/// - WBI signature generation fails
-/// - Network request fails
-/// - API returns non-zero code
-async fn fetch_video_details(
-    api: &BiliApi,
-    bvid: &str,
-    cid: i64,
-) -> Result<XPlayerApiResponse, String> {
-    fetch_video_details_with_fnval(api, bvid, cid, PLAYURL_FNVAL).await
-}
-
-/// Playurl fetch with an explicit `fnval` (format negotiation) value.
-///
-/// `PLAYURL_FNVAL` requests the DASH manifest; `0` requests the legacy
-/// `durl` muxed stream (audio embedded in the container).
-async fn fetch_video_details_with_fnval(
-    api: &BiliApi,
-    bvid: &str,
-    cid: i64,
-    fnval: i32,
-) -> Result<XPlayerApiResponse, String> {
-    log::info!(
-        "[BE] fetch_video_details: requesting bvid={}, cid={}, fnval={}",
-        bvid,
-        cid,
-        fnval
-    );
-    let mixin_key = crate::utils::wbi::fetch_mixin_key(
-        &api.http,
-        &api.base,
-        (!api.cookie_header.is_empty()).then_some(&api.cookie_header),
-    )
-    .await?;
-
-    let (id_key, id_val) = wbi_video_param(bvid);
-    let mut params = BTreeMap::from([
-        (id_key.to_string(), id_val),
-        ("cid".to_string(), cid.to_string()),
-        ("qn".to_string(), PLAYURL_QN.to_string()),
-        ("fnval".to_string(), fnval.to_string()),
-        ("fnver".to_string(), "0".to_string()),
-        ("fourk".to_string(), "1".to_string()),
-    ]);
-
-    let signature = crate::utils::wbi::generate_wbi_signature(&mut params, &mixin_key);
-
-    // Why: generate_wbi_signature already inserts wts into `params`
-    // (src-tauri/src/utils/wbi.rs) and this query is built from `params`, so
-    // pushing wts again would send the pair twice; wbi endpoints return
-    // v_voucher when wts/w_rid are missing or wrong
-    // (references/bilibili-API-collect/docs/misc/sign/wbi.md)
-    let mut query: Vec<(&str, String)> = params
-        .iter()
-        .map(|(k, v)| (k.as_str(), v.clone()))
-        .collect();
-    query.push(("w_rid", signature.w_rid));
-
-    let body: XPlayerApiResponse = api
-        .get_q("/x/player/wbi/playurl", &query)
-        .await?
-        .json()
-        .await
-        .map_err(|e| format!("XPlayerApi Failed to parse response JSON: {e}"))?;
-
-    validate_api_response(body.code, body.data.as_ref())?;
-    Ok(body)
-}
-
-/// Multi-process safe output-file reservation (issue #560, issue #595).
-///
-/// Two app instances downloading to the same output filename used to race:
-/// the old `auto_rename` checked `path.exists()` once at download start
-/// (TOCTOU), so both processes could grab `video.mp4` and their ffmpeg merges
-/// would overwrite each other. This reservation closes that window with two
-/// OS-level primitives:
-///
-/// - `File::create_new` (O_EXCL) on the sidecar lock file — exactly one
-///   process can create it; creation is atomic, so there is no
-///   check-then-create gap to slip through.
-/// - an exclusive `flock` held on the sidecar for the download's lifetime —
-///   if the owning process dies, the OS releases the lock, so the leftover
-///   reservation is detectably dead and the next download reclaims it.
-///
-/// The lock lives on a sidecar file named after the FINAL path
-/// (`video.mp4` -> `video.mp4.lock`), never on the payload (issue #595):
-/// on Windows fs2 maps `lock_exclusive` to `LockFileEx`, a mandatory
-/// whole-file byte-range lock, so a flock held on the staging
-/// `video.part.mp4` blocked the ffmpeg child process from writing the merge
-/// output (os error 33 -> "Permission denied" -> `ERR::MERGE_FAILED`).
-/// On Unix it also keeps the liveness signal intact when `download_url`
-/// unlinks and re-creates the payload mid-flight (flock follows the inode).
-///
-/// All output (direct durl downloads, ffmpeg merges) is written to the
-/// reserved staging name (`{stem}.part.{ext}`) and only renamed to the
-/// final user-visible name on success, so a crashed download can never leave
-/// a half-written `video.mp4` behind — only a `.part` staging file plus the
-/// sidecar, which startup cleanup removes.
-struct OutputReservation {
-    /// Final user-visible path (e.g. `video.mp4`).
-    final_path: PathBuf,
-    /// Staging path all bytes are written to (e.g. `video.part.mp4`).
-    reserved_path: PathBuf,
-    /// Holds the exclusive flock on the sidecar lock file for the download's
-    /// lifetime. Releasing it (drop / process death) is what marks this
-    /// reservation as reclaimable.
-    lock_file: Option<File>,
-    completed: bool,
-}
-
-impl OutputReservation {
-    fn new(final_path: PathBuf, lock_file: File) -> Self {
-        Self {
-            reserved_path: part_path(&final_path),
-            final_path,
-            lock_file: Some(lock_file),
-            completed: false,
-        }
-    }
-
-    /// The path download bytes must be written to.
-    fn reserved_path(&self) -> &Path {
-        &self.reserved_path
-    }
-
-    /// Renames the completed staging file to its final name and releases the
-    /// reservation. Consumes `self`; returns the final path.
-    ///
-    /// Secondary defense: if the final name appeared while we were
-    /// downloading (another instance completed the same name after our
-    /// reservation), falls through to the next unused variant instead of
-    /// clobbering the finished file.
-    fn complete(mut self) -> Result<PathBuf, String> {
-        let target = if self.final_path.exists() {
-            candidate_output_paths(&self.final_path)
-                .into_iter()
-                .find(|c| !c.exists())
-                .unwrap_or_else(|| self.final_path.clone())
-        } else {
-            self.final_path.clone()
-        };
-        fs::rename(&self.reserved_path, &target)
-            .map_err(|e| format!("Failed to finalize output file: {}", e))?;
-        self.completed = true;
-        // Release the flock BEFORE removing the sidecar (required on
-        // Windows; same rule as HistorySession's Drop). The sidecar is named
-        // after the claimed candidate, so shifting the rename target to a
-        // " (N)" variant never changes which lock file to remove.
-        self.lock_file = None;
-        let _ = fs::remove_file(lock_sidecar_path(&self.final_path));
-        Ok(target)
-    }
-}
-
-impl Drop for OutputReservation {
-    fn drop(&mut self) {
-        // Anything but a successful complete() — including early `?` returns,
-        // cancellation, and merge failures — removes the staging file so no
-        // zero-byte or partial garbage accumulates. (A hard process kill
-        // skips Drop; startup cleanup and dead-reservation reclamation cover
-        // that case.)
-        if !self.completed {
-            let _ = fs::remove_file(&self.reserved_path);
-        }
-        self.lock_file = None; // release the flock before removing (Windows)
-        let _ = fs::remove_file(lock_sidecar_path(&self.final_path));
-    }
-}
-
-/// Holds an exclusive flock on each temp file's SIDE CAR lock file
-/// (`temp_video_X.m4s` -> `temp_video_X.m4s.lock`) for the caller's
-/// lifetime. The payload temp itself is never locked (issue #595): on
-/// Windows `LockFileEx` is a mandatory lock that would block our own
-/// writers, and on every platform `download_url(is_override=true)` unlinks
-/// and re-creates the payload, which would orphan a payload-bound flock.
-/// Best-effort: an unpersistable path logs and is skipped rather than
-/// failing the download (cleanup then falls back to probing the payload's
-/// own flock, same as a pre-#595 leftover).
-fn lock_temp_paths(paths: &[&Path]) -> Vec<File> {
-    let mut locked = Vec::with_capacity(paths.len());
-    for path in paths {
-        let lock_path = lock_sidecar_path(path);
-        let file = match OpenOptions::new()
-            .create(true)
-            // truncate(false): a leftover sidecar from a dead run is reused
-            // as-is; it holds no payload bytes, so zeroing never matters.
-            .truncate(false)
-            .write(true)
-            .read(true)
-            .open(&lock_path)
-        {
-            Ok(file) => file,
-            Err(e) => {
-                log::warn!(
-                    "[BE] lock_temp_paths: open failed for {}: {}",
-                    lock_path.display(),
-                    e
-                );
-                continue;
-            }
-        };
-        if let Err(e) = file.lock_exclusive() {
-            log::warn!(
-                "[BE] lock_temp_paths: lock failed for {}: {}",
-                lock_path.display(),
-                e
-            );
-            continue;
-        }
-        locked.push(file);
-    }
-    locked
-}
-
-/// Builds the staging path for a candidate final path
-/// (`video.mp4` -> `video.part.mp4`).
-///
-/// Why keep the real extension: ffmpeg infers the output container format
-/// from the output path extension.
-fn part_path(candidate: &Path) -> PathBuf {
-    let stem = candidate
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("file");
-    let ext = candidate
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("mp4");
-    candidate.with_file_name(format!("{}.part.{}", stem, ext))
-}
-
-/// Appends `.lock` to the file name (`video.mp4` -> `video.mp4.lock`,
-/// `temp_video_X.m4s` -> `temp_video_X.m4s.lock`).
-///
-/// The download-sidecar is named after the FINAL path (not the staging
-/// `video.part.mp4`), so it survives the staging->final rename semantics
-/// unchanged and mirrors the `{path}.lock` convention of `locked_json.rs`
-/// (issue #595).
-pub(crate) fn lock_sidecar_path(path: &Path) -> PathBuf {
-    let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(".lock");
-    path.with_file_name(name)
-}
-
-/// Yields candidate final paths: the desired name first, then `" (N)"`
-/// variants for N in 1..=10_000 (mirrors the historical auto_rename scheme).
-fn candidate_output_paths(path: &Path) -> Vec<PathBuf> {
-    let parent = path.parent().unwrap_or(Path::new("."));
-    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("mp4");
-
-    let mut candidates = vec![path.to_path_buf()];
-    candidates
-        .extend((1..=10_000u32).map(|idx| parent.join(format!("{} ({}).{}", stem, idx, ext))));
-    candidates
-}
-
-/// Tries to claim `candidate` by atomically creating its sidecar lock file
-/// (`video.mp4` -> `video.mp4.lock`) and holding an exclusive flock on it
-/// (issue #595). The staging payload itself is NOT created here — every
-/// writer (ffmpeg `-y`, `download_url`'s preallocate/single-stream paths)
-/// creates it on first write, and locking the payload is exactly what broke
-/// the Windows merge.
-///
-/// Reuses [`crate::handlers::history_session::acquire_session_lock`], which
-/// also performs dead-holder reclamation: an existing sidecar whose flock
-/// can be taken has no live owner (its process died), so it is removed and
-/// re-created, and a crashed download never blocks its filename. Returns
-/// `None` when the name is taken by a live reservation or cannot be claimed.
-fn try_claim(candidate: &Path) -> Option<File> {
-    crate::handlers::history_session::acquire_session_lock(&lock_sidecar_path(candidate)).ok()
-}
-
-/// Reserves a unique output path for a download (issue #560).
-///
-/// Walks `desired`, `desired (1)`, ... until a sidecar lock file can be
-/// claimed atomically. Falls back to a timestamp-based name if all 10,000
-/// variants are taken (mirrors the historical auto_rename behavior).
-fn reserve_output_path(desired: &Path) -> Result<OutputReservation, String> {
-    for candidate in candidate_output_paths(desired) {
-        // Preserve the historical auto_rename contract: never target a name
-        // whose final file already exists (a finished download).
-        if candidate.exists() {
-            continue;
-        }
-        if let Some(lock_file) = try_claim(&candidate) {
-            return Ok(OutputReservation::new(candidate, lock_file));
-        }
-    }
-
-    // Fallback: timestamp-based name (same scheme as historical auto_rename)
-    let parent = desired.parent().unwrap_or(Path::new("."));
-    let stem = desired
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("file");
-    let ext = desired
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("mp4");
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
-    let fallback = parent.join(format!("{}_{}.{}", stem, timestamp, ext));
-    let Some(lock_file) = try_claim(&fallback) else {
-        return Err("ERR::OUTPUT_RESERVE_FAILED".to_string());
-    };
-    Ok(OutputReservation::new(fallback, lock_file))
-}
-
-/// Builds the full output path for a download file.
-///
-/// Combines the user-configured download directory with the filename.
-/// Automatically appends `.mp4` extension if not already present.
-/// Sanitizes the filename by applying title replacement rules from settings.
-///
-/// # Arguments
-///
-/// * `app` - Tauri application handle for settings access
-/// * `filename` - Desired output filename (with or without extension)
-///
-/// # Returns
-///
-/// Returns the complete output path.
-///
-/// # Errors
-///
-/// Returns errors in the following cases:
-/// - Cannot retrieve settings
-/// - Download output path is not configured
-async fn build_output_path(app: &AppHandle, filename: &str) -> Result<PathBuf, String> {
-    let dl_output_path = settings::get_settings(app)
-        .await
-        .map_err(|e| format!("Failed to get settings: {e}"))?
-        .dl_output_path;
-    build_output_path_in(dl_output_path.as_deref(), filename)
-}
-
-/// Pure split of [`build_output_path`] over an explicit output dir so tests
-/// never touch the (real-home) settings store. `None` mirrors the
-/// unconfigured case.
-fn build_output_path_in(dl_output_path: Option<&str>, filename: &str) -> Result<PathBuf, String> {
-    let output_path =
-        dl_output_path.ok_or_else(|| "Download output path is not configured".to_string())?;
-
-    let filename_with_ext = if filename.to_lowercase().ends_with(".mp4") {
-        filename.to_string()
-    } else {
-        format!("{filename}.mp4")
-    };
-
-    Ok(PathBuf::from(output_path).join(filename_with_ext))
-}
-
-/// Gets the Content-Length of a resource via HEAD request.
-///
-/// Used to estimate file size for disk space validation before download.
-/// Returns `None` on any failure (network error, missing header, etc.).
-///
-/// # Arguments
-///
-/// * `url` - URL to check
-/// * `cookie` - Optional cookie header for authentication
-///
-/// # Returns
-///
-/// Returns `Some(content_length)` on success.
-/// Returns `None` on failure.
-async fn head_content_length(url: &str, cookie: Option<&str>) -> Option<u64> {
-    head_content_length_with(&build_client().ok()?, url, cookie).await
-}
-
-/// Client-injected split of [`head_content_length`] (test seam: wiremock).
-async fn head_content_length_with(client: &Client, url: &str, cookie: Option<&str>) -> Option<u64> {
-    let mut req = client.head(url);
-    if let Some(c) = cookie {
-        req = req.header(reqwest::header::COOKIE, c);
-    }
-    let response = req.send().await.ok()?;
-
-    // Only accept successful responses (200 OK)
-    if !response.status().is_success() {
-        return None;
-    }
-
-    response
-        .headers()
-        .get(reqwest::header::CONTENT_LENGTH)?
-        .to_str()
-        .ok()?
-        .parse()
-        .ok()
-}
-
-/// Ensures sufficient disk space is available for download.
-///
-/// Uses `fs2::available_space` (statvfs on Unix, GetDiskFreeSpaceExW on
-/// Windows) to check free space at the target location's parent directory.
-///
-/// # Arguments
-///
-/// * `target_path` - Path where file will be saved (checks parent directory)
-/// * `needed_bytes` - Required disk space in bytes
-///
-/// # Returns
-///
-/// Returns `Ok(())` if sufficient space is available, or if free space cannot
-/// be queried (fail-open, same as the previous statvfs behavior).
-///
-/// # Errors
-///
-/// Returns `ERR::DISK_FULL` if available space is less than needed.
-fn ensure_free_space(target_path: &Path, needed_bytes: u64) -> Result<(), String> {
-    let dir = target_path.parent().unwrap_or(Path::new("."));
-    let Ok(free_bytes) = fs2::available_space(dir) else {
-        return Ok(());
-    };
-    if free_bytes < needed_bytes {
-        return Err("ERR::DISK_FULL".into());
-    }
-    Ok(())
-}
-
-/// Retries download operations up to 3 times with linear backoff.
-///
-/// Implements retry logic for transient network failures originating from
-/// `download_url`. Errors are classified by prefix:
-///
-/// - `ERR::` prefix: Business logic errors (e.g. `ERR::DISK_FULL`,
-///   `ERR::CANCELLED`, `ERR::FILE_EXISTS`) are passed through immediately
-///   without retry. Exception: whitelisted codes
-///   (`ERR::INVALID_MEDIA_RESPONSE`, issue #484) are CDN-edge-scoped error
-///   bodies tied to a specific signed URL, so they are retried — the next
-///   attempt re-fetches a fresh signed playurl URL (see the closures at
-///   each call site).
-/// - All other errors: Treated as transient network failures and retried.
-///   `download_url` only produces non-`ERR::` errors for network-related
-///   causes (request failures, connection resets, timeouts, segment issues),
-///   so retrying them unconditionally is safer than keyword matching which
-///   previously missed common cases like `connection reset by peer`, DNS
-///   failures, and TLS errors.
-///
-/// # Retry Settings
-///
-/// - Maximum attempts: 3
-/// - Backoff strategy: staged (15s before attempt 2, 60s before attempt 3)
-///   so degraded CDN edges get time to recover; unit tests use a 1ms
-///   shortcut (`retry_backoff_ms`)
-/// - Final failure is wrapped as `ERR::NETWORK::{original_message}`;
-///   whitelisted `ERR::` codes keep their own code so callers and the UI
-///   can classify them (issue #484)
-///
-/// # Retry State Notification
-///
-/// Emits `download-retrying` events to notify the frontend of retry state
-/// changes. Before each retry attempt (attempt > 1), an event with
-/// `is_retrying: true` is sent so the frontend can hide the transfer rate
-/// display. On success or final failure, `is_retrying: false` is sent to
-/// resume normal display.
-///
-/// # Arguments
-///
-/// * `app` - Tauri application handle for event emission
-/// * `download_id` - Unique identifier for this download
-/// * `stage` - Current download stage ("audio" or "video"); when `None`,
-///   the frontend applies retry state to all stages for this download
-/// * `f` - Async closure that performs the download operation
-///
-/// # Returns
-///
-/// Returns `Ok(())` on successful download.
-///
-/// # Errors
-///
-/// Returns errors in the following cases:
-/// - All retry attempts failed (wrapped as `ERR::NETWORK::*`; whitelisted
-///   `ERR::` codes keep their own code)
-/// - Error contains a non-whitelisted `ERR::` prefix (passed through
-///   unchanged)
-///
-/// See also: `is_retryable_err_code` / `exhausted_retry_error` for the
-/// whitelist and exhaustion-wrapping decisions (issue #484).
-async fn retry_download<R: tauri::Runtime, F, Fut>(
-    app: &AppHandle<R>,
-    download_id: &str,
-    stage: Option<&str>,
-    mut f: F,
-) -> Result<(), String>
-where
-    F: FnMut(u8) -> Fut,
-    Fut: std::future::Future<Output = Result<(), anyhow::Error>>,
-{
-    const MAX_ATTEMPTS: u8 = 3;
-    /// Backoff (ms) before the retry after `attempt` (1-based). Staged so
-    /// attempt 3 lands far enough after attempt 2 for a degraded CDN edge
-    /// to recover; see the sleep site for the incident rationale.
-    fn retry_backoff_ms(attempt: u8) -> u64 {
-        const RETRY_BACKOFF_MS: [u64; 2] = [15_000, 60_000];
-        if cfg!(test) {
-            // Keep unit tests fast; the production values are compile-time
-            // constants pinned above, not runtime-computed.
-            return 1;
-        }
-        RETRY_BACKOFF_MS[((attempt as usize).saturating_sub(1)).min(RETRY_BACKOFF_MS.len() - 1)]
-    }
-
-    let emit_retrying = |is_retrying: bool| {
-        let _ = app.emit(
-            "download-retrying",
-            DownloadRetrying {
-                download_id: download_id.to_string(),
-                stage: stage.map(|s| s.to_string()),
-                is_retrying,
-            },
-        );
-    };
-
-    for attempt in 1..=MAX_ATTEMPTS {
-        if attempt > 1 {
-            // Notify frontend to hide transfer rate display during retry.
-            emit_retrying(true);
-        }
-        match f(attempt).await {
-            Ok(_) => {
-                if attempt > 1 {
-                    emit_retrying(false);
-                }
-                return Ok(());
-            }
-            Err(e) => {
-                let msg = e.to_string();
-
-                // ERR:: prefix = business logic error, never retry.
-                // Exception: whitelisted codes (issue #484) are CDN-edge
-                // error bodies — fall through so the next attempt re-fetches
-                // a fresh signed playurl URL before re-downloading.
-                if msg.contains("ERR::") && !is_retryable_err_code(&msg) {
-                    log::warn!("[BE] retry_download: non-retryable: {msg}");
-                    if attempt > 1 {
-                        emit_retrying(false);
-                    }
-                    return Err(msg);
-                }
-
-                // Transient network errors and whitelisted ERR:: codes retry;
-                // the final attempt wraps as ERR::NETWORK, except whitelisted
-                // codes which keep their own semantic code.
-                if attempt >= MAX_ATTEMPTS {
-                    log::error!("[BE] retry_download: exhausted {MAX_ATTEMPTS} attempts: {msg}");
-                    if attempt > 1 {
-                        emit_retrying(false);
-                    }
-                    return Err(exhausted_retry_error(msg));
-                }
-
-                log::warn!("[BE] retry_download: attempt {attempt}/{MAX_ATTEMPTS} failed: {msg}");
-                // Wait long enough for degraded CDN edges to recover: with
-                // the segment checkpoint the re-attempt only refetches the
-                // failed segments, so a longer wait is cheap compared to
-                // hammering a poisoned edge back-to-back (2026-10-10
-                // incident: three attempts inside 24 minutes all failed on
-                // the same byte range while the CDN was recovering).
-                tokio::time::sleep(Duration::from_millis(retry_backoff_ms(attempt))).await;
-            }
-        }
-    }
-
-    unreachable!()
-}
-
-/// True for `ERR::` codes that are CDN-edge-scoped (error body tied to a
-/// specific signed URL) and worth retrying with a re-fetched playurl URL.
-/// All other `ERR::` codes are true business errors and stay non-retryable.
-/// Whitelist intentionally minimal (issue #484).
-fn is_retryable_err_code(msg: &str) -> bool {
-    msg.contains("ERR::INVALID_MEDIA_RESPONSE")
-}
-
-/// Final error after exhausting all retry attempts. Only whitelisted
-/// `ERR::` codes reach exhaustion (non-whitelisted ones return early);
-/// they keep their semantic code while transient network messages are
-/// wrapped as `ERR::NETWORK` (issue #484).
-fn exhausted_retry_error(msg: String) -> String {
-    if msg.contains("ERR::") {
-        msg
-    } else {
-        format!("ERR::NETWORK::{msg}")
-    }
-}
-
-/// Selects a stream URL from the quality list.
-///
-/// Searches for a stream matching the requested quality ID. If not found,
-/// falls back to the best available quality (first item).
-///
-/// # Behavior Details
-///
-/// - If requested quality ID exists in the list, returns that stream
-/// - If requested quality is not found, falls back to best quality (first)
-/// - Specifying `-1` always selects best quality
-/// - Backup URLs are also returned
-///
-/// # Arguments
-///
-/// * `items` - Slice of available video/audio streams
-/// * `quality` - Requested quality ID (`-1` for best quality)
-///
-/// # Returns
-///
-/// Returns tuple `(primary_url, backup_urls, is_fallback)` on success:
-/// - `primary_url` - Main stream URL
-/// - `backup_urls` - List of backup URLs (if any)
-/// - `is_fallback` - `true` if fallback occurred
-///
-/// # Errors
-///
-/// Returns `ERR::QUALITY_NOT_FOUND` if quality list is empty.
-fn select_stream_url(
-    items: &[crate::models::bilibili_api::XPlayerApiResponseVideo],
-    quality: Option<i32>,
-) -> Result<(String, Option<Vec<String>>, bool), String> {
-    match quality {
-        // Best effort: the user never picked a quality, so the expectation
-        // is the HIGHEST available rendition — NOT the manifest's first
-        // entry. Bilibili does not guarantee descending order (this bangumi
-        // listed 1080p+ before HDR10, so `first()` auto-picked 1080p+).
-        // Max id = highest rendition because quality ids are ordered
-        // (127 8K > 126 Dolby > 125 HDR10 > … > 16 360p).
-        None => items
-            .iter()
-            .max_by_key(|v| v.id)
-            .map(|v| (v.base_url.clone(), v.backup_urls.clone(), false))
-            .ok_or_else(|| "ERR::QUALITY_NOT_FOUND".into()),
-        Some(qn) => items
-            .iter()
-            .find(|v| v.id == qn)
-            .map(|v| (v.base_url.clone(), v.backup_urls.clone(), false))
-            .or_else(|| {
-                items
-                    .first()
-                    .map(|v| (v.base_url.clone(), v.backup_urls.clone(), true))
-            })
-            .ok_or_else(|| "ERR::QUALITY_NOT_FOUND".into()),
-    }
-}
-
-/// Filters streams down to the requested quality when it exists (issue #584).
-///
-/// HDR10 (qn=125) and Dolby Vision (qn=126) are HEVC-only renditions, so an
-/// AV1-first codec filter applied across the whole manifest would drop them
-/// before quality selection ever runs. Scoping to the requested quality keeps
-/// the codec fallback downward-only *within* that quality. Unknown or absent
-/// quality (`None`) falls back to all streams — callers then rely on the
-/// existing first-item (highest quality) fallback.
-fn scope_streams_to_quality(
-    video_streams: &[XPlayerApiResponseVideo],
-    requested_quality: Option<i32>,
-) -> Vec<XPlayerApiResponseVideo> {
-    match requested_quality {
-        Some(qn) if video_streams.iter().any(|v| v.id == qn) => video_streams
-            .iter()
-            .filter(|v| v.id == qn)
-            .cloned()
-            .collect(),
-        _ => video_streams.to_vec(),
-    }
-}
-
-/// Resolves the user's codec priority and filters video streams accordingly.
-///
-/// Reads the codec priority setting once and returns:
-/// - The streams to use for quality selection: scoped to `requested_quality`
-///   when that quality exists (see `scope_streams_to_quality`), then filtered
-///   by the preferred codec — or all streams when the preferred codec is
-///   unavailable for any quality (so the download never fails).
-/// - The codec selection result, used by callers to detect codec fallback.
-///   `None` means no priority codec was available at all (caller treats this
-///   as a codec fallback for warning purposes).
-///
-/// Shared by `download_video` and `refetch_dash_urls` to keep the codec
-/// selection logic in a single place.
-/// Pure codec-priority-aware selection over an explicit codec
-/// priority (the caller resolves it once per download — settings store is
-/// Wry-coupled and lives in the real app-data dir, unreachable from tests).
-fn select_streams_by_codec_priority_with(
-    codec_priority: crate::utils::codec::VideoCodecPriority,
-    video_streams: &[XPlayerApiResponseVideo],
-    requested_quality: Option<i32>,
-) -> (Vec<XPlayerApiResponseVideo>, Option<VideoStreamSelection>) {
-    // Best effort (None): the highest rendition first — codec priority is
-    // a tie-breaker WITHIN that rendition only. Scoping the codec filter
-    // across the whole manifest capped unselected downloads at the best
-    // stream of the preferred codec (AV1-first default → 1080p+) and
-    // silently dropped higher HEVC-only renditions like HDR10 (qn=125).
-    let quality_scoped = match requested_quality {
-        None => {
-            let max_id = video_streams.iter().map(|v| v.id).max();
-            match max_id {
-                Some(id) => video_streams
-                    .iter()
-                    .filter(|v| v.id == id)
-                    .cloned()
-                    .collect(),
-                None => Vec::new(),
-            }
-        }
-        Some(_) => scope_streams_to_quality(video_streams, requested_quality),
-    };
-
-    let available_codecs: Vec<i16> = quality_scoped.iter().map(|v| v.codecid).collect();
-    let codec_selection = select_video_stream(&codec_priority, &available_codecs);
-
-    let filtered: Vec<_> = quality_scoped
-        .iter()
-        .filter(|v| {
-            codec_selection
-                .as_ref()
-                .map(|sel| v.codecid == sel.codecid)
-                .unwrap_or(true)
-        })
-        .cloned()
-        .collect();
-
-    if filtered.is_empty() {
-        log::info!("[BE] no streams with preferred codec, using all streams");
-        (quality_scoped, codec_selection)
-    } else {
-        (filtered, codec_selection)
-    }
-}
-
-/// Response from Bilibili watch history API.
-///
-/// Contains paginated watch history entries with a cursor for fetching
-/// subsequent pages.
-///
-/// # Fields
-///
-/// * `entries` - List of watch history entries with video metadata
-/// * `cursor` - Pagination cursor for the next page request
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WatchHistoryResponse {
-    pub entries: Vec<WatchHistoryEntry>,
-    pub cursor: WatchHistoryCursor,
-}
-
-/// Fetches watch history from Bilibili with pagination support.
-///
-/// Uses cursor-based pagination to retrieve user's watch history from Bilibili API.
-/// Requires valid authentication cookies.
-///
-/// # Pagination
-///
-/// Uses cursor-based pagination:
-/// - Initial request: `max=0`, `view_at=0`
-/// - Subsequent requests: Use `cursor.max`, `cursor.view_at` from previous response
-///
-/// Why: needs a live AppHandle with real Bilibili cookies; doctests run in CI
-/// (rust-test job) and must stay hermetic
-/// ```ignore
-/// let first_page = fetch_watch_history(app, 0, 0).await?;
-/// let next_page = fetch_watch_history(app, first_page.cursor.max, first_page.cursor.view_at).await?;
-/// ```
-///
-/// # Arguments
-///
-/// * `app` - Tauri application handle for cookie cache access
-/// * `max` - Maximum number of entries to retrieve (0 for default, usually 20)
-/// * `view_at` - Timestamp cursor for pagination (0 for first page)
-///
-/// # Returns
-///
-/// Returns `WatchHistoryResponse`:
-/// - `entries`: List of watch history entries with video metadata
-/// - `cursor`: Pagination cursor for fetching next page
-///
-/// # Errors
-///
-/// Returns errors in the following cases:
-/// - Cookies unavailable (`ERR::COOKIE_MISSING`)
-/// - User not logged in (`ERR::UNAUTHORIZED`)
-/// - HTTP request failure
-/// - Response parse failure
-pub async fn fetch_watch_history(
-    app: &AppHandle,
-    max: i64,
-    view_at: i64,
-) -> Result<WatchHistoryResponse, String> {
-    log::info!(
-        "[BE] fetch_watch_history: requesting max={}, view_at={}",
-        max,
-        view_at
-    );
-
-    // 1. Get cookies (required)
-    let cookies = read_cookie(app)?.unwrap_or_default();
-
-    if cookies.is_empty() {
-        return Err("ERR::COOKIE_MISSING".into());
-    }
-
-    let cookie_header = build_cookie_header(&cookies);
-
-    let api = BiliApi::from_cookie_header(cookie_header)?;
-    fetch_watch_history_with(&api, max, view_at).await
-}
-
-/// Transport-injectable core of [`fetch_watch_history`] (test seam).
-async fn fetch_watch_history_with(
-    api: &BiliApi,
-    max: i64,
-    view_at: i64,
-) -> Result<WatchHistoryResponse, String> {
-    // Omit parameters on first request; use max/view_at for subsequent pages
-    let path = if max == 0 && view_at == 0 {
-        "/x/web-interface/history/cursor?business=archive".to_string()
-    } else {
-        format!(
-            "/x/web-interface/history/cursor?max={}&view_at={}&business=archive",
-            max, view_at
-        )
-    };
-
-    // Why: BiliApi::get status-checks the response, which this fetcher previously
-    // skipped; a 429/5xx used to fall through to the JSON parse below and surface
-    // as a parse error instead of ERR::RATE_LIMITED, the code the frontend maps
-    // for rate-limit handling (src/shared/lib/mapBackendError.ts).
-    let response = api.get(&path).await?;
-
-    let response_text = response
-        .text()
-        .await
-        .map_err(|e| format!("Failed to read response text: {e}"))?;
-
-    let body: WatchHistoryApiResponse = serde_json::from_str(&response_text).map_err(|e| {
-        format!(
-            "Failed to parse watch history response: {e}. Response: {}",
-            response_text
-        )
-    })?;
-
-    // 3. Error handling (-101: not logged in)
-    if body.code == -101 {
-        return Err("ERR::UNAUTHORIZED".into());
-    }
-
-    if body.code != 0 {
-        return Err(format!(
-            "Watch history API error (code {}): {}",
-            body.code, body.message
-        ));
-    }
-
-    let data = body
-        .data
-        .ok_or_else(|| "Watch history API returned no data".to_string())?;
-
-    // 4. DTO conversion (encode thumbnails to Base64 in parallel)
-    let entry_futures: Vec<_> = data
-        .list
-        .into_iter()
-        .map(|item| {
-            let url = if item.history.page > 1 {
-                format!(
-                    "https://www.bilibili.com/video/{}?p={}",
-                    item.history.bvid, item.history.page
-                )
-            } else {
-                format!("https://www.bilibili.com/video/{}", item.history.bvid)
-            };
-
-            async move {
-                WatchHistoryEntry {
-                    title: item.title,
-                    cover: item.cover,
-                    bvid: item.history.bvid,
-                    cid: item.history.cid,
-                    page: item.history.page,
-                    view_at: item.view_at,
-                    duration: item.duration,
-                    progress: item.progress,
-                    url,
-                }
-            }
-        })
-        .collect();
-
-    let entries = futures::future::join_all(entry_futures).await;
-
-    let cursor = WatchHistoryCursor {
-        view_at: data.cursor.view_at,
-        max: data.cursor.max,
-        is_end: data.cursor.is_end,
-    };
-
-    Ok(WatchHistoryResponse { entries, cursor })
-}
-
-/// Searches bilibili videos by keyword (`search_type=video`, 20 per page).
-///
-/// Works logged out: the endpoint needs only a `buvid3` device cookie plus
-/// WBI signing (no SESSDATA personalization — results are identical logged
-/// in). When the cookie cache lacks `buvid3`, one is fetched via the login
-/// flow's Spirite endpoint and cached for the process lifetime.
-///
-/// `filters` carries the bilibili video-search filter params (order /
-/// duration / tids); invalid values normalize to the bilibili defaults.
-///
-/// Error codes: `ERR::SEARCH_KEYWORD_EMPTY` (blank keyword),
-/// `ERR::RATE_LIMITED` (API -412 or HTTP 429), `ERR::API_ERROR` (other HTTP
-/// failures), or a `Search API error (code …)` string for API-level errors.
-pub async fn search_videos(
-    app: &AppHandle,
-    keyword: &str,
-    page: i64,
-    filters: Option<SearchFilters>,
-) -> Result<SearchResponse, String> {
-    log::info!("[BE] search_videos: keyword={:?}, page={}", keyword, page);
-    let keyword = keyword.trim();
-    if keyword.is_empty() {
-        return Err("ERR::SEARCH_KEYWORD_EMPTY".into());
-    }
-
-    let cookies = read_cookie(app)?.unwrap_or_default();
-    let header = build_cookie_header(&cookies);
-    // Anonymous (logged-out) search: the cookie cache carries no device
-    // fingerprint — search_videos_anon fetches a FRESH buvid3 per request
-    // (risk score accumulates per device id; see its doc comment) and runs
-    // the whole lifecycle on the curl transport.
-    let anonymous = !header
-        .split(';')
-        .any(|c| c.trim_start().starts_with("buvid3="));
-
-    if anonymous {
-        let base = BiliApi::from_cookie_header("")?.base;
-        let result = search_videos_anon(&base, keyword, page, filters.as_ref()).await;
-        if let Err(e) = &result {
-            log::warn!("[BE] search_videos: failed: {e}");
-        }
-        return result;
-    }
-
-    let api = BiliApi::from_cookie_header(header)?;
-    let result = search_videos_with(&api, keyword, page, filters.as_ref()).await;
-    // Why: surface the failing stage (mixin key / HTTP status / parse) in
-    // app.log — the first manual verification hit a parse error that was
-    // invisible without this line.
-    if let Err(e) = &result {
-        log::warn!("[BE] search_videos: failed: {e}");
-    }
-    result
-}
-
-/// Builds the WBI-signed query pairs for the video-search endpoint.
-fn signed_search_query(
-    mixin_key: &str,
-    keyword: &str,
-    page: i64,
-    filters: Option<&SearchFilters>,
-) -> Result<Vec<(String, String)>, String> {
-    let page = page.max(1);
-
-    let f = filters.cloned().unwrap_or_default();
-    // Whitelist of the documented video-search sort values; anything else
-    // (including None) falls back to the API default.
-    const SEARCH_ORDERS: [&str; 5] = ["totalrank", "click", "pubdate", "dm", "stow"];
-    let order = f
-        .order
-        .as_deref()
-        .filter(|o| SEARCH_ORDERS.contains(o))
-        .unwrap_or("totalrank");
-    // Why: the API defines duration buckets 0-4 (0 all … 4 >60min) and
-    // tids=0 as "all zones" — clamping keeps out-of-range frontend values
-    // inside the documented filter semantics
-    // (references/bilibili-API-collect/docs/search/search_request.md).
-    let duration = f.duration.unwrap_or(0).clamp(0, 4);
-    let tids = f.tids.unwrap_or(0).max(0);
-
-    let mut params = std::collections::BTreeMap::from([
-        ("search_type".to_string(), "video".to_string()),
-        ("keyword".to_string(), keyword.to_string()),
-        ("page".to_string(), page.to_string()),
-        ("order".to_string(), order.to_string()),
-        ("duration".to_string(), duration.to_string()),
-        ("tids".to_string(), tids.to_string()),
-    ]);
-    let signature = crate::utils::wbi::generate_wbi_signature(&mut params, mixin_key);
-    // Why: generate_wbi_signature already inserts wts into `params`
-    // (src-tauri/src/utils/wbi.rs); only w_rid is appended — same pattern as
-    // fetch_wbi_view. Sending wts twice makes wbi endpoints return v_voucher.
-    let mut query: Vec<(String, String)> = params.into_iter().collect();
-    query.push(("w_rid".to_string(), signature.w_rid));
-    Ok(query)
-}
-
-/// Parses and maps a `wbi/search/type` response body into the frontend DTO.
-///
-/// Extracted from the reqwest seam so the curl-based anonymous transport
-/// reuses the exact same code-mapping and entry-shaping logic.
-fn parse_search_response(response_text: &str, page: i64) -> Result<SearchResponse, String> {
-    let page = page.max(1);
-    let body: SearchApiResponse = serde_json::from_str(response_text)
-        .map_err(|e| format!("Failed to parse search response: {e}. Response: {response_text}"))?;
-
-    if body.code == -412 {
-        return Err("ERR::RATE_LIMITED".into());
-    }
-    if body.code != 0 {
-        return Err(format!(
-            "Search API error (code {}): {}",
-            body.code, body.message
-        ));
-    }
-
-    // `data` is absent only on error bodies; treat it as an empty page so a
-    // malformed-but-code-0 response degrades to "no results" instead of an
-    // error screen.
-    let data = body.data.unwrap_or(SearchApiData {
-        page,
-        num_results: 0,
-        num_pages: 0,
-        result: Vec::new(),
-    });
-
-    Ok(SearchResponse {
-        page: data.page,
-        num_results: data.num_results,
-        num_pages: data.num_pages,
-        // Why: the result list can carry ad/interference rows with an empty
-        // bvid (observed on the live API); they are undownloadable.
-        entries: data
-            .result
-            .into_iter()
-            .filter(|item| !item.bvid.is_empty())
-            .map(|item| {
-                let duration = duration_seconds(item.duration.as_ref());
-                SearchResultEntry {
-                    title: unescape_title_entities(&strip_keyword_em_tags(&item.title)),
-                    cover: normalize_cover_url(&item.pic),
-                    bvid: item.bvid,
-                    author: item.author,
-                    play: item.play,
-                    duration,
-                    typeid: item.typeid,
-                    typename: item.typename,
-                    pubdate: item.pubdate,
-                }
-            })
-            .collect(),
-    })
-}
-
-/// Transport-injectable core of [`search_videos`] (test seam).
-async fn search_videos_with(
-    api: &BiliApi,
-    keyword: &str,
-    page: i64,
-    filters: Option<&SearchFilters>,
-) -> Result<SearchResponse, String> {
-    let mixin_key = crate::utils::wbi::fetch_mixin_key(
-        &api.http,
-        &api.base,
-        (!api.cookie_header.is_empty()).then_some(&api.cookie_header),
-    )
-    .await?;
-    let query = signed_search_query(&mixin_key, keyword, page, filters)?;
-    let borrowed: Vec<(&str, String)> =
-        query.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
-    let response = api
-        .get_q("/x/web-interface/wbi/search/type", &borrowed)
-        .await?;
-    let response_text = response
-        .text()
-        .await
-        .map_err(|e| format!("Failed to read search response text: {e}"))?;
-    parse_search_response(&response_text, page)
-}
-
-/// GETs `url` via the system `curl` and returns the response body.
-///
-/// Why a subprocess: bilibili's risk control probabilistically degrades
-/// ANONYMOUS `wbi/search/type` responses to an empty result list for this
-/// app's reqwest TLS stacks (native-tls AND rustls, HTTP/1.1 AND h2 — all
-/// verified failing against the live API on 2026-10-04), while OS-tool TLS
-/// shapes pass consistently (curl: 3/3, python-urllib: 12/12, same
-/// cookies/signing/IP/headers). Logged-in requests are unaffected. A spawn
-/// failure (no curl on PATH) is returned as Err so the caller can fall
-fn curl_args(url: &str, cookie_header: &str) -> Vec<String> {
-    // Why the Cookie header is conditional: sending an EMPTY `Cookie:`
-    // header marks the client as a script to bilibili's risk control and
-    // challenges the follow-up search with v_voucher (observed live
-    // 2026-10-04) — cookie-less requests must omit the header entirely.
-    let mut args = vec![
-        "-sS".to_string(),
-        "--max-time".to_string(),
-        "15".to_string(),
-        "-H".to_string(),
-        format!("User-Agent: {USER_AGENT}"),
-        "-H".to_string(),
-        format!("Referer: {REFERER}"),
-    ];
-    if !cookie_header.is_empty() {
-        args.push("-H".to_string());
-        args.push(format!("Cookie: {cookie_header}"));
-    }
-    args.push(url.to_string());
-    args
-}
-
-/// GETs `url` via the system `curl` and returns the response body.
-async fn fetch_url_via_curl(url: &str, cookie_header: &str) -> Result<String, String> {
-    use tokio::process::Command as AsyncCommand;
-
-    // Why absolute on macOS: PATH resolution inside the dev/bundle process
-    // can pick a non-system curl build whose TLS shape bilibili's risk
-    // control flags; /usr/bin/curl (LibreSSL) is the verified-passing one.
-    #[cfg(target_os = "macos")]
-    let curl = "/usr/bin/curl";
-    #[cfg(not(target_os = "macos"))]
-    let curl = "curl";
-
-    let mut cmd = AsyncCommand::new(curl);
-    cmd.args(curl_args(url, cookie_header));
-    {
-        // Same CREATE_NO_WINDOW discipline as every external process in
-        // handlers/ (e.g. gif.rs) — without it a console window pops up on
-        // Windows release builds.
-        #[cfg(target_os = "windows")]
-        {
-            // tokio's AsyncCommand has an inherent creation_flags method on
-            // Windows — no CommandExt import needed (unlike std Command).
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
-    }
-    let output = cmd
-        .output()
-        .await
-        .map_err(|e| format!("failed to spawn curl: {e}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "curl exited with {}: {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr)
-        ));
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-}
-
-/// Anonymous (logged-out) video search over the curl transport.
-///
-/// Why fresh buvid3 per request: bilibili's risk score accumulates per
-/// device id — a process-lifetime cached buvid3 degrades to empty results
-/// and eventually a `v_voucher` captcha challenge (observed live
-/// 2026-10-04), while every probe with a freshly issued buvid3 returned
-/// full results (~15/15). Each attempt therefore fetches its own device
-/// id; one retry with a brand-new id rides out a transient degrade.
-///
-/// Falls back to the reqwest seam when curl is unavailable so the feature
-/// degrades to the previous behavior instead of erroring.
-async fn search_videos_anon(
-    base: &str,
-    keyword: &str,
-    page: i64,
-    filters: Option<&SearchFilters>,
-) -> Result<SearchResponse, String> {
-    match search_videos_anon_with(
-        |url, cookie| Box::pin(fetch_url_via_curl(url, cookie)),
-        base,
-        keyword,
-        page,
-        filters,
-    )
-    .await
-    {
-        // None = curl transport unavailable → fall back to the reqwest
-        // seam (the pre-curl behavior) instead of erroring.
-        Ok(Some(resp)) => Ok(resp),
-        Ok(None) => {
-            log::warn!("[BE] search_videos: curl transport unavailable — falling back to reqwest");
-            let api = BiliApi::from_cookie_header(String::new())?;
-            search_videos_with(&api, keyword, page, filters).await
-        }
-        Err(e) => Err(e),
-    }
-}
-
-/// Transport-injectable core of [`search_videos_anon`] (test seam).
-///
-/// `fetch` maps `(url, cookie_header)` to the response body — the
-/// production closure shells out to curl (see [`fetch_url_via_curl`]);
-/// tests inject canned bodies. Returns `Ok(None)` when the transport
-/// itself is unavailable (spawn failure) so the caller can fall back.
-async fn search_videos_anon_with<F>(
-    fetch: F,
-    base: &str,
-    keyword: &str,
-    page: i64,
-    filters: Option<&SearchFilters>,
-) -> Result<Option<SearchResponse>, String>
-where
-    // Boxed borrow-carrying future: a plain `-> Fut` bound cannot express
-    // the higher-ranked borrow a Fn over borrowed URLs needs (E0106/E0277).
-    F: for<'a> Fn(
-        &'a str,
-        &'a str,
-    ) -> Pin<Box<dyn Future<Output = Result<String, String>> + 'a + Send>>,
-{
-    for attempt in 0..3 {
-        // Why spi over the same transport too: a buvid3 ISSUED to the
-        // reqwest TLS class gets flagged server-side and every later
-        // request carrying it degrades — the anonymous lifecycle stays on
-        // one transport.
-        let spi_body = match fetch(&format!("{base}/x/frontend/finger/spi"), "").await {
-            Ok(b) => b,
-            Err(_) => return Ok(None),
-        };
-        let b3 = serde_json::from_str::<serde_json::Value>(&spi_body)
-            .ok()
-            .and_then(|v| {
-                v.pointer("/data/b_3")
-                    .and_then(|b| b.as_str())
-                    .map(str::to_string)
-            })
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| "Failed to parse buvid3 from spi response".to_string())?;
-        let cookie = format!("buvid3={b3}");
-
-        // Nav needs no cookie; same-transport fetch keeps the lifecycle
-        // uniform (mixin key derivation via wbi::mixin_key_from_nav_body).
-        let nav_body = match fetch(&format!("{base}/x/web-interface/nav"), "").await {
-            Ok(b) => b,
-            Err(_) => return Ok(None),
-        };
-        let nav: serde_json::Value = serde_json::from_str(&nav_body)
-            .map_err(|e| format!("Failed to parse nav response: {e}"))?;
-        let mixin_key = crate::utils::wbi::mixin_key_from_nav_body(&nav)?;
-
-        let query = signed_search_query(&mixin_key, keyword, page, filters)?;
-        // Why: form-encoding percent-encodes reserved characters (`&`,
-        // spaces) in signed params / keywords — same constraint as get_q,
-        // whose reqwest encoder does this implicitly.
-        let qs = url::form_urlencoded::Serializer::new(String::new())
-            .extend_pairs(query.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-            .finish();
-        let url = format!("{base}/x/web-interface/wbi/search/type?{qs}");
-
-        let body = match fetch(&url, &cookie).await {
-            Ok(b) => b,
-            Err(_) => return Ok(None),
-        };
-        let resp = parse_search_response(&body, page)?;
-        // Degrade markers: a `v_voucher` captcha challenge, or a page-0
-        // body for a page≥1 request (real responses echo the page back).
-        let degraded = body.contains("\"v_voucher\"") || (resp.page == 0 && page.max(1) >= 1);
-        if !degraded || attempt == 2 {
-            return Ok(Some(resp));
-        }
-        log::warn!(
-            "[BE] search_videos: anonymous response degraded (v_voucher/empty) — retrying with a fresh buvid3"
-        );
-    }
-    unreachable!("retry loop returns on its final iteration")
-}
-
-/// Page size of the popular-feed requests; 20 matches the search page's
-/// grid (the API accepts up to 50 per its docs).
-const POPULAR_PAGE_SIZE: i64 = 20;
-
-/// Fetches the popular (综合热门) video feed — the search page's default
-/// entry view before the first keyword search (bilibili-official behavior).
-///
-/// Works logged out (no WBI signing, no buvid3 — verified against the live
-/// API, unlike `wbi/search/type` this endpoint does not degrade anonymous
-/// reqwest requests). Logged-in users get a personalized ranking (cookie
-/// header rides `BiliApi` automatically).
-///
-/// Reuses the search DTO: `num_results` is 0 (the feed reports no total;
-/// this keeps the filter bar's result-count chip hidden) and `num_pages`
-/// is synthesized from `no_more` with "has next page" semantics.
-///
-/// Error codes: `ERR::RATE_LIMITED` (API -412 or HTTP 429),
-/// `ERR::API_ERROR` (other HTTP failures), or a freeform parse/API string.
-pub async fn fetch_popular_videos(app: &AppHandle, page: i64) -> Result<SearchResponse, String> {
-    log::info!("[BE] fetch_popular_videos: page={}", page.max(1));
-    let cookies = read_cookie(app)?.unwrap_or_default();
-    let header = build_cookie_header(&cookies);
-    let api = BiliApi::from_cookie_header(header)?;
-    let result = fetch_popular_videos_with(&api, page).await;
-    if let Err(e) = &result {
-        log::warn!("[BE] fetch_popular_videos: failed: {e}");
-    }
-    result
-}
-
-/// Transport-injectable core of [`fetch_popular_videos`] (test seam).
-async fn fetch_popular_videos_with(api: &BiliApi, page: i64) -> Result<SearchResponse, String> {
-    let page = page.max(1);
-    let response = api
-        .get_q(
-            "/x/web-interface/popular",
-            &[
-                ("ps", POPULAR_PAGE_SIZE.to_string()),
-                ("pn", page.to_string()),
-            ],
-        )
-        .await?;
-    let response_text = response
-        .text()
-        .await
-        .map_err(|e| format!("Failed to read popular response text: {e}"))?;
-    parse_popular_response(&response_text, page)
-}
-
-/// Parses and maps a `popular` response body into the frontend search DTO.
-fn parse_popular_response(response_text: &str, page: i64) -> Result<SearchResponse, String> {
-    let body: PopularApiResponse = serde_json::from_str(response_text)
-        .map_err(|e| format!("Failed to parse popular response: {e}. Response: {response_text}"))?;
-
-    if body.code == -412 {
-        return Err("ERR::RATE_LIMITED".into());
-    }
-    if body.code != 0 {
-        return Err(format!(
-            "Popular API error (code {}): {}",
-            body.code, body.message
-        ));
-    }
-
-    // `data` is absent only on error bodies; treat it as an empty page so a
-    // malformed-but-code-0 response degrades to "no recommendations"
-    // instead of an error screen (same policy as the search parser).
-    let data = body.data.unwrap_or_default();
-
-    Ok(SearchResponse {
-        page,
-        num_results: 0,
-        num_pages: if data.no_more { page } else { page + 1 },
-        entries: data
-            .list
-            .into_iter()
-            // Ad/interference rows carry an empty bvid (same filter as search).
-            .filter(|item| !item.bvid.is_empty())
-            .map(|item| SearchResultEntry {
-                title: item.title,
-                cover: normalize_cover_url(&item.pic),
-                bvid: item.bvid,
-                author: item.owner.name,
-                play: item.stat.view,
-                // Already integer seconds on this API (search sends "M:S").
-                duration: item.duration,
-                typeid: item.tid.to_string(),
-                typename: item.tname,
-                pubdate: item.pubdate,
-            })
-            .collect(),
-    })
-}
-
-/// Signed query for the home feed — web-home defaults from the API docs
-/// (fresh_type=4 = most relevant; ps=12 fills the featured grid once).
-fn signed_home_feed_query(mixin_key: &str) -> Vec<(String, String)> {
-    let mut params = std::collections::BTreeMap::from([
-        ("fresh_type".to_string(), "4".to_string()),
-        ("ps".to_string(), "12".to_string()),
-        ("fresh_idx".to_string(), "1".to_string()),
-        ("fresh_idx_1h".to_string(), "1".to_string()),
-        ("brush".to_string(), "1".to_string()),
-        ("fetch_row".to_string(), "1".to_string()),
-        ("web_location".to_string(), "1430650".to_string()),
-    ]);
-    let signature = crate::utils::wbi::generate_wbi_signature(&mut params, mixin_key);
-    // generate_wbi_signature already inserted wts (see signed_search_query).
-    let mut query: Vec<(String, String)> = params.into_iter().collect();
-    query.push(("w_rid".to_string(), signature.w_rid));
-    query
-}
-
-/// Parses a home-feed body into featured entries: keeps `goto == "av"`
-/// rows without `business_info` (drops live/ogv/ad rows), caps at 12.
-fn parse_home_feed_response(response_text: &str) -> Result<Vec<SearchResultEntry>, String> {
-    let body: crate::models::bilibili_api::HomeFeedApiResponse =
-        serde_json::from_str(response_text)
-            .map_err(|e| format!("Failed to parse home feed response: {e}"))?;
-    if body.code != 0 {
-        return Err(format!(
-            "Home feed API error (code {}): {}",
-            body.code, body.message
-        ));
-    }
-    let items = body.data.map(|d| d.item).unwrap_or_default();
-    Ok(items
-        .into_iter()
-        // Why: live/ogv/ad rows are not downloadable videos and this shelf
-        // feeds the same download-hand-off card grid as search/popular.
-        .filter(|i| i.goto == "av" && i.business_info.is_none())
-        .take(12)
-        .map(|i| SearchResultEntry {
-            bvid: i.bvid,
-            title: i.title,
-            cover: normalize_cover_url(&i.pic),
-            author: i.owner.map(|o| o.name).unwrap_or_default(),
-            play: i.stat.map(|s| s.view).unwrap_or(0),
-            duration: i.duration,
-            // feed/rcmd items carry no zone (tid/tname) — empty strings keep
-            // the existing ZoneBadge-hidden behavior.
-            typeid: String::new(),
-            typename: String::new(),
-            pubdate: i.pubdate,
-        })
-        .collect())
-}
-
-/// Fetches the personalized web-home recommendation feed for logged-in
-/// users. Decorative shelf: logged-out and ANY fetch failure return an
-/// empty vector (never an error) so the frontend can uniformly hide the
-/// section while the popular feed below keeps its own error handling.
-pub async fn fetch_home_recommendations(app: &AppHandle) -> Result<Vec<SearchResultEntry>, String> {
-    // Both steps below can fail (cache state inaccessible, client build);
-    // per the never-error contract they degrade to an empty shelf too.
-    let header = match read_cookie(app) {
-        Ok(cookies) => build_cookie_header(&cookies.unwrap_or_default()),
-        Err(e) => {
-            log::warn!("[BE] fetch_home_recommendations: failed to read cookies: {e}");
-            return Ok(Vec::new());
-        }
-    };
-    // Why: /x/web-interface/wbi/index/top/feed/rcmd is personalized only
-    // when logged in (SESSDATA cookie) — anonymous requests yield no
-    // recommendations, so skip the round-trip and return the empty shelf.
-    let logged_in = header
-        .split(';')
-        .any(|c| c.trim_start().starts_with("SESSDATA="));
-    if !logged_in {
-        return Ok(Vec::new());
-    }
-    log::info!("[BE] fetch_home_recommendations: fetching web-home feed");
-    let api = match BiliApi::from_cookie_header(header) {
-        Ok(api) => api,
-        Err(e) => {
-            log::warn!("[BE] fetch_home_recommendations: failed: {e}");
-            return Ok(Vec::new());
-        }
-    };
-    let result = fetch_home_recommendations_with(&api).await;
-    if let Err(e) = &result {
-        log::warn!("[BE] fetch_home_recommendations: failed: {e}");
-    }
-    Ok(result.unwrap_or_default())
-}
-
-/// Transport-injectable core of [`fetch_home_recommendations`] (test seam).
-async fn fetch_home_recommendations_with(api: &BiliApi) -> Result<Vec<SearchResultEntry>, String> {
-    let mixin_key = crate::utils::wbi::fetch_mixin_key(
-        &api.http,
-        &api.base,
-        (!api.cookie_header.is_empty()).then_some(&api.cookie_header),
-    )
-    .await?;
-    let query = signed_home_feed_query(&mixin_key);
-    let borrowed: Vec<(&str, String)> =
-        query.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
-    let response = api
-        .get_q("/x/web-interface/wbi/index/top/feed/rcmd", &borrowed)
-        .await?;
-    let response_text = response
-        .text()
-        .await
-        .map_err(|e| format!("Failed to read home feed response text: {e}"))?;
-    parse_home_feed_response(&response_text)
-}
-
-/// Origin of the suggest API (lives outside api.bilibili.com).
-const SUGGEST_BASE: &str = "https://s.search.bilibili.com";
-
-/// Fetches search keyword suggestions for a partial input.
-///
-/// Wraps `https://s.search.bilibili.com/main/suggest` (up to 10 keywords,
-/// CJK/pinyin aware). No login and no WBI signing required — the endpoint is
-/// open (verified against the live API). Suggestions are best-effort: a
-/// failed fetch returns an empty list so typing never surfaces an error.
-pub async fn search_suggest(app: &AppHandle, keyword: &str) -> Result<Vec<String>, String> {
-    let keyword = keyword.trim();
-    if keyword.is_empty() {
-        return Ok(Vec::new());
-    }
-    log::info!("[BE] search_suggest: keyword={:?}", keyword);
-
-    let cookies = read_cookie(app)?.unwrap_or_default();
-    let header = build_cookie_header(&cookies);
-    // Why: reuse the shared transport (UA/timeout/E2E override) but point it
-    // at the suggest origin; the cookie header rides along when logged in.
-    let api = BiliApi::from_cookie_header(header)?.with_base(SUGGEST_BASE.to_string());
-
-    search_suggest_with(&api, keyword).await
-}
-
-/// Transport-injectable core of [`search_suggest`] (test seam).
-async fn search_suggest_with(api: &BiliApi, keyword: &str) -> Result<Vec<String>, String> {
-    // Why: get_q percent-encodes the term (CJK/reserved chars) instead of
-    // format!-embedding raw bytes into the path.
-    let Ok(response) = api
-        .get_q("/main/suggest", &[("term", keyword.to_string())])
-        .await
-    else {
-        // Best-effort: any transport failure degrades to "no suggestions"
-        // instead of an error the page would surface mid-typing.
-        return Ok(Vec::new());
-    };
-    let text = response
-        .text()
-        .await
-        .map_err(|e| format!("Failed to read suggest response text: {e}"))?;
-    let body: SuggestApiResponse = serde_json::from_str(&text)
-        .map_err(|e| format!("Failed to parse suggest response: {e}. Response: {text}"))?;
-    if body.code != 0 {
-        return Ok(Vec::new());
-    }
-    Ok(body
-        .result
-        .map(|r| r.tag.into_iter().map(|t| t.value).collect())
-        .unwrap_or_default())
-}
-
-/// A bilibili hot-search (trending) keyword.
-///
-/// `keyword` is the value to feed back into a search; `show_name` is the
-/// display string (occasionally longer than the keyword).
-/// Why camelCase: this struct is the IPC wire format — the shape must match
-/// the TS `TrendingKeyword` interface
-/// (src/features/video-search/api/searchTrending.ts).
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TrendingKeyword {
-    pub keyword: String,
-    pub show_name: String,
-}
-
-/// How many trending keywords to request (the web dropdown shows 10).
-const TRENDING_LIMIT: u32 = 10;
-
-/// Raw body of `/x/web-interface/wbi/search/square`.
-#[derive(Deserialize)]
-struct SearchSquareResponse {
-    code: i64,
-    #[serde(default)]
-    data: Option<SearchSquareData>,
-}
-
-#[derive(Deserialize)]
-struct SearchSquareData {
-    #[serde(default)]
-    trending: Option<SearchSquareTrending>,
-}
-
-#[derive(Deserialize)]
-struct SearchSquareTrending {
-    #[serde(default)]
-    list: Vec<SearchSquareItem>,
-}
-
-#[derive(Deserialize)]
-struct SearchSquareItem {
-    keyword: String,
-    #[serde(default)]
-    show_name: Option<String>,
-}
-
-/// Fetches the bilibili hot-search (trending) keyword list.
-///
-/// Wraps the WBI-signed `GET /x/web-interface/wbi/search/square` endpoint
-/// (references/bilibili-API-collect/docs/search/hot.md). Works logged out —
-/// same transport/cookie posture as `search_suggest`. Best-effort like
-/// `search_suggest`: transport failures, mixin-key failures, and API-level
-/// errors degrade to an empty list instead of surfacing on the search page.
-pub async fn search_trending(app: &AppHandle) -> Result<Vec<TrendingKeyword>, String> {
-    log::info!("[BE] search_trending");
-    let cookies = read_cookie(app)?.unwrap_or_default();
-    let header = build_cookie_header(&cookies);
-    let api = BiliApi::from_cookie_header(header)?;
-    search_trending_with(&api).await
-}
-
-/// Transport-injectable core of [`search_trending`] (test seam).
-async fn search_trending_with(api: &BiliApi) -> Result<Vec<TrendingKeyword>, String> {
-    let mixin_key = match crate::utils::wbi::fetch_mixin_key(
-        &api.http,
-        &api.base,
-        (!api.cookie_header.is_empty()).then_some(&api.cookie_header),
-    )
-    .await
-    {
-        Ok(k) => k,
-        Err(e) => {
-            // Best-effort panel: no key → no list, never an error.
-            log::warn!("[BE] search_trending: mixin key fetch failed: {e}");
-            return Ok(Vec::new());
-        }
-    };
-
-    let mut params =
-        std::collections::BTreeMap::from([("limit".to_string(), TRENDING_LIMIT.to_string())]);
-    let signature = crate::utils::wbi::generate_wbi_signature(&mut params, &mixin_key);
-    // Why: generate_wbi_signature already inserts wts into `params`
-    // (src-tauri/src/utils/wbi.rs); only w_rid is appended — same pattern as
-    // signed_search_query. Sending wts twice makes wbi endpoints return
-    // v_voucher.
-    let mut query: Vec<(&str, String)> = params
-        .iter()
-        .map(|(k, v)| (k.as_str(), v.clone()))
-        .collect();
-    query.push(("w_rid", signature.w_rid));
-
-    let Ok(response) = api
-        .get_q("/x/web-interface/wbi/search/square", &query)
-        .await
-    else {
-        // Best-effort: any transport failure degrades to "no trending list".
-        return Ok(Vec::new());
-    };
-    let text = response
-        .text()
-        .await
-        .map_err(|e| format!("Failed to read trending response text: {e}"))?;
-    let body: SearchSquareResponse = serde_json::from_str(&text)
-        .map_err(|e| format!("Failed to parse trending response: {e}. Response: {text}"))?;
-    if body.code != 0 {
-        log::warn!("[BE] search_trending: API code {}", body.code);
-        return Ok(Vec::new());
-    }
-    Ok(body
-        .data
-        .and_then(|d| d.trending)
-        .map(|t| {
-            t.list
-                .into_iter()
-                .map(|i| TrendingKeyword {
-                    keyword: i.keyword.clone(),
-                    show_name: i.show_name.unwrap_or(i.keyword),
-                })
-                .collect()
-        })
-        .unwrap_or_default())
-}
-
-/// Outcome of a subtitle-list fetch (issue #872): the list itself, or the
-/// explicit "a valid login is required" signal from the player API.
-enum SubtitleListOutcome {
-    Subtitles(Vec<SubtitleDto>),
-    LoginRequired,
-}
-
-/// Total attempts for the subtitle list fetch: 1 try + 2 short retries.
-const SUBTITLE_LIST_MAX_ATTEMPTS: usize = 3;
-
-/// Base delay between subtitle-list attempts; grows linearly per attempt
-/// (1s, 2s) so tests exercising one retry stay fast.
-const SUBTITLE_LIST_RETRY_DELAY_SECS: u64 = 1;
-
-/// Fetches the subtitle list for a video part, retrying short-lived
-/// empty results (issue #872).
-///
-/// Bilibili's risk control intermittently serves `code == 0` with an
-/// empty `subtitles` array for logged-in sessions; the same request
-/// returns the full list seconds later. When the list comes back empty
-/// and the response does not flag `need_login_subtitle`, this retries a
-/// few times before giving up.
-///
-/// `need_login_subtitle: true` (or having no cookies at all) means the
-/// list would stay empty regardless of retries; that is reported as
-/// [`SubtitleListOutcome::LoginRequired`] so callers can tell it apart
-/// from a video that simply has no subtitles.
-///
-/// Hard failures (WBI key fetch, transport, JSON parse, non-zero API
-/// code) soft-fail to an empty list, matching the previous behavior.
-async fn fetch_subtitles_with_retry(api: &BiliApi, bvid: &str, cid: i64) -> SubtitleListOutcome {
-    log::info!(
-        "[BE] fetch_subtitles: starting for bvid={}, cid={}",
-        bvid,
-        cid
-    );
-
-    if api.cookie_header.is_empty() {
-        log::warn!(
-            "[BE] fetch_subtitles: no cookies available, \
-             subtitles require login"
-        );
-        return SubtitleListOutcome::LoginRequired;
-    }
-
-    let client = &api.http;
-    let cookie_header = api.cookie_header.clone();
-
-    // WBI-signed access. The unsigned `/x/player/v2` endpoint is
-    // unreliable: Bilibili's CDN returns stale cached responses that
-    // contain only a partial AI subtitle set. The signed `/wbi/v2`
-    // endpoint returns the full set in a single request.
-    let mixin_key =
-        match crate::utils::wbi::fetch_mixin_key(client, &api.base, Some(&cookie_header)).await {
-            Ok(k) => k,
-            Err(e) => {
-                log::error!("[BE] fetch_subtitles: failed to fetch WBI mixin key: {}", e);
-                return SubtitleListOutcome::Subtitles(Vec::new());
-            }
-        };
-
-    for attempt in 1..=SUBTITLE_LIST_MAX_ATTEMPTS {
-        // Why re-sign every attempt: wts is baked into the signature, so
-        // replaying the first attempt's signed query would resend a stale
-        // timestamp on retries.
-        let (id_key, id_val) = wbi_video_param(bvid);
-        let mut params = BTreeMap::from([
-            (id_key.to_string(), id_val),
-            ("cid".to_string(), cid.to_string()),
-        ]);
-        let signature = crate::utils::wbi::generate_wbi_signature(&mut params, &mixin_key);
-
-        // Why: generate_wbi_signature already inserts wts into `params`
-        // (src-tauri/src/utils/wbi.rs) and this query is built from `params`, so
-        // pushing wts again would send the pair twice; wbi endpoints return
-        // v_voucher when wts/w_rid are missing or wrong
-        // (references/bilibili-API-collect/docs/misc/sign/wbi.md)
-        let mut query: Vec<(&str, String)> = params
-            .iter()
-            .map(|(k, v)| (k.as_str(), v.clone()))
-            .collect();
-        query.push(("w_rid", signature.w_rid));
-
-        // Transport errors (send failure or non-2xx status) both soft-fail here.
-        let response = match api.get_q("/x/player/wbi/v2", &query).await {
-            Ok(resp) => resp,
-            Err(e) => {
-                log::error!("[BE] fetch_subtitles: request failed: {e}");
-                return SubtitleListOutcome::Subtitles(Vec::new());
-            }
-        };
-
-        let body: PlayerV2ApiResponse = match response.json().await {
-            Ok(b) => b,
-            Err(e) => {
-                log::error!("[BE] fetch_subtitles: failed to parse JSON: {}", e);
-                return SubtitleListOutcome::Subtitles(Vec::new());
-            }
-        };
-
-        if body.code != 0 {
-            log::error!(
-                "[BE] fetch_subtitles: API error code={}, \
-                 message={:?}",
-                body.code,
-                body.message
-            );
-            return SubtitleListOutcome::Subtitles(Vec::new());
-        }
-
-        // need_login_subtitle distinguishes "login required" from "no
-        // subtitles": retrying cannot help, so surface the signal instead
-        // of an indistinguishable empty list (issue #872).
-        if body
-            .data
-            .as_ref()
-            .and_then(|d| d.need_login_subtitle)
-            .unwrap_or(false)
-        {
-            log::warn!(
-                "[BE] fetch_subtitles: need_login_subtitle=true for \
-                 bvid={}, cid={}: a valid login is required",
-                bvid,
-                cid
-            );
-            return SubtitleListOutcome::LoginRequired;
-        }
-
-        let subtitles = body
-            .data
-            .and_then(|d| d.subtitle)
-            .and_then(|s| s.subtitles)
-            .unwrap_or_default();
-
-        if !subtitles.is_empty() {
-            log::info!(
-                "[BE] fetch_subtitles: retrieved {} subtitles for \
-                 bvid={}, cid={} (attempt {}/{})",
-                subtitles.len(),
-                bvid,
-                cid,
-                attempt,
-                SUBTITLE_LIST_MAX_ATTEMPTS
-            );
-            return SubtitleListOutcome::Subtitles(
-                subtitles
-                    .into_iter()
-                    .map(|item| {
-                        let is_ai = item.subtitle_url.contains("/ai_subtitle/");
-                        SubtitleDto {
-                            lan: item.lan,
-                            lan_doc: item.lan_doc,
-                            subtitle_url: item.subtitle_url,
-                            is_ai,
-                            ai_type: item.ai_type,
-                        }
-                    })
-                    .collect(),
-            );
-        }
-
-        if attempt < SUBTITLE_LIST_MAX_ATTEMPTS {
-            let delay = SUBTITLE_LIST_RETRY_DELAY_SECS * attempt as u64;
-            log::warn!(
-                "[BE] fetch_subtitles: attempt {}/{} returned an empty \
-                 list for bvid={}, cid={}; retrying in {}s",
-                attempt,
-                SUBTITLE_LIST_MAX_ATTEMPTS,
-                bvid,
-                cid,
-                delay
-            );
-            tokio::time::sleep(Duration::from_secs(delay)).await;
-        }
-    }
-
-    log::warn!(
-        "[BE] fetch_subtitles: empty list after {} attempts \
-         for bvid={}, cid={}",
-        SUBTITLE_LIST_MAX_ATTEMPTS,
-        bvid,
-        cid
-    );
-    SubtitleListOutcome::Subtitles(Vec::new())
-}
-
-/// Fetches available subtitles for a video part from the Player v2 API.
-///
-/// Vec-returning wrapper over [`fetch_subtitles_with_retry`] for callers
-/// that continue silently without subtitles (the download path): a
-/// login-required result degrades to an empty vector, already logged by
-/// the inner function.
-///
-/// - Uses `/x/player/wbi/v2` with WBI signature + Cookie authentication;
-///   retries short-lived empty lists (issue #872).
-/// - Requires login (SESSDATA cookie) to retrieve subtitle data.
-/// - Determines if subtitle is AI-generated via the URL path containing
-///   `/ai_subtitle/`.
-pub(crate) async fn fetch_subtitles(api: &BiliApi, bvid: &str, cid: i64) -> Vec<SubtitleDto> {
-    match fetch_subtitles_with_retry(api, bvid, cid).await {
-        SubtitleListOutcome::Subtitles(subs) => subs,
-        SubtitleListOutcome::LoginRequired => Vec::new(),
-    }
-}
-
-/// Fetches available subtitles for a specific video part.
-///
-/// Used for lazy loading when user opens the subtitle accordion in the UI.
-///
-/// # Arguments
-///
-/// * `app` - Tauri application handle for cookie cache access
-/// * `bvid` - Bilibili video ID (BV identifier)
-/// * `cid` - Content ID
-///
-/// # Returns
-///
-/// Returns a list of available subtitles with language info and URLs.
-/// Returns an empty vector if no subtitles are available or on error.
-///
-/// # Errors
-///
-/// Returns `ERR::SUBTITLE_LOGIN_REQUIRED` when Bilibili reports that a
-/// valid login is required to view subtitles (`need_login_subtitle`, or
-/// no cookies at all) — distinguishing it from a video that simply has
-/// no subtitles (issue #872).
-///
-/// Uses the WBI-signed [`fetch_subtitles_with_retry`], which returns the
-/// full subtitle set in a single request, retrying short-lived empty lists.
-pub async fn fetch_subtitles_for_part(
-    app: &AppHandle,
-    bvid: &str,
-    cid: i64,
-) -> Result<Vec<SubtitleDto>, String> {
-    log::info!(
-        "[BE] fetch_subtitles_for_part: requesting \
-         subtitles for bvid={}, cid={}",
-        bvid,
-        cid
-    );
-    let cookies = read_cookie(app)?.unwrap_or_default();
-    let api = BiliApi::from_cookies(&cookies)?;
-    let subtitles = match fetch_subtitles_with_retry(&api, bvid, cid).await {
-        SubtitleListOutcome::Subtitles(subs) => subs,
-        SubtitleListOutcome::LoginRequired => {
-            return Err("ERR::SUBTITLE_LOGIN_REQUIRED".to_string());
-        }
-    };
-
-    log::info!(
-        "[BE] fetch_subtitles_for_part: received {} subtitles",
-        subtitles.len()
-    );
-    Ok(subtitles)
-}
-
-/// Fetches available video and audio qualities for a specific part.
-///
-/// Used for lazy loading when parts are rendered in the UI
-/// (virtual scrolling optimization).
-///
-/// # Supported Formats
-///
-/// - **DASH format**: Returns both video and audio quality lists when streams are separated
-/// - **durl format**: Returns video quality only when audio is embedded, audio quality list is empty
-///
-/// # Arguments
-///
-/// * `app` - Tauri application handle for cookie cache access
-/// * `bvid` - Bilibili video ID (BV identifier)
-/// * `cid` - Content ID
-///
-/// # Returns
-///
-/// Returns `(video_qualities, audio_qualities, audio_absent)` tuple:
-/// - `video_qualities` - List of available video qualities
-/// - `audio_qualities` - List of available audio qualities (empty for durl format)
-/// - `audio_absent` - True when the source video has no audio track at all
-///   (DASH manifest with video streams but `audio: null`, issue #446) —
-///   distinct from durl format where audio is embedded in the file
-pub async fn fetch_part_qualities(
-    app: &AppHandle,
-    bvid: &str,
-    cid: i64,
-) -> Result<(Vec<Quality>, Vec<Quality>, bool), String> {
-    log::info!(
-        "[BE] fetch_part_qualities: requesting qualities for bvid={}, cid={}",
-        bvid,
-        cid
-    );
-    let cookies = read_cookie(app)?.unwrap_or_default();
-    let api = BiliApi::from_cookies(&cookies)?;
-    fetch_part_qualities_with(&api, bvid, cid).await
-}
-
-/// Transport-injectable core of [`fetch_part_qualities`] (test seam).
-async fn fetch_part_qualities_with(
-    api: &BiliApi,
-    bvid: &str,
-    cid: i64,
-) -> Result<(Vec<Quality>, Vec<Quality>, bool), String> {
-    let details = fetch_video_details(api, bvid, cid).await?;
-    let data = details.data.ok_or("ERR::NO_STREAM")?;
-
-    // DASH format: separate video and audio streams
-    if let Some(dash) = data.dash {
-        let selectable_audio = dash.selectable_audio();
-        let video_qualities = convert_qualities(&dash.video, video_quality_rank);
-        let audio_qualities = convert_qualities(&selectable_audio, audio_quality_rank);
-        // Silent source (issue #446): video streams exist but the manifest
-        // carries no audio track at all.
-        let audio_absent = !dash.video.is_empty() && selectable_audio.is_empty();
-        log::info!(
-            "[BE] fetch_part_qualities: received {} video qualities, {} audio qualities (audio_absent={})",
-            video_qualities.len(),
-            audio_qualities.len(),
-            audio_absent
-        );
-        return Ok((video_qualities, audio_qualities, audio_absent));
-    }
-
-    // durl format: audio is embedded in video, derive qualities from
-    // support_formats
-    if let Some(formats) = data.support_formats {
-        let video_qualities: Vec<Quality> = formats
-            .iter()
-            .map(|f| Quality {
-                id: f.quality,
-                codecid: 0,
-                quality: first_non_empty(&[&f.new_description, &f.display_desc, &f.description])
-                    .unwrap_or_else(|| quality_to_string(&f.quality)),
-            })
-            .collect();
-        // durl format has no separate audio stream (it is embedded)
-        return Ok((video_qualities, vec![], false));
-    }
-
-    Err("ERR::NO_STREAM".to_string())
-}
-
-/// Timeout (seconds) for a single subtitle download request.
-///
-/// Subtitle payloads are small, but Bilibili's CDN occasionally stalls and
-/// holds the connection open. Without a cap the request hangs indefinitely,
-/// which surfaces to the user as a frozen download. The retry layer
-/// (`download_subtitle_with_retry`) still handles transient failures.
-const SUBTITLE_DOWNLOAD_TIMEOUT_SECS: u64 = 30;
-
-/// Downloads a subtitle and saves it in SRT format.
-///
-/// Fetches BCC format JSON subtitle from Bilibili, converts to SRT format,
-/// and saves to the specified path.
-///
-/// # Processing Flow
-///
-/// 1. Add "https:" prefix if URL starts with "//"
-/// 2. Download BCC format JSON via HTTP request
-/// 3. Parse JSON and convert to `BccSubtitle` struct
-/// 4. Convert BCC format to SRT format
-/// 5. Write to file
-///
-/// # Arguments
-///
-/// * `client` - HTTP client for requests
-/// * `subtitle_url` - BCC subtitle JSON URL (may start with "//")
-/// * `output_path` - Path to save the SRT file
-/// * `max_duration_secs` - Optional video duration cap (seconds). Cues whose
-///   `to` exceeds this are clamped during SRT conversion (see [`bcc_to_srt`]).
-/// * `progress` - Per-track byte accounting fed with this track's bytes
-/// * `lan` - Language code identifying this track in `progress`
-///
-/// # Errors
-///
-/// Returns errors in the following cases:
-/// - URL parse failure (malformed subtitle URL)
-/// - Download failure
-/// - Non-success HTTP response
-/// - JSON parse failure
-/// - File write failure
-async fn download_subtitle<R: tauri::Runtime>(
-    client: &Client,
-    subtitle_url: &str,
-    output_path: &std::path::Path,
-    max_duration_secs: Option<f64>,
-    progress: &SubtitleTracks<R>,
-    lan: &str,
-) -> Result<(), String> {
-    let url = if subtitle_url.starts_with("//") {
-        format!("https:{}", subtitle_url)
-    } else {
-        subtitle_url.to_string()
-    };
-
-    // Pre-parse with the url crate so a malformed subtitle URL fails here
-    // with a precise error (raw URL + parser reason) instead of an opaque
-    // reqwest "builder error" at send() time. Passing the parsed `Url`
-    // also skips reqwest's own equivalent parse step.
-    let parsed_url = url::Url::parse(&url).map_err(|e| {
-        log::warn!(
-            "[BE] download_subtitle: URL parse failed for '{}': {}",
-            url,
-            e
-        );
-        format!("Failed to parse subtitle URL '{}': {}", url, e)
-    })?;
-
-    // Why Referer: Bilibili's CDN gates the subtitle file behind a
-    // bilibili.com referer like every other endpoint; yt-dlp sends it on
-    // both the list request and this download (issue #872).
-    let mut response = client
-        .get(parsed_url)
-        .header(header::REFERER, REFERER)
-        // Why: the shared client auto-decompresses gzip/brotli, which drops
-        // Content-Length and rescales chunk bytes; identity keeps the byte
-        // accounting exact (issue #989).
-        .header(header::ACCEPT_ENCODING, "identity")
-        .timeout(Duration::from_secs(SUBTITLE_DOWNLOAD_TIMEOUT_SECS))
-        .send()
-        .await
-        .map_err(|e| format!("Failed to download subtitle '{}': {}", url, e))?;
-
-    if !response.status().is_success() {
-        return Err(format!("HTTP error {} for '{}'", response.status(), url));
-    }
-
-    progress.set_total(lan, response.content_length()).await;
-
-    let mut body = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|e| format!("Failed to download subtitle '{}': {}", url, e))?
-    {
-        progress.add(lan, chunk.len() as u64).await;
-        body.extend_from_slice(&chunk);
-    }
-
-    let bcc: crate::models::bilibili_api::BccSubtitle = serde_json::from_slice(&body)
-        .map_err(|e| format!("Failed to parse subtitle JSON: {}", e))?;
-
-    let srt_content = crate::utils::subtitle::bcc_to_srt(&bcc, max_duration_secs);
-
-    tokio::fs::write(output_path, srt_content)
-        .await
-        .map_err(|e| format!("Failed to write subtitle file: {}", e))?;
-    progress.finish(lan).await;
-
-    Ok(())
-}
-
-#[derive(Default, Clone, Copy)]
-struct TrackBytes {
-    downloaded: u64,
-    total: Option<u64>,
-}
-
-// Why: the total stays None until every track has a Content-Length — a
-// partial sum would show a false percentage mid-download, and the frontend's
-// monotonic clamp would lock it in (issue #989).
-fn track_sums(tracks: &[(String, TrackBytes)]) -> (u64, Option<u64>) {
-    let mut downloaded = 0u64;
-    let mut total = Some(0u64);
-    for (_, track) in tracks {
-        downloaded += track.downloaded;
-        total = total.and_then(|sum| track.total.map(|t| sum + t));
-    }
-    (downloaded, total)
-}
-
-pub(crate) struct SubtitleTracks<R: tauri::Runtime> {
-    emits: crate::emits::Emits<R>,
-    tracks: tokio::sync::Mutex<Vec<(String, TrackBytes)>>,
-}
-
-impl<R: tauri::Runtime> SubtitleTracks<R> {
-    pub(crate) fn new(app: AppHandle<R>, download_id: &str) -> Self {
-        Self {
-            emits: crate::emits::Emits::new(app, download_id.to_string(), None),
-            tracks: tokio::sync::Mutex::new(Vec::new()),
-        }
-    }
-
-    pub(crate) async fn start(&self) {
-        self.emits.set_stage("subtitle").await;
-    }
-
-    pub(crate) async fn reset(&self, lans: impl IntoIterator<Item = String>) {
-        *self.tracks.lock().await = lans
-            .into_iter()
-            .map(|lan| (lan, TrackBytes::default()))
-            .collect();
-    }
-
-    pub(crate) async fn begin(&self, lan: &str) {
-        self.edit_track(lan, |track| track.downloaded = 0).await;
-    }
-
-    pub(crate) async fn set_total(&self, lan: &str, total: Option<u64>) {
-        self.sync_total(lan, |track| track.total = total).await;
-    }
-
-    pub(crate) async fn add(&self, lan: &str, bytes: u64) {
-        let (downloaded, _) = self
-            .edit_track(lan, |track| track.downloaded += bytes)
-            .await;
-        self.emits.update_progress(downloaded);
-    }
-
-    pub(crate) async fn finish(&self, lan: &str) {
-        // Why: a track served without Content-Length never learns its total;
-        // on finish its downloaded size becomes the total so the aggregate
-        // can resolve (issue #989).
-        self.sync_total(lan, |track| {
-            track.total.get_or_insert(track.downloaded);
-        })
-        .await;
-    }
-
-    pub(crate) async fn stop(&self) {
-        self.emits.stop().await;
-    }
-
-    async fn edit_track(
-        &self,
-        lan: &str,
-        edit: impl FnOnce(&mut TrackBytes),
-    ) -> (u64, Option<u64>) {
-        let mut tracks = self.tracks.lock().await;
-        if let Some((_, track)) = tracks.iter_mut().find(|(l, _)| l == lan) {
-            edit(track);
-        }
-        track_sums(&tracks)
-    }
-
-    async fn sync_total(&self, lan: &str, edit: impl FnOnce(&mut TrackBytes)) {
-        let (_, total) = self.edit_track(lan, edit).await;
-        if let Some(total) = total {
-            self.emits.update_total(total).await;
-        }
-    }
-
-    #[cfg(test)]
-    async fn sums(&self) -> (u64, Option<u64>) {
-        track_sums(&self.tracks.lock().await)
-    }
-}
-
-/// Downloads a subtitle with exponential backoff retry.
-///
-/// Retries up to [`MAX_RETRIES`] times when Bilibili's CDN returns stale
-/// cached responses. The delay increases exponentially: 2s, 4s, 8s, 16s, 32s.
-/// On each failed attempt, the output file is deleted to avoid leaving
-/// partial files before proceeding to the next attempt.
-///
-/// # Arguments
-///
-/// * `client` - HTTP client used for the request
-/// * `subtitle_url` - BCC subtitle JSON URL (may start with "//")
-/// * `output_path` - Output path for the converted SRT file
-/// * `max_duration_secs` - Optional video duration cap forwarded to
-///   [`download_subtitle`] for SRT clamping.
-/// * `progress` - Per-track byte accounting fed with this track's bytes
-/// * `lan` - Language code identifying this track in `progress`
-///
-/// # Returns
-///
-/// Returns `Ok(())` if the download and SRT conversion succeed.
-///
-/// # Errors
-///
-/// Returns `Err(String)` with the last error message if all retry attempts
-/// fail. Maximum retry count is [`MAX_RETRIES`] (default: 3).
-async fn download_subtitle_with_retry<R: tauri::Runtime>(
-    client: &Client,
-    subtitle_url: &str,
-    output_path: &std::path::Path,
-    max_duration_secs: Option<f64>,
-    progress: &SubtitleTracks<R>,
-    lan: &str,
-) -> Result<(), String> {
-    const MAX_RETRIES: usize = 3;
-    const BASE_DELAY_SECS: u64 = 2;
-
-    for attempt in 0..MAX_RETRIES {
-        // Why: each attempt re-fetches from byte 0 — without this, a failed
-        // attempt's bytes would stay summed into the aggregate (issue #989).
-        progress.begin(lan).await;
-        match download_subtitle(
-            client,
-            subtitle_url,
-            output_path,
-            max_duration_secs,
-            progress,
-            lan,
-        )
-        .await
-        {
-            Ok(()) => return Ok(()),
-            Err(e) => {
-                let _ = tokio::fs::remove_file(output_path).await;
-                if attempt + 1 < MAX_RETRIES {
-                    let delay = BASE_DELAY_SECS * 2u64.pow(attempt as u32);
-                    log::warn!(
-                        "[BE] download_subtitle_with_retry: attempt \
-                         {}/{} failed for {}: {}. Retrying in {}s",
-                        attempt + 1,
-                        MAX_RETRIES,
-                        output_path.display(),
-                        e,
-                        delay,
-                    );
-                    tokio::time::sleep(Duration::from_secs(delay)).await;
-                } else {
-                    log::error!(
-                        "[BE] download_subtitle_with_retry: all {} \
-                         attempts exhausted for {}: {}",
-                        MAX_RETRIES,
-                        output_path.display(),
-                        e,
-                    );
-                }
-            }
-        }
-    }
-
-    Err(format!(
-        "Failed after {} retries for {}",
-        MAX_RETRIES,
-        output_path.display(),
-    ))
-}
-
-/// Normalizes a bilibili subtitle code for matching: AI prefix stripped,
-/// Chinese variants resolved to their script (simplified → zh-Hans,
-/// traditional → zh-Hant), other region suffixes dropped ("en-US" → "en").
-/// Mirrors the frontend's normalizeLan so fixed-list picks ("zh-Hans")
-/// match the API's actual codes ("zh-CN", "ai-zh") on parts the frontend
-/// never fetched.
-fn normalize_lan(lan: &str) -> &str {
-    let base = lan.strip_prefix("ai-").unwrap_or(lan);
-    match base {
-        "zh" | "zh-CN" | "zh-Hans" => "zh-Hans",
-        "zh-Hant" | "zh-TW" | "zh-HK" => "zh-Hant",
-        _ => base.split_once('-').map_or(base, |(head, _)| head),
-    }
-}
-
-/// Resolves the selection into concrete language codes this part
-/// actually has. Explicit picks come first in their priority order, each
-/// expanded to the matching tracks (exact code first, else the normalized
-/// form — "zh-Hans" covers "zh-CN" and "ai-zh") with manual tracks before
-/// AI ones. The "*" wildcard then appends any remaining tracks, manual
-/// before AI. Hard-sub burns the first entry, so this order decides the
-/// burned language.
-fn expand_subtitle_wildcard(selected_lans: &[String], subs: &[SubtitleDto]) -> Vec<String> {
-    let mut resolved: Vec<String> = Vec::new();
-    for sel in selected_lans.iter().filter(|l| **l != "*") {
-        let mut matched: Vec<&SubtitleDto> = subs.iter().filter(|s| s.lan == *sel).collect();
-        if matched.is_empty() {
-            let norm = normalize_lan(sel);
-            matched = subs
-                .iter()
-                .filter(|s| normalize_lan(&s.lan) == norm)
-                .collect();
-        }
-        matched.sort_by_key(|s| s.is_ai);
-        for m in matched {
-            if !resolved.contains(&m.lan) {
-                resolved.push(m.lan.clone());
-            }
-        }
-    }
-    if !selected_lans.iter().any(|l| l == "*") {
-        return resolved;
-    }
-    // Manual tracks before AI ones so hard-sub's first-pick stays deterministic.
-    let mut fill: Vec<&SubtitleDto> = subs.iter().filter(|s| !resolved.contains(&s.lan)).collect();
-    fill.sort_by_key(|s| s.is_ai);
-    resolved.extend(fill.into_iter().map(|s| s.lan.clone()));
-    resolved
-}
-
-/// Prepares subtitle merge mode based on user subtitle options.
-///
-/// Downloads selected subtitles and returns the appropriate merge mode for
-/// ffmpeg. Converts BCC JSON subtitles to SRT format and saves them as
-/// temporary files.
-///
-/// # Retry Strategy
-///
-/// Subtitle downloads execute up to 3 outer-loop attempts:
-/// 1. Download each subtitle in parallel using current URLs (each with
-///    3 exponential-backoff retries via [`download_subtitle_with_retry`])
-/// 2. If any subtitles fail, re-fetch fresh URLs from the API
-/// 3. Re-download only the failed subtitles using the new URLs
-///
-/// When the same URL fails repeatedly due to stale CDN cache data,
-/// re-fetching from the API provides URLs from a different CDN node,
-/// improving the success rate.
-///
-/// # Arguments
-///
-/// * `subtitle_opts` - User subtitle selection (mode and language codes)
-/// * `cookies` - Cookie entries for authentication
-/// * `bvid` - Bilibili video ID
-/// * `cid` - Content ID
-/// * `download_id` - Unique identifier used for temporary file names
-/// * `lib_path` - Output directory for temporary subtitle files
-/// * `duration_secs` - Optional video duration (seconds) used to clamp
-///   out-of-range subtitle timestamps during SRT conversion.
-///
-/// # Returns
-///
-/// Returns a `(MergeMode, language_labels, failed_labels)` tuple:
-/// - `MergeMode::None` - Subtitles disabled, none selected, or no matching subtitles found
-/// - `MergeMode::SoftSub` - Soft subtitle mode (supports multiple languages)
-/// - `MergeMode::HardSub` - Hard subtitle mode (burned-in, single language only)
-/// - `language_labels` - Display names (`lan_doc`) of successfully downloaded subtitles
-/// - `failed_labels` - Display names of subtitles that failed all 3 outer attempts
-///
-/// # Errors
-///
-/// Client construction happens in `download_video_impl` before this is
-/// called, so this step never fails on its own. When the caller drops the
-/// future (stream failure or cancel), the "subtitle" entry last emitted
-/// stays in the frontend's progress slice until the failed download is
-/// cleared.
-#[allow(clippy::too_many_arguments)]
-async fn prepare_subtitle_mode<R: tauri::Runtime>(
-    app: &AppHandle<R>,
-    api: &BiliApi,
-    subtitle_opts: &Option<SubtitleOptions>,
-    bvid: &str,
-    cid: i64,
-    download_id: &str,
-    lib_path: &Path,
-    duration_secs: Option<f64>,
-) -> Result<(crate::handlers::ffmpeg::MergeMode, Vec<String>, Vec<String>), String> {
-    use crate::handlers::ffmpeg::{MergeMode, SubtitleMergeOptions};
-    use crate::utils::subtitle::lan_to_iso639;
-
-    let sub_opts = match subtitle_opts {
-        Some(opts) if opts.mode != "off" && !opts.selected_lans.is_empty() => opts,
-        _ => return Ok((MergeMode::None, vec![], vec![])),
-    };
-
-    // Initial subtitles from frontend or API
-    let mut initial_subs: Vec<SubtitleDto> = if !sub_opts.subtitles.is_empty() {
-        log::info!(
-            "[BE] prepare_subtitle_mode: using {} subtitles from frontend",
-            sub_opts.subtitles.len()
-        );
-        sub_opts
-            .subtitles
-            .iter()
-            .map(|s| SubtitleDto {
-                lan: s.lan.clone(),
-                lan_doc: s.lan_doc.clone(),
-                subtitle_url: s.subtitle_url.clone(),
-                is_ai: s.is_ai,
-                ai_type: None,
-            })
-            .collect()
-    } else {
-        let subs = fetch_subtitles(api, bvid, cid).await;
-        log::info!(
-            "[BE] prepare_subtitle_mode: fetched {} subtitles from API",
-            subs.len()
-        );
-        subs
-    };
-
-    let mut subtitle_files: Vec<SubtitleMergeOptions> = Vec::new();
-    let mut language_labels: Vec<String> = Vec::new();
-    let mut remaining_lans: Vec<String> = sub_opts.selected_lans.clone();
-
-    // Why resolve + reorder: subtitle_files (and hard-sub's burned pick)
-    // follow initial_subs order, which is API order for backend-fetched
-    // parts. The resolved selection puts explicit picks (the hard-sub
-    // priority list) first, so sorting by its positions keeps the burned
-    // language deterministic; normalization also maps fixed-list picks
-    // ("zh-Hans") onto the API's actual codes ("zh-CN", "ai-zh").
-    let resolved = expand_subtitle_wildcard(&remaining_lans, &initial_subs);
-    if resolved != remaining_lans {
-        log::info!(
-            "[BE] prepare_subtitle_mode: resolved {} selection(s) to {} language(s): {:?}",
-            remaining_lans.len(),
-            resolved.len(),
-            resolved
-        );
-        remaining_lans = resolved;
-    }
-    initial_subs.sort_by_key(|s| {
-        remaining_lans
-            .iter()
-            .position(|l| *l == s.lan)
-            .unwrap_or(usize::MAX)
-    });
-
-    const MAX_OUTER_ATTEMPTS: usize = 3;
-
-    let mut tracker: Option<Arc<SubtitleTracks<R>>> = None;
-
-    for attempt in 0..MAX_OUTER_ATTEMPTS {
-        if remaining_lans.is_empty() {
-            break;
-        }
-
-        let subs_for_attempt: Vec<SubtitleDto> = if attempt == 0 {
-            initial_subs
-                .iter()
-                .filter(|s| remaining_lans.contains(&s.lan))
-                .cloned()
-                .collect()
-        } else {
-            log::warn!(
-                "[BE] prepare_subtitle_mode: attempt {}/{}: \
-                 re-fetching URLs for {} failed subtitle(s)",
-                attempt + 1,
-                MAX_OUTER_ATTEMPTS,
-                remaining_lans.len(),
-            );
-            let fresh = fetch_subtitles(api, bvid, cid).await;
-            fresh
-                .into_iter()
-                .filter(|s| remaining_lans.contains(&s.lan))
-                .collect()
-        };
-
-        if subs_for_attempt.is_empty() {
-            log::warn!(
-                "[BE] prepare_subtitle_mode: no subtitles found \
-                 for remaining languages: {:?}",
-                remaining_lans
-            );
-            break;
-        }
-        // Emit a "subtitle" progress stage so the frontend can surface that
-        // the subtitle download is running. Why only here: the stage exists
-        // once a selected language really is on this part (a batch "all
-        // languages" selection learns that from the fetch above), so a part
-        // without subtitles never flashes a 0% column (issue #1003).
-        // Why created once: retry rounds keep the bytes already accumulated
-        // by succeeded tracks; a retrying track is re-zeroed by begin()
-        // instead (issue #989).
-        let tracks = match tracker.clone() {
-            Some(tracks) => tracks,
-            None => {
-                let tracks = Arc::new(SubtitleTracks::new(app.clone(), download_id));
-                tracks.start().await;
-                tracks
-                    .reset(subs_for_attempt.iter().map(|s| s.lan.clone()))
-                    .await;
-                tracker = Some(tracks.clone());
-                tracks
-            }
-        };
-
-        let futures: Vec<_> = subs_for_attempt
-            .into_iter()
-            .map(|sub| {
-                let srt_path = lib_path.join(format!("temp_sub_{download_id}_{}.srt", sub.lan));
-                let client = api.http.clone();
-                let tracks = tracks.clone();
-                async move {
-                    let result = download_subtitle_with_retry(
-                        &client,
-                        &sub.subtitle_url,
-                        &srt_path,
-                        duration_secs,
-                        &tracks,
-                        &sub.lan,
-                    )
-                    .await;
-                    (sub.lan, sub.lan_doc, srt_path, result)
-                }
-            })
-            .collect();
-
-        let results = futures::future::join_all(futures).await;
-
-        let mut failed_lans = Vec::new();
-        for (lan, lan_doc, srt_path, result) in results {
-            match result {
-                Ok(()) => {
-                    subtitle_files.push(SubtitleMergeOptions {
-                        path: srt_path,
-                        language: lan_to_iso639(&lan).to_string(),
-                        title: lan_doc.clone(),
-                    });
-                    language_labels.push(lan_doc);
-                }
-                Err(e) => {
-                    log::warn!(
-                        "[BE] prepare_subtitle_mode: failed to \
-                         download subtitle {}: {}",
-                        lan,
-                        e
-                    );
-                    failed_lans.push(lan);
-                }
-            }
-        }
-
-        remaining_lans = failed_lans;
-        if remaining_lans.is_empty() {
-            break;
-        }
-    }
-
-    // Why: stop() not complete() — complete() would force 100% and switch
-    // the frontend stage to "complete" even when tracks failed; stop() ends
-    // the subtitle entry preserving real progress (see Emits::stop).
-    if let Some(tracks) = tracker {
-        tracks.stop().await;
-    }
-
-    if subtitle_files.is_empty() {
-        log::warn!("[BE] prepare_subtitle_mode: all subtitle downloads failed");
-    }
-
-    // Resolve display names for languages that failed all outer attempts
-    let failed_labels: Vec<String> = remaining_lans
-        .iter()
-        .filter_map(|lan| {
-            initial_subs
-                .iter()
-                .find(|s| s.lan == *lan)
-                .map(|s| s.lan_doc.clone())
-        })
-        .collect();
-
-    if !failed_labels.is_empty() {
-        log::warn!(
-            "[BE] prepare_subtitle_mode: {} subtitle(s) failed: {:?}",
-            failed_labels.len(),
-            failed_labels
-        );
-    }
-
-    if subtitle_files.is_empty() {
-        return Ok((MergeMode::None, vec![], failed_labels));
-    }
-
-    let mode = match sub_opts.mode.as_str() {
-        "hard" => subtitle_files
-            .into_iter()
-            .next()
-            .map(MergeMode::HardSub)
-            .unwrap_or(MergeMode::None),
-        _ => MergeMode::SoftSub(subtitle_files),
-    };
-    Ok((mode, language_labels, failed_labels))
-}
-
-// ============================================================================
-// Bangumi Handlers
-// ============================================================================
-
-/// Fetches bangumi (anime/series) episode metadata from Bilibili.
-///
-/// Retrieves comprehensive information for a bangumi episode including title,
-/// all available episodes, quality options, and VIP/preview status.
-///
-/// # Arguments
-///
-/// * `app` - Tauri application handle for accessing cookie cache and settings
-/// * `ep_id` - Bangumi episode ID (e.g., 3051843)
-///
-/// # Returns
-///
-/// Returns a `Video` struct containing:
-/// - Episode title and metadata
-/// - List of all episodes in the series
-/// - Quality options (may be limited for non-VIP users)
-/// - VIP and preview status flags
-///
-/// # Errors
-///
-/// Returns an error if:
-/// - Episode is not found (`ERR::BANGUMI_NOT_FOUND`)
-/// - Episode requires VIP membership (`ERR::BANGUMI_VIP_ONLY`)
-/// - Episode is region restricted (`ERR::BANGUMI_REGION_RESTRICTED`)
-/// - Episode is copyright restricted (`ERR::BANGUMI_COPYRIGHT_RESTRICTED`)
-/// - Access is denied (`ERR::BANGUMI_ACCESS_DENIED`)
-/// - API request fails (`ERR::API_ERROR`)
-pub async fn fetch_bangumi_info(app: &AppHandle, ep_id: i64) -> Result<Video, String> {
-    log::info!(
-        "[BE] fetch_bangumi_info: requesting bangumi info for ep_id={}",
-        ep_id
-    );
-
-    let cookies = read_cookie(app)?.unwrap_or_default();
-    let cookie_header = build_cookie_header(&cookies);
-    let is_limited_quality = cookie_header.is_empty();
-
-    let api = BiliApi::from_cookie_header(cookie_header)?;
-    let body: BangumiSeasonApiResponse = api
-        .get(&format!("/pgc/view/web/season?ep_id={}", ep_id))
-        .await?
-        .json()
-        .await
-        .map_err(|e| format!("Failed to parse bangumi response: {}", e))?;
-
-    validate_bangumi_response(body.code, &body.message)?;
-
-    let result = body
-        .result
-        .ok_or_else(|| "ERR::BANGUMI_NOT_FOUND".to_string())?;
-
-    let settings = settings::get_settings(app).await.ok();
-
-    bangumi_season_to_video(
-        &result,
-        ep_id,
-        settings
-            .as_ref()
-            .and_then(|s| s.title_replacements.as_deref()),
-        settings
-            .as_ref()
-            .and_then(|s| s.omit_duplicate_part_title)
-            .unwrap_or(true),
-        is_limited_quality,
-    )
-}
-
-fn bangumi_season_to_video(
-    result: &crate::models::bilibili_api::BangumiSeasonResult,
-    ep_id: i64,
-    replacements: Option<&[crate::models::settings::TitleReplacement]>,
-    omit_duplicate: bool,
-    is_limited_quality: bool,
-) -> Result<Video, String> {
-    use crate::utils::sanitize::{apply_title_replacements, resolve_duplicate_titles};
-
-    // Find the target episode and use its AID as BVID placeholder
-    let target_ep = result
-        .episodes
-        .iter()
-        .find(|ep| ep.id == ep_id)
-        .ok_or_else(|| "ERR::BANGUMI_NOT_FOUND".to_string())?;
-
-    // Note: We don't block VIP-only episodes (status=13) here because
-    // VIP members can still access them. The playurl API will return
-    // DASH data for VIP users, and ERR::BANGUMI_NO_DASH for non-VIP users.
-    // Each VideoPart keeps its status field for UI reference.
-    // Convert episodes to VideoParts
-    let mut parts: Vec<VideoPart> = result
-        .episodes
-        .iter()
-        .enumerate()
-        .map(|(idx, ep)| {
-            let original_part = if ep.long_title.is_empty() {
-                ep.title.clone()
-            } else {
-                format!("{} {}", ep.title, ep.long_title).trim().to_string()
-            };
-            let sanitized_part = apply_title_replacements(&original_part, replacements);
-            VideoPart {
-                cid: ep.cid,
-                page: (idx + 1) as i32,
-                part: original_part,
-                sanitized_part: Some(sanitized_part),
-                default_title: String::new(),
-                raw_title: String::new(),
-                duration: ep.duration / 1000, // Convert ms to seconds
-                thumbnail: Thumbnail {
-                    url: ep.cover.clone(),
-                },
-                video_qualities: vec![],
-                audio_qualities: vec![],
-                subtitles: vec![],
-                ep_id: Some(ep.id),
-                status: Some(ep.status),
-                aid: Some(ep.aid),
-                is_preview: None, // Will be set when fetching qualities
-            }
-        })
-        .collect();
-
-    // Duplicate part names always get index suffixes — formerly the
-    // autoRenameDuplicates setting, now unconditional.
-    let sanitized_titles: Vec<String> = parts
-        .iter()
-        .filter_map(|p| p.sanitized_part.as_ref())
-        .cloned()
-        .collect();
-    let resolved_titles = resolve_duplicate_titles(&sanitized_titles);
-    // Apply resolved titles back to sanitized_part
-    let mut resolved_iter = resolved_titles.into_iter();
-    for part in parts.iter_mut() {
-        if part.sanitized_part.is_some() {
-            part.sanitized_part = resolved_iter.next();
-        }
-    }
-
-    // Apply title replacement to main title
-    let sanitized_title = apply_title_replacements(&result.title, replacements);
-
-    fill_default_part_titles(&mut parts, &sanitized_title, &result.title, omit_duplicate);
-
-    Ok(Video {
-        title: sanitized_title,
-        bvid: format!("av{}", target_ep.aid), // Use AID as identifier
-        parts,
-        is_limited_quality,
-        content_type: "bangumi".to_string(),
-        ep_id: Some(ep_id),
-        season_title: Some(result.title.clone()),
-        owner_name: None,
-        owner_face: None,
-        pubdate: None,
-        view_count: None,
-        reply_count: None,
-        favorite_count: None,
-    })
-}
-
-/// Fetches bangumi player result for quality selection.
-///
-/// Returns raw player result containing either DASH or durl format.
-/// Used to determine download format for bangumi content.
-///
-/// # Arguments
-///
-/// * `cookies` - Cookie entries for authentication
-/// * `ep_id` - Bangumi episode ID
-/// * `cid` - Content ID
-///
-/// # Returns
-///
-/// Returns raw player result containing DASH or durl stream data.
-///
-/// # Errors
-///
-/// Returns errors in the following cases:
-/// - Network request failure
-/// - Non-success HTTP status
-/// - API errors (`ERR::BANGUMI_NOT_FOUND`, `ERR::BANGUMI_ACCESS_DENIED`, etc.)
-/// - Neither DASH nor durl available (`ERR::BANGUMI_NO_DASH`)
-async fn fetch_bangumi_player_result(
-    api: &BiliApi,
-    ep_id: i64,
-    cid: i64,
-) -> Result<BangumiPlayerResult, String> {
-    let response = api
-        .get(&format!(
-            "/pgc/player/web/playurl?ep_id={}&cid={}&qn={}&fnval={}&fnver=0&fourk=1",
-            ep_id, cid, PLAYURL_QN, PLAYURL_FNVAL
-        ))
-        .await?;
-
-    let body: BangumiPlayerApiResponse = response
-        .json()
-        .await
-        .map_err(|e| format!("Failed to parse bangumi playurl response: {}", e))?;
-
-    validate_bangumi_response(body.code, &body.message)?;
-
-    let result = body
-        .result
-        .ok_or_else(|| "ERR::API_ERROR No result field".to_string())?;
-
-    let has_dash = result.dash.is_some();
-    let has_durl = result.durls.as_ref().is_some_and(|d| !d.is_empty());
-
-    if !has_dash && !has_durl {
-        return Err("ERR::BANGUMI_NO_DASH".into());
-    }
-
-    Ok(result)
-}
-
-/// Converts a [`BangumiPlayerResult`] into the [`XPlayerApiResponse`] shape
-/// used by the DASH download flow.
-///
-/// Pure transformation with no HTTP, so it is directly unit-testable and is
-/// shared by both the initial fetch in [`download_video`] (see issue #485) and
-/// the refetch path in [`fetch_bangumi_details_for_download`]. Reusing the
-/// already-fetched result on the initial bangumi DASH path eliminates the
-/// duplicate playurl request.
-///
-/// # Errors
-///
-/// Returns `ERR::BANGUMI_DURL_NOT_SUPPORTED` when `result.dash` is `None`.
-/// Callers must route durl-format results to `download_bangumi_durl` before
-/// reaching this function.
-fn bangumi_player_result_to_xplayer(
-    result: BangumiPlayerResult,
-) -> Result<XPlayerApiResponse, String> {
-    match result.dash {
-        Some(dash) => Ok(XPlayerApiResponse {
-            code: 0,
-            message: "success".to_string(),
-            data: Some(XPlayerApiResponseData {
-                dash: Some(dash),
-                durl: None,
-                support_formats: None,
-                quality: None,
-            }),
-        }),
-        None => Err("ERR::BANGUMI_DURL_NOT_SUPPORTED".into()),
-    }
-}
-
-/// Fetches bangumi stream URLs for download (DASH format only).
-///
-/// Returns `XPlayerApiResponse` for compatibility with existing download flow.
-/// This function only supports DASH format. For durl format (MP4),
-/// the `download_video` function handles it separately.
-///
-/// # Arguments
-///
-/// * `cookies` - Cookie entries for authentication
-/// * `ep_id` - Bangumi episode ID
-/// * `cid` - Content ID
-///
-/// # Returns
-///
-/// Returns `XPlayerApiResponse` containing DASH data.
-///
-/// # Errors
-///
-/// Returns errors in the following cases:
-/// - Failed to fetch player result
-/// - Only durl format available (`ERR::BANGUMI_DURL_NOT_SUPPORTED`)
-async fn fetch_bangumi_details_for_download(
-    api: &BiliApi,
-    ep_id: i64,
-    cid: i64,
-) -> Result<XPlayerApiResponse, String> {
-    let result = fetch_bangumi_player_result(api, ep_id, cid).await?;
-    bangumi_player_result_to_xplayer(result)
-}
-
-/// Fresh signed stream URLs obtained by re-calling the playurl API on retry.
-///
-/// Bilibili CDN URLs carry a signature that expires after 120 minutes. When a
-/// segment download fails on retry (attempt > 1), the originally captured URL
-/// may have expired. This struct holds the re-fetched URLs so the retry uses a
-/// fresh signature instead of replaying the same stale URL.
-struct FreshDashUrls {
-    video_url: String,
-    video_backup_urls: Option<Vec<String>>,
-    audio_url: String,
-    audio_backup_urls: Option<Vec<String>>,
-}
-
-/// Refetch context passed into `download_audio_with_fallback` so the primary
-/// audio closure can re-fetch fresh signed URLs on retry (attempt > 1).
-///
-/// `audio_quality` is the resolved quality id of the primary stream (None when
-/// the user did not pick one and best-available was used). `video_quality` is
-/// not needed for an audio-only refetch, so it is omitted; `refetch_dash_urls`
-/// is called with -1 (best) for the video slot, whose result is discarded.
-/// `api` carries the transport (client + origin + cookie) for refetches.
-struct AudioRefetchCtx {
-    api: BiliApi,
-    bvid: String,
-    cid: i64,
-    ep_id: Option<i64>,
-    audio_quality: Option<i32>,
-}
-
-/// Re-fetches fresh signed DASH stream URLs from the playurl API.
-///
-/// Dispatches by `ep_id.is_some()`: bangumi uses
-/// `fetch_bangumi_details_for_download`, regular videos use
-/// `fetch_video_details`. Both normalize to `XPlayerApiResponse` with a `dash`
-/// field, so the same selection logic applies. The caller resolves the same
-/// quality pair it originally selected (requested video quality + resolved
-/// audio quality). On error, callers fall back to the stale captured URL
-/// (see the retry closures) rather than aborting the retry loop.
-async fn refetch_dash_urls(
-    api: &BiliApi,
-    codec_priority: crate::utils::codec::VideoCodecPriority,
-    bvid: &str,
-    cid: i64,
-    ep_id: Option<i64>,
-    video_quality: i32,
-    audio_quality: Option<i32>,
-) -> Result<FreshDashUrls, String> {
-    log::info!(
-        "[BE] refetch_dash_urls: refreshing signed DASH URLs (ep_id={:?}, cid={}, vq={}, aq={:?})",
-        ep_id,
-        cid,
-        video_quality,
-        audio_quality
-    );
-    let details = if let Some(ep) = ep_id {
-        fetch_bangumi_details_for_download(api, ep, cid).await?
-    } else {
-        fetch_video_details(api, bvid, cid).await?
-    };
-    let data = details
-        .data
-        .ok_or_else(|| "refetch_dash_urls: playurl response has no data".to_string())?;
-    let dash = data
-        .dash
-        .ok_or_else(|| "refetch_dash_urls: playurl response has no dash".to_string())?;
-
-    // Reuse the same codec-aware stream selection as the initial download so
-    // a retry picks the same codec (keeps the merged output consistent).
-    // `video_quality` is the resolved quality, so scoping to it mirrors the
-    // initial download's per-quality codec selection.
-    let (streams_for_selection, _) =
-        select_streams_by_codec_priority_with(codec_priority, &dash.video, Some(video_quality));
-    let (video_url, video_backup_urls, _) =
-        select_stream_url(&streams_for_selection, Some(video_quality))?;
-    // Silent sources carry no audio list — selecting would fail the whole
-    // refetch and cost the video side its fresh URL (issue #446). The audio
-    // fields are simply unused by the silent download path.
-    let selectable_audio = dash.selectable_audio();
-    let (audio_url, audio_backup_urls) = if selectable_audio.is_empty() {
-        (String::new(), None)
-    } else {
-        let resolved_audio_quality = audio_quality
-            .unwrap_or_else(|| best_audio_quality_id(&selectable_audio).unwrap_or(30280));
-        let (url, backups, _) = select_stream_url(&selectable_audio, Some(resolved_audio_quality))?;
-        (url, backups)
-    };
-    Ok(FreshDashUrls {
-        video_url,
-        video_backup_urls,
-        audio_url,
-        audio_backup_urls,
-    })
-}
-
-/// Re-fetches a fresh signed durl URL (MP4 / single-stream format) from the playurl API.
-///
-/// durl takes two structurally different shapes that must be handled separately:
-/// - Regular videos: `data.durl` (flat list of `DurlSegment`).
-/// - Bangumi: `result.durls` (per-quality nested entries; `fetch_bangumi_details_for_download`
-///   rejects durl, so we read `fetch_bangumi_player_result` directly here).
-///
-/// Re-selects the first segment (durl format has a single combined stream).
-async fn refetch_durl_url(
-    api: &BiliApi,
-    bvid: &str,
-    cid: i64,
-    ep_id: Option<i64>,
-) -> Result<(String, Option<Vec<String>>), String> {
-    log::info!(
-        "[BE] refetch_durl_url: refreshing signed durl URL (ep_id={:?}, cid={})",
-        ep_id,
-        cid
-    );
-    if let Some(ep) = ep_id {
-        let result = fetch_bangumi_player_result(api, ep, cid).await?;
-        let durls = result
-            .durls
-            .as_ref()
-            .filter(|d| !d.is_empty())
-            .ok_or_else(|| "refetch_durl_url: bangumi has no durls".to_string())?;
-        let entry = durls
-            .first()
-            .ok_or_else(|| "refetch_durl_url: empty durls".to_string())?;
-        let seg = entry
-            .durl
-            .first()
-            .ok_or_else(|| "refetch_durl_url: empty durl".to_string())?;
-        let backup = seg
-            .backup_url
-            .as_ref()
-            .map(|u| u.iter().map(|s| s.to_string()).collect());
-        Ok((seg.url.clone(), backup))
-    } else {
-        // fnval=0 keeps the response on the durl format even for
-        // audio-stripped DASH videos (issue #446), so a fresh muxed URL is
-        // always available here.
-        let details = fetch_video_details_with_fnval(api, bvid, cid, 0).await?;
-        let data = details
-            .data
-            .ok_or_else(|| "refetch_durl_url: no data".to_string())?;
-        let durl = data
-            .durl
-            .as_ref()
-            .filter(|d| !d.is_empty())
-            .ok_or_else(|| "refetch_durl_url: no durl".to_string())?;
-        let seg = durl
-            .first()
-            .ok_or_else(|| "refetch_durl_url: empty durl".to_string())?;
-        let backup = seg
-            .backup_url
-            .as_ref()
-            .map(|u| u.iter().map(|s| s.to_string()).collect());
-        Ok((seg.url.clone(), backup))
-    }
-}
-
-/// Fetches available video and audio qualities for a bangumi episode part.
-///
-/// Used for lazy-loading quality options when a specific part is rendered
-/// in the UI (virtual scrolling optimization).
-///
-/// # Arguments
-///
-/// * `app` - Tauri application handle for accessing cookie cache
-/// * `ep_id` - Bangumi episode ID
-/// * `cid` - Content ID for the specific video part
-///
-/// # Returns
-///
-/// Returns a tuple containing:
-/// - `video_qualities`: Vector of available video quality options
-/// - `audio_qualities`: Vector of available audio quality options (empty for durl format)
-/// - `is_preview`: Optional boolean indicating if this is a preview-only episode
-///
-/// # Errors
-///
-/// Returns an error if:
-/// - API request fails
-/// - Response parsing fails
-/// - No stream data is available
-pub async fn fetch_bangumi_part_qualities(
-    app: &AppHandle,
-    ep_id: i64,
-    cid: i64,
-) -> Result<(Vec<Quality>, Vec<Quality>, Option<bool>), String> {
-    log::info!(
-        "[BE] fetch_bangumi_part_qualities: requesting qualities for ep_id={}, cid={}",
-        ep_id,
-        cid
-    );
-    let cookies = read_cookie(app)?.unwrap_or_default();
-    let api = BiliApi::from_cookies(&cookies)?;
-    fetch_bangumi_part_qualities_with(&api, ep_id, cid).await
-}
-
-/// Transport-injectable core of [`fetch_bangumi_part_qualities`] (test seam).
-async fn fetch_bangumi_part_qualities_with(
-    api: &BiliApi,
-    ep_id: i64,
-    cid: i64,
-) -> Result<(Vec<Quality>, Vec<Quality>, Option<bool>), String> {
-    let result = fetch_bangumi_player_result(api, ep_id, cid).await?;
-
-    let is_preview = result.is_preview.map(|v| v == 1);
-
-    // Try DASH format first
-    if let Some(dash) = &result.dash {
-        let selectable_audio = dash.selectable_audio();
-        let video_qualities = convert_qualities(&dash.video, video_quality_rank);
-        let audio_qualities = convert_qualities(&selectable_audio, audio_quality_rank);
-        log::info!(
-            "[BE] fetch_bangumi_part_qualities: received {} video qualities, {} audio qualities",
-            video_qualities.len(),
-            audio_qualities.len()
-        );
-        return Ok((video_qualities, audio_qualities, is_preview));
-    }
-
-    // Fall back to durl format (MP4 direct URL)
-    // In durl format, audio is embedded in the video file, so no separate audio qualities
-    if let Some(durls) = &result.durls {
-        let video_qualities: Vec<Quality> = durls
-            .iter()
-            .filter(|entry| !entry.durl.is_empty())
-            .map(|entry| Quality {
-                id: entry.quality,
-                codecid: 7, // AVC for MP4 format
-                quality: quality_to_string(&entry.quality),
-            })
-            .collect();
-
-        // Return empty audio qualities for durl format (audio is embedded)
-        return Ok((video_qualities, vec![], is_preview));
-    }
-
-    // Should not reach here as fetch_bangumi_player_result validates data presence
-    Err("ERR::BANGUMI_NO_DASH".into())
-}
-
-// ============================================================================
-// Short URL Expansion
-// ============================================================================
-
-/// Expands a b23.tv short URL to its full bilibili.com URL.
-///
-/// This function follows HTTP redirects to resolve the final URL.
-/// Used to convert short URLs like `https://b23.tv/BV1xx411c7XD` to
-/// full URLs like `https://www.bilibili.com/video/BV1xx411c7XD`.
-///
-/// # Arguments
-///
-/// * `url` - The b23.tv short URL to expand
-///
-/// # Returns
-///
-/// Returns the final URL after following all redirects.
-///
-/// # Errors
-///
-/// Returns `ERR::SHORT_URL_EXPAND` if:
-/// - The HTTP request fails
-/// - The redirect limit (5) is exceeded
-/// - Network issues occur
-///
-/// # Example
-///
-/// Why: expand_short_url follows a live b23.tv redirect over the network; doctests
-/// run in CI (rust-test job) and must not hit external services
-/// ```ignore
-/// let full_url = expand_short_url("https://b23.tv/abc123".to_string()).await?;
-/// assert!(full_url.starts_with("https://www.bilibili.com/video/"));
-/// ```
-pub async fn expand_short_url(url: String) -> Result<String, String> {
-    // Build a client with redirect policy for short URL expansion
-    let client = Client::builder()
-        .user_agent(USER_AGENT)
-        .redirect(reqwest::redirect::Policy::limited(5))
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| format!("ERR::SHORT_URL_EXPAND: failed to build client: {}", e))?;
-
-    expand_short_url_with(client, url).await
-}
-
-/// Redirect-following expansion over an injected client so wiremock tests
-/// can exercise the redirect chain against a local server.
-async fn expand_short_url_with(client: Client, url: String) -> Result<String, String> {
-    let response = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("ERR::SHORT_URL_EXPAND: {}", e))?;
-
-    Ok(response.url().to_string())
 }
