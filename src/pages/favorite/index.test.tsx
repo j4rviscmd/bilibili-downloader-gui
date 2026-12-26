@@ -246,7 +246,7 @@ describe('FavoriteContent', () => {
     expect(screen.queryByText(/folder-selector/)).not.toBeInTheDocument()
     expect(screen.queryByText('favorite.refresh')).not.toBeInTheDocument()
 
-    await user.click(screen.getByTestId('batch-queue-clear'))
+    await user.click(screen.getByTestId('toggle-1'))
 
     expect(screen.queryByTestId('batch-queue-bar')).not.toBeInTheDocument()
     expect(screen.getByText(/folder-selector/)).toBeInTheDocument()

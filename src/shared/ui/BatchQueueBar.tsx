@@ -6,14 +6,13 @@ import {
   TooltipTrigger,
 } from '@/shared/animate-ui/radix/tooltip'
 import { Button } from '@/shared/ui/button'
-import { Download, X } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 type Props = {
   count: number
   allSelected: boolean
   onToggleAll: () => void
-  onClear: () => void
   onAdd: () => void
 }
 
@@ -21,7 +20,6 @@ export function BatchQueueBar({
   count,
   allSelected,
   onToggleAll,
-  onClear,
   onAdd,
 }: Props) {
   const { t } = useTranslation()
@@ -58,16 +56,6 @@ export function BatchQueueBar({
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        data-testid="batch-queue-clear"
-        aria-label={t('batchQueue.clear_selection')}
-        title={t('batchQueue.clear_selection')}
-        onClick={onClear}
-      >
-        <X />
-      </Button>
       <Button size="sm" data-testid="batch-queue-add" onClick={onAdd}>
         <Download size={16} />
         {t('batchQueue.add_to_queue')}

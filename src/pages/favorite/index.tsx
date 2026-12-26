@@ -132,7 +132,6 @@ export function FavoriteContent() {
             count={selection.selectedKeys.length}
             allSelected={selection.allSelected}
             onToggleAll={selection.toggleAll}
-            onClear={selection.clear}
             onAdd={handleAdd}
           />
         ) : (
