@@ -5,6 +5,7 @@ import { setVideo, useVideoInfo, VideoInfoProvider } from '@/features/video'
 import { deselectAll, initPartInputs } from '@/features/video/model/inputSlice'
 import type { Video } from '@/features/video/types'
 import { mockInvoke, renderWithProviders } from '@/test/test-utils'
+import { platform, type Platform } from '@tauri-apps/plugin-os'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { act } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -645,6 +646,24 @@ describe('BatchSettingsBar', () => {
       false,
     )
     expect(claimed.defaultPrevented).toBe(true)
+  })
+
+  it.each<[Platform, string]>([
+    ['linux', 'Ctrl'],
+    ['macos', '⌘'],
+  ])('hints the %s-native modifier for select-all', (os, mod) => {
+    seed([false, false])
+    vi.mocked(platform).mockReturnValue(os)
+    try {
+      renderBar()
+
+      const selectAll = screen.getByRole('button', {
+        name: 'video.select_all',
+      })
+      expect(within(selectAll).getByText(mod)).toBeInTheDocument()
+    } finally {
+      vi.mocked(platform).mockReturnValue('linux')
+    }
   })
 
   it('ignores select-all while another page is active', () => {

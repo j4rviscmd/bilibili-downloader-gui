@@ -6,6 +6,7 @@ import {
   TooltipTrigger,
 } from '@/shared/animate-ui/radix/tooltip'
 import { Button } from '@/shared/ui/button'
+import { platform } from '@tauri-apps/plugin-os'
 import { Download } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -23,10 +24,9 @@ export function BatchQueueBar({
   onAdd,
 }: Props) {
   const { t } = useTranslation()
-  // Why: navigator.platform is deprecated; matches the userAgent check in
-  // src/features/settings/ui/sections/GeneralSection.tsx.
-  const isMac =
-    typeof navigator !== 'undefined' && /Mac/i.test(navigator.userAgent)
+  // Why: platform() reads the OS plugin's injected global synchronously
+  // (window.__TAURI_OS_PLUGIN_INTERNALS__) — no IPC command, no capability.
+  const isMac = platform() === 'macos'
   const selectAllMod = isMac ? '⌘' : 'Ctrl'
   return (
     <div className="flex items-center gap-2" data-testid="batch-queue-bar">

@@ -132,7 +132,6 @@ pub use utils::wbi;
 /// - `patch_settings`: Partially updates application settings (field patch)
 /// - `update_lib_path`: Updates library storage path and moves ffmpeg
 /// - `get_current_lib_path`: Returns the current library path
-/// - `get_os`: Returns the current operating system identifier
 ///
 /// **File Operations:**
 /// - `reveal_in_folder`: Reveals a file in the system file manager
@@ -200,7 +199,6 @@ pub fn run() {
             patch_settings,
             update_lib_path,
             get_current_lib_path,
-            get_os,
             get_app_info,
             get_history,
             add_history_entry,
@@ -1001,22 +999,6 @@ async fn get_current_lib_path(app: AppHandle) -> Result<String, String> {
         .to_str()
         .map(|s| s.to_string())
         .ok_or_else(|| "Failed to convert lib path to string".to_string())
-}
-
-/// Returns the current operating system identifier.
-///
-/// This command provides a normalized OS string that the frontend can use
-/// for platform-specific logic.
-///
-/// # Returns
-///
-/// Returns one of: "windows", "macos", "linux", or other OS identifiers
-/// as defined by Rust's `std::env::consts::OS`.
-#[tauri::command]
-async fn get_os() -> String {
-    // Returns a normalized OS string used by frontend validation logic
-    // std::env::consts::OS already returns one of: "windows", "macos", "linux", etc.
-    std::env::consts::OS.to_string()
 }
 
 /// Aggregated application and environment information.
