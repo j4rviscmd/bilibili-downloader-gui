@@ -18,6 +18,7 @@ import {
   cancelDownload,
   cancelParentDownloads,
   clearFinishedQueueItems,
+  enqueueBatch,
   enqueueSession,
   removeQueueItems,
   updateQueueItem,
@@ -99,6 +100,16 @@ function aggregate(parentId: string) {
   else if (statuses.every((s) => s === 'done')) next = 'done'
   else if (statuses.includes('cancelled')) next = 'cancelled'
   store.dispatch(updateQueueItem({ downloadId: parentId, status: next }))
+}
+
+function batchItem(videoId: string, page: number) {
+  return {
+    videoId,
+    page,
+    cid: null,
+    title: `title-${videoId}`,
+    thumbnailUrl: null,
+  }
 }
 
 beforeEach(() => {
@@ -216,6 +227,22 @@ describe('cancelDownload', () => {
     await store.dispatch(cancelDownload(childId))
     expect(queue().find((i) => i.downloadId === childId)?.status).toBe('done')
   })
+
+  it('finalizes a resolving part without payload as cancelled', async () => {
+    await store.dispatch(enqueueBatch([batchItem('BVa', 1)]))
+    const part = queue().find((i) => i.kind === 'part')!
+    store.dispatch(
+      updateQueueStatus({ downloadId: part.downloadId, status: 'running' }),
+    )
+    mockInvoke.mockResolvedValueOnce(false)
+    await store.dispatch(cancelDownload(part.downloadId))
+    const cancelled = queue().find((i) => i.downloadId === part.downloadId)
+    expect(cancelled?.status).toBe('cancelled')
+    expect(cancelled?.payload).toBeUndefined()
+    expect(queue().find((i) => i.downloadId === part.parentId)?.status).toBe(
+      'cancelled',
+    )
+  })
 })
 
 describe('aggregate: per-part cancel must not cascade to the session', () => {
@@ -269,6 +296,31 @@ describe('aggregate: per-part cancel must not cascade to the session', () => {
   })
 })
 
+describe('aggregate: mixed-status children', () => {
+  it('error outranks a pending sibling and stamps completion only once the session settles', () => {
+    const parentId = seedSession('BV1', [101, 102])
+    store.dispatch(
+      updateQueueStatus({
+        downloadId: `${parentId}-p1`,
+        status: 'error',
+        errorMessage: 'x',
+      }),
+    )
+    let parent = queue().find((i) => i.downloadId === parentId)!
+    expect(parent.status).toBe('error')
+    // The sibling is still queued: stamping here would freeze the elapsed
+    // timer at the first failure for the rest of the session.
+    expect(parent.completedAtMs).toBeUndefined()
+
+    store.dispatch(
+      updateQueueStatus({ downloadId: `${parentId}-p2`, status: 'done' }),
+    )
+    parent = queue().find((i) => i.downloadId === parentId)!
+    expect(parent.status).toBe('error')
+    expect(parent.completedAtMs).toBeGreaterThan(0)
+  })
+})
+
 describe('enqueueSession accumulation', () => {
   it('keeps settled same-video sessions — clearing is manual only', async () => {
     // Verification decision: /downloads' Finished section accumulates for
@@ -284,6 +336,122 @@ describe('enqueueSession accumulation', () => {
       store.getState().queue.filter((i) => i.kind === 'parent'),
     ).toHaveLength(2)
   })
+})
+
+describe('enqueueBatch', () => {
+  it('creates one parent and one target part per item in list order', async () => {
+    const items = [
+      batchItem('BVa', 1),
+      batchItem('BVb', 2),
+      batchItem('BVc', 3),
+    ]
+    await store.dispatch(enqueueBatch(items))
+    const parents = queue().filter((i) => i.kind === 'parent')
+    expect(parents.map((p) => p.videoId)).toEqual(items.map((i) => i.videoId))
+    expect(queue()).toHaveLength(items.length * 2)
+    parents.forEach((parent, i) => {
+      const part = queue().find((p) => p.parentId === parent.downloadId)!
+      expect(parent).toMatchObject({
+        title: items[i].title,
+        thumbnailUrl: null,
+        status: 'pending',
+      })
+      expect(part).toMatchObject({
+        kind: 'part',
+        downloadId: `${parent.downloadId}-p1`,
+        videoId: items[i].videoId,
+        title: items[i].title,
+        thumbnailUrl: null,
+        partIndex: 1,
+        status: 'pending',
+        expectedStages: { audioStage: true, mergeStage: true },
+        target: { videoId: items[i].videoId, page: items[i].page, cid: null },
+        enqueuedAtMs: parent.enqueuedAtMs,
+      })
+      expect(part.payload).toBeUndefined()
+      expect(part.cid).toBeUndefined()
+    })
+  })
+
+  it('keeps a known cid on the target only', async () => {
+    await store.dispatch(
+      enqueueBatch([
+        {
+          videoId: 'BVw',
+          page: 4,
+          cid: 42,
+          title: 'W',
+          thumbnailUrl: null,
+        },
+      ]),
+    )
+    const part = queue().find((i) => i.kind === 'part')!
+    expect(part.target).toEqual({ videoId: 'BVw', page: 4, cid: 42 })
+    expect(part.cid).toBeUndefined()
+  })
+
+  it('skips items whose videoId+page is already active', async () => {
+    await store.dispatch(
+      enqueueSession({
+        videoId: 'BVa',
+        videoTitle: 't',
+        parts: [spec(2, 102)],
+      }),
+    )
+    const { added, skipped } = await store
+      .dispatch(enqueueBatch([batchItem('BVa', 2), batchItem('BVa', 1)]))
+      .unwrap()
+    expect({ added, skipped }).toEqual({ added: 1, skipped: 1 })
+    const targets = queue().filter((i) => i.kind === 'part' && i.target)
+    expect(targets.map((i) => i.target)).toEqual([
+      { videoId: 'BVa', page: 1, cid: null },
+    ])
+  })
+
+  it.each(['pending', 'running', 'cancelling'] as const)(
+    'skips an unresolved target that is already %s',
+    async (status) => {
+      await store.dispatch(enqueueBatch([batchItem('BVb', 3)]))
+      const part = queue().find((i) => i.kind === 'part')!
+      store.dispatch(updateQueueStatus({ downloadId: part.downloadId, status }))
+      const { added, skipped } = await store
+        .dispatch(enqueueBatch([batchItem('BVb', 3)]))
+        .unwrap()
+      expect({ added, skipped }).toEqual({ added: 0, skipped: 1 })
+      expect(queue().filter((i) => i.kind === 'parent')).toHaveLength(1)
+    },
+  )
+
+  it('dedups within the batch and reports counts', async () => {
+    const { added, skipped } = await store
+      .dispatch(
+        enqueueBatch([
+          batchItem('BVa', 1),
+          batchItem('BVa', 1),
+          batchItem('BVb', 1),
+        ]),
+      )
+      .unwrap()
+    expect({ added, skipped }).toEqual({ added: 2, skipped: 1 })
+    const parents = queue().filter((i) => i.kind === 'parent')
+    expect(parents.map((p) => p.videoId)).toEqual(['BVa', 'BVb'])
+  })
+
+  it.each(['done', 'error', 'cancelled'] as const)(
+    'does not skip a matching item when the existing part is %s',
+    async (status) => {
+      seedSession('BVa', [1], [status])
+      await store.dispatch(enqueueBatch([batchItem('BVb', 2)]))
+      const targetPart = queue().find((i) => i.kind === 'part' && i.target)!
+      store.dispatch(
+        updateQueueStatus({ downloadId: targetPart.downloadId, status }),
+      )
+      const { added, skipped } = await store
+        .dispatch(enqueueBatch([batchItem('BVa', 1), batchItem('BVb', 2)]))
+        .unwrap()
+      expect({ added, skipped }).toEqual({ added: 2, skipped: 0 })
+    },
+  )
 })
 
 describe('completedAtMs stamping', () => {

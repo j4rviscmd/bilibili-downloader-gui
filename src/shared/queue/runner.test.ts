@@ -4,17 +4,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import settingsReducer, { setSettings } from '@/features/settings/settingsSlice'
 import downloadStatusReducer from '@/shared/downloadStatus/downloadStatusSlice'
 import progressReducer from '@/shared/progress/progressSlice'
+import { toast } from '@/shared/ui/toast'
 import { mockInvoke } from '@/test/test-utils'
 import queueReducer, {
   cancelDownload,
   cancelParentDownloads,
+  enqueueBatch,
   enqueueSession,
   updateQueueItem,
 } from './queueSlice'
 import {
   clampConcurrency,
   createQueueRunner,
+  type PartResolver,
   type QueueRunnerStore,
+  type ResolvedPart,
 } from './runner'
 import type { DownloadPartPayload } from './types'
 
@@ -29,6 +33,10 @@ vi.mock('@/i18n', () => ({
       `${key}${opts ? `:${JSON.stringify(opts)}` : ''}`,
   },
 }))
+
+const resolveNone: PartResolver = async () => {
+  throw new Error('unexpected resolve')
+}
 
 type TestStore = ReturnType<typeof createTestStore>
 
@@ -139,10 +147,14 @@ describe('createQueueRunner', () => {
     enqueueTwoPartSession('BVb', 10)
 
     const executed: number[] = []
-    createQueueRunner(async (p) => {
-      executed.push(p.cid)
-      return `/out/${p.cid}.mp4`
-    }, asRunnerStore).start()
+    createQueueRunner(
+      async (p) => {
+        executed.push(p.cid)
+        return `/out/${p.cid}.mp4`
+      },
+      asRunnerStore,
+      resolveNone,
+    ).start()
     await settle()
 
     expect(executed).toEqual([1, 2, 10, 11])
@@ -159,10 +171,14 @@ describe('createQueueRunner', () => {
   it('a per-part ERR::CANCELLED rejection skips the part and continues', async () => {
     enqueueTwoPartSession('BVa', 1)
 
-    createQueueRunner(async (p) => {
-      if (p.cid === 1) throw new Error('ERR::CANCELLED')
-      return `/out/${p.cid}.mp4`
-    }, asRunnerStore).start()
+    createQueueRunner(
+      async (p) => {
+        if (p.cid === 1) throw new Error('ERR::CANCELLED')
+        return `/out/${p.cid}.mp4`
+      },
+      asRunnerStore,
+      resolveNone,
+    ).start()
     await settle()
 
     const first = items().find((i) => i.kind === 'part' && i.cid === 1)!
@@ -179,15 +195,21 @@ describe('createQueueRunner', () => {
     enqueueTwoPartSession('BVa', 1)
     enqueueTwoPartSession('BVb', 10)
 
-    createQueueRunner(async (p) => {
-      if (p.cid === 1) {
-        // Simulate cancelParentDownloads landing mid-part: the subtree
-        // flips to cancelling, then the executor rejects.
-        await store.dispatch(cancelParentDownloads(parentOf('BVa').downloadId))
-        throw new Error('ERR::CANCELLED')
-      }
-      return `/out/${p.cid}.mp4`
-    }, asRunnerStore).start()
+    createQueueRunner(
+      async (p) => {
+        if (p.cid === 1) {
+          // Simulate cancelParentDownloads landing mid-part: the subtree
+          // flips to cancelling, then the executor rejects.
+          await store.dispatch(
+            cancelParentDownloads(parentOf('BVa').downloadId),
+          )
+          throw new Error('ERR::CANCELLED')
+        }
+        return `/out/${p.cid}.mp4`
+      },
+      asRunnerStore,
+      resolveNone,
+    ).start()
     await settle()
 
     // BVa (cids 1,2) fully cancelled; BVb (cids 10,11) unaffected.
@@ -207,10 +229,14 @@ describe('createQueueRunner', () => {
   it('a transient error marks the part error and continues the queue', async () => {
     enqueueTwoPartSession('BVa', 1)
 
-    createQueueRunner(async (p) => {
-      if (p.cid === 1) throw new Error('ERR::NETWORK blew up')
-      return `/out/${p.cid}.mp4`
-    }, asRunnerStore).start()
+    createQueueRunner(
+      async (p) => {
+        if (p.cid === 1) throw new Error('ERR::NETWORK blew up')
+        return `/out/${p.cid}.mp4`
+      },
+      asRunnerStore,
+      resolveNone,
+    ).start()
     await settle()
 
     const first = items().find((i) => i.kind === 'part' && i.cid === 1)!
@@ -232,10 +258,14 @@ describe('createQueueRunner', () => {
     )
 
     const executed: number[] = []
-    createQueueRunner(async (p) => {
-      executed.push(p.cid)
-      return '/out/x.mp4'
-    }, asRunnerStore).start()
+    createQueueRunner(
+      async (p) => {
+        executed.push(p.cid)
+        return '/out/x.mp4'
+      },
+      asRunnerStore,
+      resolveNone,
+    ).start()
     await settle()
 
     expect(executed).toEqual([])
@@ -245,10 +275,14 @@ describe('createQueueRunner', () => {
 
   it('an enqueue after start kicks an idle runner', async () => {
     const executed: number[] = []
-    createQueueRunner(async (p) => {
-      executed.push(p.cid)
-      return '/out/x.mp4'
-    }, asRunnerStore).start()
+    createQueueRunner(
+      async (p) => {
+        executed.push(p.cid)
+        return '/out/x.mp4'
+      },
+      asRunnerStore,
+      resolveNone,
+    ).start()
     await settle()
     expect(executed).toEqual([])
 
@@ -271,15 +305,19 @@ describe('createQueueRunner', () => {
 
     const executed: number[] = []
     let rejectFirst!: (e: Error) => void
-    createQueueRunner((p) => {
-      if (p.cid === 1) {
-        return new Promise<string>((_resolve, reject) => {
-          rejectFirst = reject
-        })
-      }
-      executed.push(p.cid)
-      return Promise.resolve(`/out/${p.cid}.mp4`)
-    }, asRunnerStore).start()
+    createQueueRunner(
+      (p) => {
+        if (p.cid === 1) {
+          return new Promise<string>((_resolve, reject) => {
+            rejectFirst = reject
+          })
+        }
+        executed.push(p.cid)
+        return Promise.resolve(`/out/${p.cid}.mp4`)
+      },
+      asRunnerStore,
+      resolveNone,
+    ).start()
     await tick()
     expect(items().find((i) => i.kind === 'part' && i.cid === 1)?.status).toBe(
       'running',
@@ -311,7 +349,11 @@ describe('createQueueRunner', () => {
     // same kick, so part 2 would already be in flight.
     setCap(1)
     enqueueTwoPartSession('BVa', 1)
-    const runner = createQueueRunner(async () => '/out/x.mp4', asRunnerStore)
+    const runner = createQueueRunner(
+      async () => '/out/x.mp4',
+      asRunnerStore,
+      resolveNone,
+    )
     runner.start()
     runner.stop()
     await settle()
@@ -330,7 +372,11 @@ describe('createQueueRunner', () => {
     enqueueParts(3)
     const started: number[] = []
     const gates = new Map<number, Gate>()
-    createQueueRunner(gatedExecutor(started, gates), asRunnerStore).start()
+    createQueueRunner(
+      gatedExecutor(started, gates),
+      asRunnerStore,
+      resolveNone,
+    ).start()
     await settle()
 
     // Two slots claim in FIFO partIndex order; the third stays pending.
@@ -356,7 +402,11 @@ describe('createQueueRunner', () => {
     enqueueParts(3)
     const started: number[] = []
     const gates = new Map<number, Gate>()
-    createQueueRunner(gatedExecutor(started, gates), asRunnerStore).start()
+    createQueueRunner(
+      gatedExecutor(started, gates),
+      asRunnerStore,
+      resolveNone,
+    ).start()
     await settle()
 
     // All three claim in one kick — none may repeat.
@@ -375,7 +425,11 @@ describe('createQueueRunner', () => {
     enqueueParts(2)
     const started: number[] = []
     const gates = new Map<number, Gate>()
-    createQueueRunner(gatedExecutor(started, gates), asRunnerStore).start()
+    createQueueRunner(
+      gatedExecutor(started, gates),
+      asRunnerStore,
+      resolveNone,
+    ).start()
     await settle()
     expect(started).toEqual([1])
 
@@ -393,7 +447,11 @@ describe('createQueueRunner', () => {
     enqueueParts(3)
     const started: number[] = []
     const gates = new Map<number, Gate>()
-    createQueueRunner(gatedExecutor(started, gates), asRunnerStore).start()
+    createQueueRunner(
+      gatedExecutor(started, gates),
+      asRunnerStore,
+      resolveNone,
+    ).start()
     await settle()
 
     setCap(1)
@@ -421,7 +479,11 @@ describe('createQueueRunner', () => {
     enqueueParts(5)
     const started: number[] = []
     const gates = new Map<number, Gate>()
-    createQueueRunner(gatedExecutor(started, gates), asRunnerStore).start()
+    createQueueRunner(
+      gatedExecutor(started, gates),
+      asRunnerStore,
+      resolveNone,
+    ).start()
     await settle()
 
     expect(started).toEqual([1, 2, 3, 4]) // clamped to 4, not 7
@@ -437,7 +499,11 @@ describe('createQueueRunner', () => {
     enqueueParts(2)
     const started: number[] = []
     const gates = new Map<number, Gate>()
-    createQueueRunner(gatedExecutor(started, gates), asRunnerStore).start()
+    createQueueRunner(
+      gatedExecutor(started, gates),
+      asRunnerStore,
+      resolveNone,
+    ).start()
     await settle()
     expect(started).toEqual([1])
 
@@ -454,7 +520,11 @@ describe('createQueueRunner', () => {
     enqueueParts(3)
     const started: number[] = []
     const gates = new Map<number, Gate>()
-    createQueueRunner(gatedExecutor(started, gates), asRunnerStore).start()
+    createQueueRunner(
+      gatedExecutor(started, gates),
+      asRunnerStore,
+      resolveNone,
+    ).start()
     await settle()
     expect(started).toEqual([1, 2])
 
@@ -468,6 +538,153 @@ describe('createQueueRunner', () => {
     const parts = items().filter((i) => i.kind === 'part')
     expect(parts.every((i) => i.status !== 'error')).toBe(true)
     expect(parts.filter((i) => i.status === 'cancelled').length).toBe(3)
+  })
+
+  it('resolves an unresolved target before executing and stores the payload on the part', async () => {
+    store.dispatch(
+      enqueueBatch([
+        { videoId: 'BVa', page: 1, cid: null, title: 't', thumbnailUrl: null },
+      ]) as never,
+    )
+    const resolved = {
+      cid: 7,
+      title: 'Resolved',
+      thumbnailUrl: 'https://img/t.jpg',
+      payload: payload(7),
+    }
+    const resolver = vi.fn(async () => resolved)
+    const executed: DownloadPartPayload[] = []
+    createQueueRunner(
+      async (p) => {
+        executed.push(p)
+        return `/out/${p.cid}.mp4`
+      },
+      asRunnerStore,
+      resolver,
+    ).start()
+    await settle()
+
+    expect(resolver).toHaveBeenCalledWith({
+      videoId: 'BVa',
+      page: 1,
+      cid: null,
+    })
+    expect(executed).toEqual([resolved.payload])
+    const part = items().find((i) => i.kind === 'part')!
+    expect(part.payload).toEqual(resolved.payload)
+    expect(part.cid).toBe(7)
+    expect(part.title).toBe('Resolved')
+    expect(part.target).toBeUndefined()
+    expect(part.status).toBe('done')
+  })
+
+  it('marks the part error and continues with the next when the resolver rejects', async () => {
+    store.dispatch(
+      enqueueBatch([
+        { videoId: 'BVa', page: 3, cid: null, title: 'A', thumbnailUrl: null },
+        { videoId: 'BVb', page: 1, cid: null, title: 'B', thumbnailUrl: null },
+      ]) as never,
+    )
+    const executed: number[] = []
+    createQueueRunner(
+      async (p) => {
+        executed.push(p.cid)
+        return `/out/${p.cid}.mp4`
+      },
+      asRunnerStore,
+      async (target) => {
+        if (target.videoId === 'BVa') throw new Error('ERR::VIDEO_NOT_FOUND')
+        return { cid: 2, title: 'B', thumbnailUrl: null, payload: payload(2) }
+      },
+    ).start()
+    await settle()
+
+    const [first, second] = items().filter((i) => i.kind === 'part')
+    expect(first.status).toBe('error')
+    expect(first.errorMessage).toContain('ERR::VIDEO_NOT_FOUND')
+    expect(
+      vi.mocked(toast.error).mock.calls.at(-1)?.[1]?.description,
+    ).toContain('"page":3')
+    expect(executed).toEqual([2])
+    expect(second.status).toBe('done')
+  })
+
+  it('does not execute a part cancelled while resolving', async () => {
+    store.dispatch(
+      enqueueBatch([
+        { videoId: 'BVa', page: 1, cid: null, title: 't', thumbnailUrl: null },
+      ]) as never,
+    )
+    const partId = items().find((i) => i.kind === 'part')!.downloadId
+    const part = () => items().find((i) => i.downloadId === partId)!
+    let release!: (value: ResolvedPart) => void
+    const resolver = vi.fn<PartResolver>(
+      () =>
+        new Promise<ResolvedPart>((resolve) => {
+          release = resolve
+        }),
+    )
+    const executor = vi.fn(
+      async (p: DownloadPartPayload) => `/out/${p.cid}.mp4`,
+    )
+    createQueueRunner(executor, asRunnerStore, resolver).start()
+    await vi.waitFor(() => expect(resolver).toHaveBeenCalledTimes(1))
+    expect(part().status).toBe('running')
+
+    mockInvoke.mockResolvedValueOnce(false)
+    await store.dispatch(cancelDownload(partId) as never)
+    expect(part().status).toBe('cancelled')
+
+    release({ cid: 7, title: 'R', thumbnailUrl: null, payload: payload(7) })
+    await settle()
+
+    expect(executor).not.toHaveBeenCalled()
+    expect(part().status).toBe('cancelled')
+  })
+
+  it('stays cancelled when the cancel response arrives after the target resolves', async () => {
+    store.dispatch(
+      enqueueBatch([
+        { videoId: 'BVa', page: 1, cid: null, title: 't', thumbnailUrl: null },
+      ]) as never,
+    )
+    const partId = items().find((i) => i.kind === 'part')!.downloadId
+    const part = () => items().find((i) => i.downloadId === partId)!
+    let release!: (value: ResolvedPart) => void
+    const resolver = vi.fn<PartResolver>(
+      () =>
+        new Promise<ResolvedPart>((resolve) => {
+          release = resolve
+        }),
+    )
+    const executor = vi.fn(
+      async (p: DownloadPartPayload) => `/out/${p.cid}.mp4`,
+    )
+    let resolveCancel!: (value: boolean) => void
+    mockInvoke.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        resolveCancel = resolve
+      }),
+    )
+    createQueueRunner(executor, asRunnerStore, resolver).start()
+    await vi.waitFor(() => expect(resolver).toHaveBeenCalledTimes(1))
+
+    const cancelPromise = store.dispatch(cancelDownload(partId) as never)
+    expect(part().status).toBe('cancelling')
+
+    release({
+      cid: 7,
+      title: 'R',
+      thumbnailUrl: null,
+      payload: payload(7),
+    })
+    await settle()
+    expect(executor).not.toHaveBeenCalled()
+    expect(part().payload).toBeUndefined()
+
+    resolveCancel(false)
+    await cancelPromise
+    expect(part().status).toBe('cancelled')
   })
 })
 

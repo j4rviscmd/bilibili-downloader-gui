@@ -17,6 +17,20 @@
     "copied": "복사됨",
     "copy_failed": "복사 실패"
   },
+  "batchQueue": {
+    "selected_count": "{{count}}개 선택됨",
+    "select_all": "전체 선택",
+    "deselect_all": "선택 해제",
+    "select_all_hint": "지금까지 불러온 행만 선택됩니다",
+    "clear_selection": "선택 취소",
+    "add_to_queue": "다운로드 대기열에 추가",
+    "confirm_title": "{{count}}개를 다운로드 대기열에 추가할까요?",
+    "confirm_body": "동영상은 순서대로 하나씩 다운로드되며, 모두 끝나는 데 시간이 오래 걸릴 수 있습니다. 앱을 종료하면 아직 시작하지 않은 항목은 삭제됩니다.",
+    "confirm_add": "추가",
+    "added": "{{count}}개를 다운로드 대기열에 추가했습니다",
+    "added_with_skipped": "{{count}}개를 추가했습니다(이미 대기열에 있는 {{skipped}}개 제외)",
+    "select_item": "{{title}} 선택"
+  },
   "common": {
     "copy": "복사"
   },
@@ -381,6 +395,7 @@
     "cookie_missing": "쿠키가 없거나 유효하지 않습니다.",
     "network_error": "다운로드 중 네트워크 오류 발생.",
     "video_not_found": "비디오를 찾을 수 없습니다. URL을 확인하세요.",
+    "part_not_found": "요청한 파트를 이 비디오에서 찾을 수 없습니다.",
     "api_error": "비디오 정보를 가져오지 못했습니다.",
     "no_stream": "이 영상의 재생 가능한 스트림이 반환되지 않았습니다.",
     "rate_limited": "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",

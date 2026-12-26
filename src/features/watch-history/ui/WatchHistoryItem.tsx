@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Tooltip,
   TooltipContent,
@@ -24,13 +25,21 @@ type Props = {
   onDownload: (entry: WatchHistoryEntry) => void
   /** Whether the download button should be disabled */
   disabled?: boolean
+  selected?: boolean
+  onToggle?: () => void
 }
 
 /**
  * Displays a single watch history entry with thumbnail, progress,
  * metadata, and download button.
  */
-export function WatchHistoryItem({ entry, onDownload, disabled }: Props) {
+export function WatchHistoryItem({
+  entry,
+  onDownload,
+  disabled,
+  selected,
+  onToggle,
+}: Props) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
   const progressPercent = calculateProgress(entry.progress, entry.duration)
@@ -48,6 +57,15 @@ export function WatchHistoryItem({ entry, onDownload, disabled }: Props) {
 
   return (
     <div className="border-border hover:bg-accent/50 flex items-center gap-3 rounded-lg border p-3">
+      {onToggle && (
+        <Checkbox
+          className="shrink-0"
+          checked={selected ?? false}
+          onCheckedChange={onToggle}
+          aria-label={t('batchQueue.select_item', { title: entry.title })}
+          data-testid="batch-select"
+        />
+      )}
       {/* Why: landscape (aspect-video) thumb at a fixed h-20 keeps the former size-20 square's 80px height, so row heights in WatchHistoryList's Virtuoso list (and its infinite-scroll paging) are unchanged. */}
       <div className="relative aspect-video h-20 shrink-0 overflow-hidden rounded select-none">
         <ThumbImage

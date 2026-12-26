@@ -3,6 +3,7 @@ import type { QueuePartRow as QueuePartRowModel } from '@/shared/queue'
 import { Check, ChevronDown, TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Virtuoso } from 'react-virtuoso'
 
 /** Section keys produced by DownloadsContent's section split. */
 export type SectionKey =
@@ -52,6 +53,13 @@ type Props = {
   rows: QueuePartRowModel[]
 }
 
+/** Sections above this row count render through a virtualized scroll box. */
+const VIRTUALIZE_OVER = 50
+/** Height cap (px) of that scroll box — about nine rows. */
+const VIRTUAL_MAX_HEIGHT = 416
+/** QueuePartRow height for Virtuoso's pre-measurement estimate. */
+const ROW_HEIGHT = 48
+
 /** Per-status counts for the settled section's header breakdown pill. */
 function breakdownOf(rows: QueuePartRowModel[]) {
   let done = 0
@@ -77,6 +85,11 @@ function breakdownOf(rows: QueuePartRowModel[]) {
 export function QueueSection({ sectionKey, rows }: Props) {
   const { t } = useTranslation()
   const [collapsed, setCollapsed] = useState(false)
+  // Why a state (not a ref): Virtuoso's customScrollParent needs the element as
+  // a prop, so the ref callback is a setState that re-renders once the scroll
+  // box mounts (same pattern as src/pages/favorite/index.tsx).
+  const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null)
+  const virtual = rows.length > VIRTUALIZE_OVER
   const tone = TONES[sectionKey]
   const breakdown = sectionKey === 'section_finished' ? breakdownOf(rows) : null
 
@@ -164,13 +177,35 @@ export function QueueSection({ sectionKey, rows }: Props) {
       <div className="space-y-0.5 px-1.5 pt-1 pb-1.5" hidden={collapsed}>
         {/* Position is 1-based drain order — the queue runs one item at a
             time, so for pending rows this is the actual start order. */}
-        {rows.map((row, index) => (
-          <QueuePartRow
-            key={row.item.downloadId}
-            row={row}
-            position={index + 1}
-          />
-        ))}
+        {virtual ? (
+          <div
+            ref={setScrollParent}
+            style={{ maxHeight: VIRTUAL_MAX_HEIGHT, overflowY: 'auto' }}
+            data-testid="queue-section-scroll"
+          >
+            {scrollParent && (
+              <Virtuoso
+                customScrollParent={scrollParent}
+                data={rows}
+                computeItemKey={(_, row) => row.item.downloadId}
+                itemContent={(index, row) => (
+                  <div className="py-px">
+                    <QueuePartRow row={row} position={index + 1} />
+                  </div>
+                )}
+                defaultItemHeight={ROW_HEIGHT}
+              />
+            )}
+          </div>
+        ) : (
+          rows.map((row, index) => (
+            <QueuePartRow
+              key={row.item.downloadId}
+              row={row}
+              position={index + 1}
+            />
+          ))
+        )}
       </div>
     </section>
   )

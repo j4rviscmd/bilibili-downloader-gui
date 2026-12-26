@@ -119,6 +119,12 @@ export type ExpectedStages = {
   mergeStage: boolean
 }
 
+export type QueueTarget = {
+  videoId: string
+  page: number
+  cid: number | null
+}
+
 /**
  * Queue item: a download session (parent) or one part within it (part).
  */
@@ -164,6 +170,9 @@ export type QueueItem = {
   resolvedAudioQuality?: number | null
   /** Backend invocation snapshot (part items only). */
   payload?: DownloadPartPayload
+  // Note: payload and target are mutually exclusive — list-enqueued parts carry
+  // only target until the runner resolves and clears it (issue #1055).
+  target?: QueueTarget
 }
 
 /** One part of an {@linkcode EnqueueSessionPayload}. */

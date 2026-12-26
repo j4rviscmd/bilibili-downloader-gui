@@ -89,6 +89,42 @@ function renderList(
 }
 
 describe('FavoriteList', () => {
+  it('gives only non-deleted videos a checkbox and reports toggles', async () => {
+    const onToggle = vi.fn()
+    const second = { ...video('Second'), id: 2, attr: 9 }
+    const { user } = renderList({
+      videos: [video('First'), second, { ...video('Third'), id: 3 }],
+      onToggle,
+    })
+    const boxes = screen.getAllByTestId('batch-select')
+
+    expect(boxes).toHaveLength(2)
+    await user.click(boxes[1])
+
+    expect(onToggle).toHaveBeenCalledTimes(1)
+    expect(onToggle.mock.calls[0][0]).toMatchObject({ id: 3, title: 'Third' })
+  })
+
+  it('drives aria-checked from the selected set', () => {
+    renderList({
+      videos: [video('First'), { ...video('Second'), id: 2 }],
+      onToggle: vi.fn(),
+      selected: new Set([2]),
+    })
+
+    expect(
+      screen
+        .getAllByTestId('batch-select')
+        .map((b) => b.getAttribute('aria-checked')),
+    ).toEqual(['false', 'true'])
+  })
+
+  it('renders no checkbox without onToggle', () => {
+    renderList({ selected: new Set([1]) })
+
+    expect(screen.queryByTestId('batch-select')).toBeNull()
+  })
+
   it('shows a skeleton while videos are still loading', () => {
     const { container } = renderList({ videos: [], loading: true })
 

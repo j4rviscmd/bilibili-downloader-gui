@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox'
 import { buildVideoUrl } from '@/features/video/lib/utils'
 import {
   Tooltip,
@@ -25,6 +26,8 @@ type Props = {
   onDownload: (video: FavoriteVideo) => void
   /** Whether the download button should be disabled */
   disabled?: boolean
+  selected?: boolean
+  onToggle?: () => void
 }
 
 /**
@@ -42,11 +45,19 @@ type Props = {
  * />
  * ```
  */
-function FavoriteItem({ video, onDownload, disabled }: Props) {
+function FavoriteItem({
+  video,
+  onDownload,
+  disabled,
+  selected,
+  onToggle,
+}: Props) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
   const isDeleted = video.attr !== 0
-  const videoUrl = buildVideoUrl(video.bvid, video.page)
+  // Why: the favorites API's `page` is the video's part count, not a target
+  // part, so the row link opens P1 (references/bilibili-api-docs/docs/fav/list.md:105, issue #1055).
+  const videoUrl = buildVideoUrl(video.bvid, 1)
 
   const handleCopyUrl = async () => {
     try {
@@ -66,6 +77,15 @@ function FavoriteItem({ video, onDownload, disabled }: Props) {
         isDeleted && 'opacity-60',
       )}
     >
+      {onToggle && (
+        <Checkbox
+          className="shrink-0"
+          checked={selected ?? false}
+          onCheckedChange={onToggle}
+          aria-label={t('batchQueue.select_item', { title: video.title })}
+          data-testid="batch-select"
+        />
+      )}
       {/* Why: landscape (aspect-video) thumb at a fixed h-20 keeps the former size-20 square's 80px height, so row heights in FavoriteList's Virtuoso list (and its infinite-scroll paging) are unchanged. */}
       <div className="bg-muted relative flex aspect-video h-20 shrink-0 items-center justify-center overflow-hidden rounded">
         <ThumbImage
@@ -121,7 +141,6 @@ function FavoriteItem({ video, onDownload, disabled }: Props) {
             showIcon={false}
             referrerPolicy="no-referrer"
           />
-          ]
           <a
             href={`https://space.bilibili.com/${video.upper.mid}`}
             target="_blank"

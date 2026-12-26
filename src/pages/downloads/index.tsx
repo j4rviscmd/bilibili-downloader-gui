@@ -104,6 +104,7 @@ export function DownloadsContent() {
                     size="sm"
                     onClick={handleCancelAll}
                     disabled={!summary.hasActive || summary.isMerging}
+                    data-testid="queue-cancel-all"
                     // Why: the ghost Button base already draws a 3px
                     // ring-ring/50 focus ring (src/components/ui/button.tsx);
                     // this class only recolors it to the accent-following
@@ -133,6 +134,7 @@ export function DownloadsContent() {
             size="sm"
             onClick={handleClearFinished}
             disabled={!hasSettled}
+            data-testid="queue-clear-finished"
             className="text-muted-foreground hover:text-destructive focus-visible:ring-brand-strong/35 h-7 px-2 text-xs"
           >
             {t('queue.clear_finished')}

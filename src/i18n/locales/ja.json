@@ -17,6 +17,20 @@
     "copied": "コピーしました",
     "copy_failed": "コピーに失敗しました"
   },
+  "batchQueue": {
+    "selected_count": "{{count}}件を選択中",
+    "select_all": "すべて選択",
+    "deselect_all": "選択を解除",
+    "select_all_hint": "読み込み済みの行だけが対象です",
+    "clear_selection": "選択を取り消す",
+    "add_to_queue": "ダウンロードに追加",
+    "confirm_title": "{{count}}件をダウンロードに追加しますか?",
+    "confirm_body": "追加した動画は上から順にダウンロードされます。完了までに長い時間がかかります。アプリを終了すると、まだ始まっていない項目は削除されます。",
+    "confirm_add": "追加する",
+    "added": "{{count}}件をダウンロードのキューに追加しました",
+    "added_with_skipped": "{{count}}件を追加しました(すでにキューにある{{skipped}}件は除く)",
+    "select_item": "「{{title}}」を選択"
+  },
   "common": {
     "copy": "コピー"
   },
@@ -381,6 +395,7 @@
     "cookie_missing": "Cookie が不足または無効です。",
     "network_error": "ダウンロード中にネットワークエラーが発生しました。",
     "video_not_found": "動画が見つかりませんでした。URLを確認してください。",
+    "part_not_found": "指定した分Pがこの動画に見つかりませんでした。",
     "api_error": "動画情報の取得に失敗しました。",
     "no_stream": "この動画の再生可能なストリームを取得できませんでした。",
     "rate_limited": "リクエストが多すぎます。しばらく待ってから再試行してください。",

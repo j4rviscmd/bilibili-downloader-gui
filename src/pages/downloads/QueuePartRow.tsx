@@ -245,7 +245,11 @@ export function QueuePartRow({ row, position }: Props) {
   // open-file), so it gets its own affordance instead of relying on the
   // section card's plain background.
   return (
-    <div className="hover:bg-accent/50 space-y-1 rounded-lg px-2 py-1.5 transition-colors">
+    <div
+      className="hover:bg-accent/50 space-y-1 rounded-lg px-2 py-1.5 transition-colors"
+      data-testid="queue-part-row"
+      data-video-id={item.videoId}
+    >
       <div className="flex items-center gap-2 text-sm">
         <ThumbImage
           src={item.thumbnailUrl}

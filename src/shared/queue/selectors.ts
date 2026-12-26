@@ -63,6 +63,20 @@ export type QueuePartRow = {
   progressEntries: RootState['progress']
 }
 
+const NO_PROGRESS: RootState['progress'] = []
+
+function indexProgress(
+  progress: RootState['progress'],
+): Map<string, RootState['progress']> {
+  const byDownload = new Map<string, RootState['progress']>()
+  for (const entry of progress) {
+    const entries = byDownload.get(entry.downloadId)
+    if (entries) entries.push(entry)
+    else byDownload.set(entry.downloadId, [entry])
+  }
+  return byDownload
+}
+
 /**
  * `/downloads` row model: every part FLAT, in drain order — sessions
  * (enqueue clicks) are deliberately NOT grouped visually: the replace
@@ -80,6 +94,7 @@ export const selectQueuePartRows = createSelector(
         .filter((i) => i.kind === 'parent')
         .map((p) => [p.downloadId, p] as const),
     )
+    const progressByDownload = indexProgress(progress)
     // Orphan parts (parent pruned mid-flight — clearFinished removes
     // both together, so this is defensive) are unreachable for the runner
     // and dropped from the list rather than sorted to the top.
@@ -94,9 +109,8 @@ export const selectQueuePartRows = createSelector(
         return (a.item.partIndex ?? 0) - (b.item.partIndex ?? 0)
       })
       .map(({ item }): QueuePartRow => {
-        const progressEntries = progress.filter(
-          (p) => p.downloadId === item.downloadId,
-        )
+        const progressEntries =
+          progressByDownload.get(item.downloadId) ?? NO_PROGRESS
         const rep = pickStageData(progressEntries, item.expectedStages)
         return {
           item,
@@ -160,10 +174,11 @@ export const selectQueueSummary = createSelector(
     let ratioSum = 0
     const runningIds = new Set<string>()
     let isMerging = false
+    const progressByDownload = indexProgress(progress)
 
     for (const item of queue) {
       if (item.kind !== 'part') continue
-      const entries = progress.filter((p) => p.downloadId === item.downloadId)
+      const entries = progressByDownload.get(item.downloadId) ?? NO_PROGRESS
       const rep = pickStageData(entries, item.expectedStages)
       const status = effectiveStatus(item, rep.isComplete)
       if (status === 'cancelled') continue
@@ -207,14 +222,21 @@ export const selectQueueSummary = createSelector(
       url: string | null
       title: string
     }[] = []
+    const activePartsByParent = new Map<string, QueueItem[]>()
+    for (const item of queue) {
+      if (
+        item.parentId &&
+        ['pending', 'running', 'cancelling'].includes(item.status ?? '')
+      ) {
+        const siblings = activePartsByParent.get(item.parentId)
+        if (siblings) siblings.push(item)
+        else activePartsByParent.set(item.parentId, [item])
+      }
+    }
     for (const parent of activeParents) {
-      for (const part of queue
-        .filter(
-          (i) =>
-            i.parentId === parent.downloadId &&
-            ['pending', 'running', 'cancelling'].includes(i.status ?? ''),
-        )
-        .sort((a, b) => (a.partIndex ?? 0) - (b.partIndex ?? 0))) {
+      const parts = activePartsByParent.get(parent.downloadId) ?? []
+      parts.sort((a, b) => (a.partIndex ?? 0) - (b.partIndex ?? 0))
+      for (const part of parts) {
         activeParts.push({
           downloadId: part.downloadId,
           url: part.thumbnailUrl ?? parent.thumbnailUrl ?? null,

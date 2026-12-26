@@ -2,7 +2,7 @@ import { store } from '@/app/store'
 import { setUser } from '@/features/user/userSlice'
 import type { WatchHistoryEntry } from '@/features/watch-history'
 import WatchHistoryContent from '@/pages/watch-history'
-import { renderWithProviders } from '@/test/test-utils'
+import { renderWithProviders, resetQueue } from '@/test/test-utils'
 import { screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -17,6 +17,8 @@ vi.mock('@/features/watch-history/ui/WatchHistoryList', () => ({
     hasMore: boolean
     onDownload: (e: unknown) => void
     scrollParent: HTMLElement | null
+    selected?: ReadonlySet<string>
+    onToggle?: (e: WatchHistoryEntry) => void
   }) => {
     // Record the element the page hands to the list so the ref handoff
     // (template scroller → Virtuoso customScrollParent) stays observable.
@@ -27,6 +29,19 @@ vi.mock('@/features/watch-history/ui/WatchHistoryList', () => ({
           count={props.entries.length} hasMore={String(props.hasMore)}
         </div>
         <button onClick={() => props.onDownload(mockEntry)}>download</button>
+        {props.entries.map((e) => {
+          const entry = e as WatchHistoryEntry
+          const key = `${entry.bvid}:${entry.cid}`
+          return (
+            <input
+              key={key}
+              type="checkbox"
+              data-testid={`toggle-${key}`}
+              checked={props.selected?.has(key) ?? false}
+              onChange={() => props.onToggle?.(entry)}
+            />
+          )
+        })}
       </div>
     )
   },
@@ -59,11 +74,19 @@ import { useWatchHistory } from '@/features/watch-history/hooks/useWatchHistory'
 import { toast } from '@/shared/ui/toast'
 
 /** A watch history entry passed through the mocked list's onDownload. */
-const mockEntry = {
+const mockEntry: WatchHistoryEntry = {
   bvid: 'BV1history',
   cid: 42,
   page: 3,
-} as WatchHistoryEntry
+  title: 'wh',
+  cover: 'c.jpg',
+  viewAt: 0,
+  duration: 10,
+  progress: 0,
+  url: 'https://www.bilibili.com/video/BV1history?p=3',
+}
+
+const queueState = () => store.getState().queue
 
 /** Last scrollParent the page handed to the (mocked) list. */
 let lastScrollParent: HTMLElement | null = null
@@ -107,6 +130,7 @@ function seedLoggedIn(loggedIn: boolean) {
 describe('WatchHistoryContent', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    resetQueue()
     seedLoggedIn(true)
     vi.mocked(useWatchHistory).mockReturnValue(createMockUseWatchHistory())
   })
@@ -222,6 +246,59 @@ describe('WatchHistoryContent', () => {
       cid: 42,
       page: 3,
     })
+  })
+
+  it('shows the batch bar while rows are selected', async () => {
+    vi.mocked(useWatchHistory).mockReturnValue(
+      createMockUseWatchHistory({
+        entries: [mockEntry, { ...mockEntry, cid: 43 }],
+      }),
+    )
+    const { user } = renderWithProviders(<WatchHistoryContent />, {
+      route: '/watch-history',
+    })
+
+    await user.click(screen.getByTestId('toggle-BV1history:42'))
+
+    expect(screen.getByTestId('batch-queue-bar')).toBeInTheDocument()
+    expect(screen.queryByText('watchHistory.refresh')).not.toBeInTheDocument()
+  })
+
+  it('adds selected entries in list order with cid and clears the selection', async () => {
+    const second: WatchHistoryEntry = {
+      ...mockEntry,
+      bvid: 'BV2history',
+      cid: 43,
+      page: 1,
+      title: 'wh2',
+      cover: 'd.jpg',
+    }
+    vi.mocked(useWatchHistory).mockReturnValue(
+      createMockUseWatchHistory({ entries: [second, mockEntry] }),
+    )
+    const { user } = renderWithProviders(<WatchHistoryContent />, {
+      route: '/watch-history',
+    })
+
+    await user.click(screen.getByTestId('toggle-BV2history:43'))
+    await user.click(screen.getByTestId('toggle-BV1history:42'))
+    await user.click(screen.getByTestId('batch-queue-add'))
+
+    const queue = queueState()
+    expect(queue.filter((i) => !i.parentId).map((i) => i.videoId)).toEqual([
+      'BV2history',
+      'BV1history',
+    ])
+    const parts = queue.filter((i) => i.parentId)
+    expect(parts.map((i) => i.target)).toEqual([
+      { videoId: 'BV2history', page: 1, cid: 43 },
+      { videoId: 'BV1history', page: 3, cid: 42 },
+    ])
+    expect(parts.map((i) => i.title)).toEqual(['wh2', 'wh'])
+    expect(parts.map((i) => i.thumbnailUrl)).toEqual(['d.jpg', 'c.jpg'])
+    expect(vi.mocked(toast.success)).toHaveBeenCalledWith('batchQueue.added')
+    expect(screen.queryByTestId('batch-queue-bar')).not.toBeInTheDocument()
+    expect(screen.getByTestId('toggle-BV1history:42')).not.toBeChecked()
   })
 
   it('hosts the list in the page-level scroller and hands that scroller to it', () => {

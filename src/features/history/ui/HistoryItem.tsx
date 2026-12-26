@@ -1,5 +1,6 @@
 'use client'
 
+import { Checkbox } from '@/components/ui/checkbox'
 import type { HistoryEntry } from '@/features/history/model/historySlice'
 import {
   Tooltip,
@@ -111,6 +112,8 @@ type Props = {
   onDownload?: () => void
   /** Whether the download button should be disabled */
   disabled?: boolean
+  selected?: boolean
+  onToggle?: () => void
 }
 
 /**
@@ -129,7 +132,14 @@ type Props = {
  * />
  * ```
  */
-function HistoryItem({ entry, onDelete, onDownload, disabled }: Props) {
+function HistoryItem({
+  entry,
+  onDelete,
+  onDownload,
+  disabled,
+  selected,
+  onToggle,
+}: Props) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
   const isSuccess = entry.status === 'completed'
@@ -153,6 +163,15 @@ function HistoryItem({ entry, onDelete, onDownload, disabled }: Props) {
 
   return (
     <div className="border-border hover:bg-accent/50 group flex items-center gap-3 rounded-lg border p-3 transition-colors">
+      {onToggle && (
+        <Checkbox
+          className="shrink-0"
+          checked={selected ?? false}
+          onCheckedChange={onToggle}
+          aria-label={t('batchQueue.select_item', { title: entry.title })}
+          data-testid="batch-select"
+        />
+      )}
       {/* Why: landscape (aspect-video) thumb at a fixed h-20 keeps the former size-20 square's 80px height, so row heights in HistoryList's Virtuoso list (and its infinite-scroll paging) are unchanged. */}
       <div className="bg-muted relative flex aspect-video h-20 shrink-0 items-center justify-center overflow-hidden rounded select-none">
         <ThumbImage

@@ -6,15 +6,19 @@ import {
   WatchHistoryList,
   WatchHistorySearch,
 } from '@/features/watch-history'
+import { useAddBatchToQueue } from '@/shared/hooks/useAddBatchToQueue'
+import { useListSelection } from '@/shared/hooks/useListSelection'
 import { usePageTitle } from '@/shared/hooks/usePageTitle'
 import { usePendingDownload } from '@/shared/hooks/usePendingDownload'
 import { PageTemplate } from '@/shared/layout'
 import { Alert, AlertDescription } from '@/shared/ui/alert'
+import { BatchQueueBar } from '@/shared/ui/BatchQueueBar'
 import { Button } from '@/shared/ui/button'
 import { toast } from '@/shared/ui/toast'
 import { AlertCircle, RefreshCw } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 
 /**
  * Watch history page content component.
@@ -56,6 +60,20 @@ export function WatchHistoryContent() {
     setDate,
   } = useWatchHistory()
 
+  const { pathname } = useLocation()
+  // Why: watch history can hold several parts of the same video, so the
+  // selection key needs cid as well as bvid (issue #1055).
+  const keys = useMemo(
+    () => entries.map((e) => `${e.bvid}:${e.cid}`),
+    [entries],
+  )
+  const selection = useListSelection(keys, pathname === '/watch-history')
+  const selected = useMemo(
+    () => new Set(selection.selectedKeys),
+    [selection.selectedKeys],
+  )
+  const { add: addBatch, confirmDialog } = useAddBatchToQueue()
+
   const isLoggedIn = Boolean(user.hasCookie && user.data?.isLogin)
 
   usePageTitle('watchHistory.title')
@@ -87,6 +105,20 @@ export function WatchHistoryContent() {
     refresh()
     toast.success(t('watchHistory.refreshed'))
   }
+  const handleAdd = async () => {
+    const added = await addBatch(
+      entries
+        .filter((e) => selection.isSelected(`${e.bvid}:${e.cid}`))
+        .map((e) => ({
+          videoId: e.bvid,
+          page: e.page,
+          cid: e.cid,
+          title: e.title,
+          thumbnailUrl: e.cover,
+        })),
+    )
+    if (added) selection.clear()
+  }
 
   if (!isLoggedIn) {
     return (
@@ -104,25 +136,35 @@ export function WatchHistoryContent() {
       bodyScroll
       scrollRef={setScrollEl}
       actions={
-        <>
-          <div className="flex flex-1 items-center gap-2">
-            <WatchHistorySearch value={searchQuery} onChange={setSearch} />
-            <WatchHistoryFilters value={dateFilter} onChange={setDate} />
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleRefresh}
-              disabled={loading}
-            >
-              <RefreshCw size={18} />
-              <span className="hidden md:inline">
-                {t('watchHistory.refresh')}
-              </span>
-            </Button>
-          </div>
-        </>
+        selection.selectedKeys.length > 0 ? (
+          <BatchQueueBar
+            count={selection.selectedKeys.length}
+            allSelected={selection.allSelected}
+            onToggleAll={selection.toggleAll}
+            onClear={selection.clear}
+            onAdd={handleAdd}
+          />
+        ) : (
+          <>
+            <div className="flex flex-1 items-center gap-2">
+              <WatchHistorySearch value={searchQuery} onChange={setSearch} />
+              <WatchHistoryFilters value={dateFilter} onChange={setDate} />
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleRefresh}
+                disabled={loading}
+              >
+                <RefreshCw size={18} />
+                <span className="hidden md:inline">
+                  {t('watchHistory.refresh')}
+                </span>
+              </Button>
+            </div>
+          </>
+        )
       }
     >
       {/* Error */}
@@ -145,7 +187,10 @@ export function WatchHistoryContent() {
         onLoadMore={fetchMore}
         onDownload={onDownload}
         scrollParent={scrollEl}
+        selected={selected}
+        onToggle={(e) => selection.toggle(`${e.bvid}:${e.cid}`)}
       />
+      {confirmDialog}
     </PageTemplate>
   )
 }

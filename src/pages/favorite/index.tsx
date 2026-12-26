@@ -3,14 +3,18 @@ import { useFavorite } from '@/features/favorite/hooks/useFavorite'
 import type { FavoriteVideo } from '@/features/favorite/types'
 import FavoriteList from '@/features/favorite/ui/FavoriteList'
 import FolderSelector from '@/features/favorite/ui/FolderSelector'
+import { useAddBatchToQueue } from '@/shared/hooks/useAddBatchToQueue'
+import { useListSelection } from '@/shared/hooks/useListSelection'
 import { usePageTitle } from '@/shared/hooks/usePageTitle'
 import { usePendingDownload } from '@/shared/hooks/usePendingDownload'
 import { PageTemplate } from '@/shared/layout'
+import { BatchQueueBar } from '@/shared/ui/BatchQueueBar'
 import { Button } from '@/shared/ui/button'
 import { toast } from '@/shared/ui/toast'
 import { RefreshCw } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 
 /**
  * Favorite page content component.
@@ -52,6 +56,18 @@ export function FavoriteContent() {
     refresh,
   } = useFavorite(mid)
 
+  const { pathname } = useLocation()
+  // Why: attr !== 0 marks deleted/invalid favorites, which have nothing to
+  // download (references/bilibili-api-docs/docs/fav/list.md:106).
+  const selectable = useMemo(() => videos.filter((v) => v.attr === 0), [videos])
+  const keys = useMemo(() => selectable.map((v) => v.id), [selectable])
+  const selection = useListSelection(keys, pathname === '/favorite')
+  const selected = useMemo(
+    () => new Set(selection.selectedKeys),
+    [selection.selectedKeys],
+  )
+  const { add: addBatch, confirmDialog } = useAddBatchToQueue()
+
   usePageTitle('favorite.title')
 
   /**
@@ -63,7 +79,26 @@ export function FavoriteContent() {
    * @param video - The favorite video to download
    */
   const onDownload = (video: FavoriteVideo) => {
-    handleDownload(video.bvid, null, video.page)
+    // Why: the favorites API's `page` is the part count, not a target part —
+    // row actions always target P1 (references/bilibili-api-docs/docs/fav/list.md:105, issue #1055).
+    handleDownload(video.bvid, null, 1)
+  }
+
+  const handleAdd = async () => {
+    const added = await addBatch(
+      selectable
+        .filter((v) => selection.isSelected(v.id))
+        .map((v) => ({
+          videoId: v.bvid,
+          // Why: same as onDownload — a favorite's `page` is its part count,
+          // so the batch target is P1 (references/bilibili-api-docs/docs/fav/list.md:105).
+          page: 1,
+          cid: null,
+          title: v.title,
+          thumbnailUrl: v.cover,
+        })),
+    )
+    if (added) selection.clear()
   }
 
   /**
@@ -92,27 +127,44 @@ export function FavoriteContent() {
       bodyScroll
       scrollRef={setScrollEl}
       actions={
-        <>
-          <div className="flex flex-1 items-center gap-2">
-            <FolderSelector
-              folders={folders}
-              selectedId={selectedFolderId}
-              onSelect={selectFolder}
-              loading={foldersLoading}
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleRefresh}
-              disabled={loading || !selectedFolderId}
-            >
-              <RefreshCw size={18} />
-              <span className="hidden md:inline">{t('favorite.refresh')}</span>
-            </Button>
-          </div>
-        </>
+        selection.selectedKeys.length > 0 ? (
+          <BatchQueueBar
+            count={selection.selectedKeys.length}
+            allSelected={selection.allSelected}
+            onToggleAll={selection.toggleAll}
+            onClear={selection.clear}
+            onAdd={handleAdd}
+          />
+        ) : (
+          <>
+            <div className="flex flex-1 items-center gap-2">
+              <FolderSelector
+                folders={folders}
+                selectedId={selectedFolderId}
+                onSelect={(id) => {
+                  // Why: switching folders restarts with no selection rather
+                  // than carrying it over via the key filter (issue #1064).
+                  selection.clear()
+                  selectFolder(id)
+                }}
+                loading={foldersLoading}
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleRefresh}
+                disabled={loading || !selectedFolderId}
+              >
+                <RefreshCw size={18} />
+                <span className="hidden md:inline">
+                  {t('favorite.refresh')}
+                </span>
+              </Button>
+            </div>
+          </>
+        )
       }
     >
       <FavoriteList
@@ -123,7 +175,10 @@ export function FavoriteContent() {
         onLoadMore={loadMore}
         onDownload={onDownload}
         scrollParent={scrollEl}
+        selected={selected}
+        onToggle={(v) => selection.toggle(v.id)}
       />
+      {confirmDialog}
     </PageTemplate>
   )
 }

@@ -9,6 +9,7 @@
 
 // API functions
 export { fetchVideoInfo } from './api/fetchVideoInfo'
+export { resolveQueueTarget } from './api/resolveQueueTarget'
 export {
   useFetchVideoInfoQuery,
   useLazyFetchVideoInfoQuery,

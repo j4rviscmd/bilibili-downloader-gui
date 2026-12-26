@@ -38,10 +38,17 @@ const video: FavoriteVideo = {
 
 const writeText = vi.fn().mockResolvedValue(undefined)
 
-function renderVideo(overrides: Partial<FavoriteVideo> = {}) {
+function renderVideo(
+  overrides: Partial<FavoriteVideo> = {},
+  props: Partial<Parameters<typeof FavoriteItem>[0]> = {},
+) {
   const onDownload = vi.fn()
   const utils = renderWithProviders(
-    <FavoriteItem video={{ ...video, ...overrides }} onDownload={onDownload} />,
+    <FavoriteItem
+      video={{ ...video, ...overrides }}
+      onDownload={onDownload}
+      {...props}
+    />,
   )
   return { ...utils, onDownload }
 }
@@ -108,14 +115,46 @@ describe('FavoriteItem', () => {
     expect(screen.getByText('Sample Favorite')).toBeInTheDocument()
   })
 
-  it('builds the page-2 URL for multi-page entries', () => {
+  it('links to the first part even when the entry reports several parts', () => {
     renderVideo({ page: 2 })
 
     expect(
       screen.getByRole('link', {
-        name: 'https://www.bilibili.com/video/BV1xx411c7XD?p=2',
+        name: 'https://www.bilibili.com/video/BV1xx411c7XD',
       }),
     ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', {
+        name: 'https://www.bilibili.com/video/BV1xx411c7XD?p=2',
+      }),
+    ).toBeNull()
+  })
+
+  it('renders no stray bracket in the uploader row', () => {
+    const { container } = renderVideo()
+
+    expect(container.textContent).not.toContain(']')
+  })
+
+  it('renders the checkbox only when onToggle is provided', () => {
+    const { unmount } = renderVideo()
+    expect(screen.queryByTestId('batch-select')).toBeNull()
+    unmount()
+
+    renderVideo({}, { onToggle: vi.fn(), selected: true })
+    expect(screen.getByTestId('batch-select')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+  })
+
+  it('invokes onToggle from the checkbox', async () => {
+    const onToggle = vi.fn()
+    const { user } = renderVideo({}, { onToggle })
+
+    await user.click(screen.getByTestId('batch-select'))
+
+    expect(onToggle).toHaveBeenCalledTimes(1)
   })
 
   it('copies the URL to the clipboard and toasts success', async () => {

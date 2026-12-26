@@ -4,9 +4,23 @@ import { createAsyncThunk, createSelector, createSlice } from '@reduxjs/toolkit'
 import type { RootState } from '@/app/store'
 import { clearProgressByDownloadId } from '@/shared/progress/progressSlice'
 import { callCancelAllDownloads, callCancelDownload } from './api/cancelApi'
-import type { EnqueueSessionPayload, QueueItem, QueueItemStatus } from './types'
+import type {
+  EnqueueSessionPayload,
+  QueueItem,
+  QueueItemStatus,
+  QueueTarget,
+} from './types'
 
-export type { QueueItem, QueueItemStatus } from './types'
+export type { QueueItem, QueueItemStatus, QueueTarget } from './types'
+
+export type BatchQueueItem = QueueTarget & {
+  title: string
+  thumbnailUrl: string | null
+}
+
+// Why: only parts still in flight block a re-add; finished/cancelled/errored
+// items can be queued again (issue #1055).
+const ACTIVE_STATUSES: readonly string[] = ['pending', 'running', 'cancelling']
 
 /**
  * Aggregates parent queue item statuses based on their children.
@@ -15,29 +29,22 @@ export type { QueueItem, QueueItemStatus } from './types'
  * matching parentId. Status priority: error > running > pending > done >
  * cancelled — a parent's 'cancelling' is never derived from children (see
  * the in-loop @why: per-part cancel must not cascade to the session).
- * If no children exist and parent is not in 'cancelling' state, removes the parent from the queue.
  *
  * @param state - Current queue array to modify
  */
 function aggregateParentStatuses(state: QueueItem[]): void {
-  const parentIds = new Set(
-    state.map((i) => i.parentId).filter((id): id is string => id != null),
-  )
+  const childrenOf = new Map<string, QueueItem[]>()
+  for (const item of state) {
+    if (item.parentId == null) continue
+    const siblings = childrenOf.get(item.parentId)
+    if (siblings) siblings.push(item)
+    else childrenOf.set(item.parentId, [item])
+  }
 
-  const parentsToRemove: string[] = []
-
-  parentIds.forEach((parentId) => {
-    const parent = state.find((i) => i.downloadId === parentId)
-    if (!parent) return
-
-    const children = state.filter((i) => i.parentId === parentId)
-
-    if (children.length === 0) {
-      if (parent.status !== 'cancelling') {
-        parentsToRemove.push(parentId)
-      }
-      return
-    }
+  for (const parent of state) {
+    if (parent.kind !== 'parent') continue
+    const children = childrenOf.get(parent.downloadId)
+    if (!children) continue
 
     const statuses = children.map((c) => c.status)
 
@@ -46,7 +53,7 @@ function aggregateParentStatuses(state: QueueItem[]): void {
     // itself). Keep it: the thunk's fulfilled case finalizes it to
     // 'cancelled', and re-deriving from children here would resurrect a
     // mid-cancel parent as 'pending' and strand it.
-    if (parent.status === 'cancelling') return
+    if (parent.status === 'cancelling') continue
 
     // Priority: error > running > pending > done > cancelled.
     // A pending child means the playlist hasn't finished yet, so a cancelled
@@ -117,14 +124,7 @@ function aggregateParentStatuses(state: QueueItem[]): void {
     ) {
       parent.completedAtMs = Date.now()
     }
-  })
-
-  parentsToRemove.forEach((parentId) => {
-    const index = state.findIndex((i) => i.downloadId === parentId)
-    if (index !== -1) {
-      state.splice(index, 1)
-    }
-  })
+  }
 }
 
 /**
@@ -340,6 +340,32 @@ export const enqueueSession = createAsyncThunk<
   }
 })
 
+export const enqueueBatch = createAsyncThunk<
+  { added: number; skipped: number },
+  BatchQueueItem[],
+  { state: RootState }
+>('queue/enqueueBatch', (items, { getState, dispatch }) => {
+  const active = new Set(
+    (getState() as RootState).queue
+      .filter(
+        (i) => i.kind === 'part' && ACTIVE_STATUSES.includes(i.status ?? ''),
+      )
+      // Why: resolved parts carry their page on payload while unresolved ones
+      // carry it on target, so the dedup key reads both (issue #1055).
+      .map((i) => `${i.videoId}\u0000${i.payload?.page ?? i.target?.page}`),
+  )
+
+  const fresh: BatchQueueItem[] = []
+  for (const item of items) {
+    const key = `${item.videoId}\u0000${item.page}`
+    if (active.has(key)) continue
+    active.add(key)
+    fresh.push(item)
+  }
+  if (fresh.length > 0) dispatch(targetsEnqueued(fresh))
+  return { added: fresh.length, skipped: items.length - fresh.length }
+})
+
 /**
  * Redux slice for the download queue (issue #691).
  *
@@ -396,6 +422,45 @@ export const queueSlice = createSlice({
           expectedStages: part.expectedStages,
           payload: part.payload,
         })
+      }
+      aggregateParentStatuses(state)
+    },
+    targetsEnqueued(state, action: PayloadAction<BatchQueueItem[]>) {
+      const now = Date.now()
+      for (const {
+        videoId,
+        page,
+        cid,
+        title,
+        thumbnailUrl,
+      } of action.payload) {
+        const parentId = `${videoId}-${crypto.randomUUID()}`
+        state.push(
+          {
+            downloadId: parentId,
+            kind: 'parent',
+            videoId,
+            title,
+            thumbnailUrl,
+            status: 'pending',
+            enqueuedAtMs: now,
+          },
+          {
+            downloadId: `${parentId}-p1`,
+            kind: 'part',
+            parentId,
+            videoId,
+            // Why: a list target always downloads one resolved part even when
+            // its page is > 1, so partIndex stays 1 (issue #1055).
+            partIndex: 1,
+            title,
+            thumbnailUrl,
+            status: 'pending',
+            enqueuedAtMs: now,
+            expectedStages: { audioStage: true, mergeStage: true },
+            target: { videoId, page, cid },
+          },
+        )
       }
       aggregateParentStatuses(state)
     },
@@ -500,12 +565,15 @@ export const queueSlice = createSlice({
     // Finalize the cancel status of a running download. Only running
     // downloads reach here with status 'cancelling' (pending children were
     // finalized in the pending case). wasCancelled=false means it raced to
-    // completion just before the cancel signal arrived, so treat as done.
+    // completion just before the cancel signal arrived, so treat as done —
+    // unless the part has no payload yet (a list target still resolving):
+    // download_video was never invoked, so nothing could have completed.
     builder.addCase(cancelDownload.fulfilled, (state, action) => {
       const { wasCancelled } = action.payload
       const item = state.find((i) => i.downloadId === action.meta.arg)
       if (item && item.status === 'cancelling') {
-        item.status = wasCancelled ? 'cancelled' : 'done'
+        item.status =
+          wasCancelled || item.payload === undefined ? 'cancelled' : 'done'
       }
       aggregateParentStatuses(state)
     })
@@ -598,6 +666,7 @@ export const queueSlice = createSlice({
 
 export const {
   sessionEnqueued,
+  targetsEnqueued,
   removeQueueItems,
   updateQueueStatus,
   updateQueueItem,

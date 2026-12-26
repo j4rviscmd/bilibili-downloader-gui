@@ -2,38 +2,44 @@
  * HistoryList suite.
  *
  * Loading/empty states render synchronously. The populated path goes
- * through react-virtuoso, which cannot compute a viewport under
- * happy-dom (zero-sized rects, no layout engine), so items never
- * materialize — the populated test only locks in that the Virtuoso
- * scroller mounts. Per-entry rendering/actions are covered by
- * HistoryItem.test.tsx.
+ * through a react-virtuoso stub that executes itemContent directly —
+ * happy-dom cannot give Virtuoso a viewport. Per-entry rendering/actions
+ * are covered by HistoryItem.test.tsx.
  */
 
 import type { HistoryEntry } from '@/features/history/model/historySlice'
 import { renderWithProviders } from '@/test/test-utils'
 import { screen } from '@testing-library/react'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import HistoryList from './HistoryList'
+
+// Same Virtuoso stand-in as FavoriteList.test.tsx: renders every item
+// through itemContent, since happy-dom gives Virtuoso no viewport.
+vi.mock('react-virtuoso', () => ({
+  Virtuoso: ({
+    data,
+    itemContent,
+  }: {
+    data: unknown[]
+    itemContent: (index: number, item: unknown) => React.ReactNode
+  }) => (
+    <div data-virtuoso-scroller data-testid="virtuoso-scroller">
+      {data.map((item, i) => (
+        <div key={i}>{itemContent(i, item)}</div>
+      ))}
+    </div>
+  ),
+}))
 
 const entry: HistoryEntry = {
   id: '1',
   title: 'A downloaded video',
+  bvid: 'BV1xx',
   url: 'https://www.bilibili.com/video/BV1xx',
   downloadedAt: new Date().toISOString(),
   status: 'completed',
 }
-
-beforeAll(() => {
-  // happy-dom ships no ResizeObserver; react-virtuoso requires one.
-  if (!('ResizeObserver' in globalThis)) {
-    globalThis.ResizeObserver = class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    } as unknown as typeof ResizeObserver
-  }
-})
 
 describe('HistoryList', () => {
   it('shows the loading state while fetching', () => {
@@ -71,5 +77,38 @@ describe('HistoryList', () => {
     expect(
       document.querySelector('[data-virtuoso-scroller]'),
     ).toBeInTheDocument()
+  })
+  it('gives only bvid-bearing entries a checkbox and reports toggles', async () => {
+    const onToggle = vi.fn()
+    const { user } = renderWithProviders(
+      <HistoryList
+        entries={[entry, { ...entry, id: '2', bvid: undefined }]}
+        loading={false}
+        onDelete={vi.fn()}
+        onToggle={onToggle}
+        selected={new Set(['1'])}
+      />,
+    )
+    const boxes = screen.getAllByTestId('batch-select')
+
+    expect(boxes).toHaveLength(1)
+    expect(boxes[0]).toHaveAttribute('aria-checked', 'true')
+    await user.click(boxes[0])
+
+    expect(onToggle).toHaveBeenCalledTimes(1)
+    expect(onToggle.mock.calls[0][0]).toBe(entry)
+  })
+
+  it('renders no checkbox without onToggle', () => {
+    renderWithProviders(
+      <HistoryList
+        entries={[entry]}
+        loading={false}
+        onDelete={vi.fn()}
+        selected={new Set(['1'])}
+      />,
+    )
+
+    expect(screen.queryByTestId('batch-select')).toBeNull()
   })
 })

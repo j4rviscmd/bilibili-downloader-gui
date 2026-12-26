@@ -107,8 +107,8 @@ Extrae el ZIP completo antes de ejecutar el programa. Ambas ediciones requieren 
 
 ### Integración con Bilibili
 
-- **Favoritos** - Explora y descarga videos de tus carpetas de favoritos de Bilibili
-- **Historial de visualización** - Descarga videos directamente de tu historial de visualización de Bilibili
+- **Favoritos** - Explora y descarga videos de tus carpetas de favoritos de Bilibili; selecciona varios y añádelos a la cola de descargas de una vez
+- **Historial de visualización** - Descarga videos directamente de tu historial de visualización de Bilibili; selecciona varios y añádelos a la cola de descargas de una vez
 - **Búsqueda de videos** - Busca videos de Bilibili por palabra clave dentro de la app (sin iniciar sesión), afina con filtros de orden/duración/categoría y pasa directo a la configuración de descarga
 - **Feed popular** - Explora el feed de videos populares y tus recomendaciones personalizadas "Para ti"
 - **Vista previa en la app** - Reproduce videos desde las miniaturas de búsqueda para comprobar el contenido antes de descargar

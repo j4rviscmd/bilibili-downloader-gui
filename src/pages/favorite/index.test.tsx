@@ -2,8 +2,8 @@ import { store } from '@/app/store'
 import type { FavoriteFolder, FavoriteVideo } from '@/features/favorite/types'
 import { setUser } from '@/features/user/userSlice'
 import FavoriteContent from '@/pages/favorite'
-import { renderWithProviders } from '@/test/test-utils'
-import { screen } from '@testing-library/react'
+import { renderWithProviders, resetQueue } from '@/test/test-utils'
+import { screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Feature leaves and the data hook are covered by their own tests; here
@@ -19,6 +19,8 @@ vi.mock('@/features/favorite/ui/FavoriteList', () => ({
     hasMore: boolean
     onDownload: (v: unknown) => void
     scrollParent: HTMLElement | null
+    selected?: ReadonlySet<number>
+    onToggle?: (v: FavoriteVideo) => void
   }) => {
     // Record the element the page hands to the list so the ref handoff
     // (template scroller → Virtuoso customScrollParent) stays observable.
@@ -29,6 +31,18 @@ vi.mock('@/features/favorite/ui/FavoriteList', () => ({
           count={props.videos.length} hasMore={String(props.hasMore)}
         </div>
         <button onClick={() => props.onDownload(mockVideo)}>download</button>
+        {props.videos.map((v) => {
+          const video = v as FavoriteVideo
+          return video.attr === 0 ? (
+            <input
+              key={video.id}
+              type="checkbox"
+              data-testid={`toggle-${video.id}`}
+              checked={props.selected?.has(video.id) ?? false}
+              onChange={() => props.onToggle?.(video)}
+            />
+          ) : null
+        })}
       </div>
     )
   },
@@ -54,10 +68,25 @@ import { useFavorite } from '@/features/favorite/hooks/useFavorite'
 import { toast } from '@/shared/ui/toast'
 
 /** A favorite video passed through the mocked list's onDownload. */
-const mockVideo = {
+const mockVideo: FavoriteVideo = {
+  id: 1,
   bvid: 'BV1fav',
   page: 2,
-} as FavoriteVideo
+  attr: 0,
+  title: 'fav',
+  cover: 'c.jpg',
+  duration: 1,
+  playCount: 0,
+  collectCount: 0,
+  link: '',
+  upper: { mid: 1, name: 'u', face: '' },
+}
+
+function video(overrides: Partial<FavoriteVideo>): FavoriteVideo {
+  return { ...mockVideo, ...overrides }
+}
+
+const queueState = () => store.getState().queue
 
 /** Last scrollParent the page handed to the (mocked) list. */
 let lastScrollParent: HTMLElement | null = null
@@ -102,6 +131,7 @@ function seedLoggedIn(loggedIn: boolean) {
 describe('FavoriteContent', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    resetQueue()
     seedLoggedIn(true)
     vi.mocked(useFavorite).mockReturnValue(createMockUseFavorite())
   })
@@ -184,7 +214,7 @@ describe('FavoriteContent', () => {
     expect(vi.mocked(toast.success)).toHaveBeenCalledWith('favorite.refreshed')
   })
 
-  it('onDownload stores a pending download with a null cid (favorites)', async () => {
+  it('onDownload stores a pending download with a null cid and targets the first part', async () => {
     const { user } = renderWithProviders(<FavoriteContent />, {
       route: '/favorite',
     })
@@ -194,8 +224,134 @@ describe('FavoriteContent', () => {
     expect(store.getState().input.pendingDownload).toEqual({
       bvid: 'BV1fav',
       cid: null,
-      page: 2,
+      page: 1,
     })
+  })
+
+  it('shows the batch bar instead of folder and refresh while rows are selected', async () => {
+    vi.mocked(useFavorite).mockReturnValue(
+      createMockUseFavorite({
+        folders: mockFolders,
+        selectedFolderId: 1,
+        videos: [video({ id: 1 }), video({ id: 2 })],
+      }),
+    )
+    const { user } = renderWithProviders(<FavoriteContent />, {
+      route: '/favorite',
+    })
+
+    await user.click(screen.getByTestId('toggle-1'))
+
+    expect(screen.getByTestId('batch-queue-bar')).toBeInTheDocument()
+    expect(screen.queryByText(/folder-selector/)).not.toBeInTheDocument()
+    expect(screen.queryByText('favorite.refresh')).not.toBeInTheDocument()
+
+    await user.click(screen.getByTestId('batch-queue-clear'))
+
+    expect(screen.queryByTestId('batch-queue-bar')).not.toBeInTheDocument()
+    expect(screen.getByText(/folder-selector/)).toBeInTheDocument()
+    expect(screen.getByText('favorite.refresh')).toBeInTheDocument()
+  })
+
+  it('asks before adding 50 or more videos and keeps the selection when cancelled', async () => {
+    vi.mocked(useFavorite).mockReturnValue(
+      createMockUseFavorite({
+        videos: Array.from({ length: 50 }, (_, i) =>
+          video({ id: i + 1, bvid: `BV${i + 1}` }),
+        ),
+      }),
+    )
+    const { user } = renderWithProviders(<FavoriteContent />, {
+      route: '/favorite',
+    })
+
+    await user.click(screen.getByTestId('toggle-1'))
+    await user.click(screen.getByTestId('batch-select-all'))
+    await user.click(screen.getByTestId('batch-queue-add'))
+
+    expect(screen.getByTestId('batch-queue-confirm')).toBeInTheDocument()
+    expect(queueState().filter((i) => !i.parentId)).toHaveLength(0)
+
+    await user.click(screen.getByRole('button', { name: 'actions.cancel' }))
+
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId('batch-queue-confirm'),
+      ).not.toBeInTheDocument(),
+    )
+    expect(screen.getByTestId('batch-queue-bar')).toBeInTheDocument()
+
+    await user.click(screen.getByTestId('batch-queue-add'))
+    await user.click(
+      screen.getByRole('button', { name: 'batchQueue.confirm_add' }),
+    )
+
+    await waitFor(() =>
+      expect(queueState().filter((i) => !i.parentId)).toHaveLength(50),
+    )
+    expect(screen.queryByTestId('batch-queue-bar')).not.toBeInTheDocument()
+  })
+
+  it('adds selected videos in list order as page 1 and clears the selection', async () => {
+    vi.mocked(useFavorite).mockReturnValue(
+      createMockUseFavorite({
+        videos: [
+          video({ id: 1, bvid: 'BVa' }),
+          video({ id: 2, bvid: 'BVb' }),
+          video({ id: 3, bvid: 'BVc' }),
+        ],
+      }),
+    )
+    const { user } = renderWithProviders(<FavoriteContent />, {
+      route: '/favorite',
+    })
+
+    await user.click(screen.getByTestId('toggle-1'))
+    await user.click(screen.getByTestId('toggle-3'))
+    await user.click(screen.getByTestId('batch-queue-add'))
+
+    const queue = queueState()
+    expect(queue.filter((i) => !i.parentId).map((i) => i.videoId)).toEqual([
+      'BVa',
+      'BVc',
+    ])
+    const parts = queue.filter((i) => i.parentId)
+    expect(parts.map((i) => i.target)).toEqual([
+      { videoId: 'BVa', page: 1, cid: null },
+      { videoId: 'BVc', page: 1, cid: null },
+    ])
+    expect(parts.map((i) => i.title)).toEqual(['fav', 'fav'])
+    expect(parts.map((i) => i.thumbnailUrl)).toEqual(['c.jpg', 'c.jpg'])
+    expect(vi.mocked(toast.success)).toHaveBeenCalledWith('batchQueue.added')
+    expect(screen.queryByTestId('batch-queue-bar')).not.toBeInTheDocument()
+    expect(screen.getByTestId('toggle-1')).not.toBeChecked()
+    expect(screen.getByTestId('toggle-3')).not.toBeChecked()
+  })
+
+  it('excludes deleted videos from the selection', async () => {
+    vi.mocked(useFavorite).mockReturnValue(
+      createMockUseFavorite({
+        videos: [
+          video({ id: 1, bvid: 'BVa' }),
+          video({ id: 2, bvid: 'BVgone', attr: 9 }),
+          video({ id: 3, bvid: 'BVc' }),
+        ],
+      }),
+    )
+    const { user } = renderWithProviders(<FavoriteContent />, {
+      route: '/favorite',
+    })
+
+    expect(screen.queryByTestId('toggle-2')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('toggle-1'))
+    await user.click(screen.getByTestId('batch-select-all'))
+    await user.click(screen.getByTestId('batch-queue-add'))
+
+    expect(
+      queueState()
+        .filter((i) => !i.parentId)
+        .map((i) => i.videoId),
+    ).toEqual(['BVa', 'BVc'])
   })
 
   it('hosts the list in the page-level scroller and hands that scroller to it', () => {

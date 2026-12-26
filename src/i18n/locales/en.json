@@ -17,6 +17,20 @@
     "copied": "Copied",
     "copy_failed": "Failed to copy"
   },
+  "batchQueue": {
+    "selected_count": "{{count}} selected",
+    "select_all": "Select all",
+    "deselect_all": "Deselect all",
+    "select_all_hint": "Only the rows loaded so far are selected",
+    "clear_selection": "Clear selection",
+    "add_to_queue": "Add to download queue",
+    "confirm_title": "Add {{count}} videos to the download queue?",
+    "confirm_body": "The videos download one after another in order. This can take a long time to finish. Videos that have not started yet are removed when you quit the app.",
+    "confirm_add": "Add",
+    "added": "Added {{count}} to the download queue",
+    "added_with_skipped": "Added {{count}} to the download queue ({{skipped}} already queued were skipped)",
+    "select_item": "Select {{title}}"
+  },
   "common": {
     "copy": "Copy"
   },
@@ -381,6 +395,7 @@
     "cookie_missing": "Cookie missing or invalid.",
     "network_error": "Network error during download.",
     "video_not_found": "Video not found. Please check the URL.",
+    "part_not_found": "The requested part was not found in this video.",
     "api_error": "Failed to fetch video information.",
     "no_stream": "No playable stream was returned for this video.",
     "rate_limited": "Too many requests. Please wait a moment and try again.",
