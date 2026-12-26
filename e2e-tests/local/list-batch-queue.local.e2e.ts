@@ -20,6 +20,7 @@ import { expect } from 'chai'
 import {
   saveScreenshot,
   setupDownloadEnv,
+  tauriInvoke,
   teardownDownloadEnv,
   waitForMainUI,
   type DownloadEnv,
@@ -58,6 +59,19 @@ async function clickVisible(selector: string): Promise<void> {
       timeoutMsg: `no visible, enabled ${selector}`,
     },
   )
+}
+
+async function clickIfEnabled(selector: string): Promise<void> {
+  const enabled = await browser.execute(
+    (sel) =>
+      Array.from(document.querySelectorAll(sel)).some(
+        (el) =>
+          el.getClientRects().length > 0 &&
+          !(el instanceof HTMLButtonElement && el.disabled),
+      ),
+    selector,
+  )
+  if (enabled) await clickVisible(selector)
 }
 
 /**
@@ -192,12 +206,33 @@ async function addRowsAndExpectQueueOrder(
   await clickVisible(S.QUEUE_CLEAR_FINISHED)
 }
 
+async function cleanupQueue(): Promise<void> {
+  await clickVisible('[data-testid="nav-downloads"]')
+  if ((await visibleCount(`${S.QUEUE_BOTTOM_BAR} [data-slot="avatar"]`)) > 0) {
+    await clickIfEnabled(S.QUEUE_CANCEL_ALL)
+    await browser.waitUntil(
+      async () =>
+        (await visibleCount(`${S.QUEUE_BOTTOM_BAR} [data-slot="avatar"]`)) ===
+        0,
+      {
+        timeout: 120_000,
+        timeoutMsg: 'queue never went idle after test cleanup',
+      },
+    )
+  }
+  await clickIfEnabled(S.QUEUE_CLEAR_FINISHED)
+}
+
 describe('local real API: list-page batch queueing', () => {
   let env: DownloadEnv
 
   before(async () => {
     await waitForMainUI()
     env = await setupDownloadEnv()
+  })
+
+  afterEach(async () => {
+    await cleanupQueue()
   })
 
   after(async () => {
@@ -253,7 +288,9 @@ describe('local real API: list-page batch queueing', () => {
       async () => (await visibleCount(S.BATCH_SELECT)) > 0,
       { timeout: 30_000, timeoutMsg: 'no selectable download-history rows' },
     )
-    const selectable = await visibleCount(S.BATCH_SELECT)
+    const selectable = (
+      await tauriInvoke<Array<{ bvid?: string | null }>>('get_history')
+    ).filter((entry) => entry.bvid).length
     if (selectable < 50) {
       console.log(`skipped: only ${selectable} download-history rows`)
       return

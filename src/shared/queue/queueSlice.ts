@@ -303,8 +303,13 @@ export const enqueueSession = createAsyncThunk<
       (i) =>
         i.kind === 'part' &&
         i.videoId === payload.videoId &&
-        i.cid === part.cid &&
-        ['pending', 'running', 'cancelling'].includes(i.status ?? ''),
+        ['pending', 'running', 'cancelling'].includes(i.status ?? '') &&
+        (i.cid !== undefined
+          ? i.cid === part.cid
+          : i.target !== undefined &&
+            (i.target.cid !== null
+              ? i.target.cid === part.cid
+              : i.target.page === part.payload.page)),
     )
     if (!active) return true
     if (active.status === 'pending') {
@@ -313,10 +318,13 @@ export const enqueueSession = createAsyncThunk<
       dispatch(
         queueSlice.actions.updateQueueItem({
           downloadId: active.downloadId,
+          cid: part.cid,
+          partIndex: part.partIndex,
           title: part.title,
           thumbnailUrl: part.thumbnailUrl,
           expectedStages: part.expectedStages,
           payload: part.payload,
+          target: undefined,
         }),
       )
       return false

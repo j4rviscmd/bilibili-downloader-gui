@@ -40,6 +40,9 @@ describe('useListSelection', () => {
     expect(result.current.selectedKeys).toEqual(['b'])
     rerender({ keys: ['a'] })
     expect(result.current.selectedKeys).toEqual([])
+    expect(result.current.isSelected('b')).toBe(false)
+    rerender({ keys: ['a', 'b'] })
+    expect(result.current.selectedKeys).toEqual([])
   })
 
   it('toggles every key on Ctrl+A and Cmd+A', () => {

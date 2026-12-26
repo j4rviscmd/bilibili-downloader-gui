@@ -25,7 +25,7 @@
     "clear_selection": "Limpiar selección",
     "add_to_queue": "Añadir a la cola de descargas",
     "confirm_title": "¿Añadir {{count}} videos a la cola de descargas?",
-    "confirm_body": "Los videos se descargan uno tras otro en orden. Terminar puede tardar mucho. Los videos que aún no hayan empezado se eliminan al cerrar la aplicación.",
+    "confirm_body": "Los videos se añaden a la cola en orden y empiezan a descargarse según se liberan huecos. Puede tardar mucho en terminar. Los videos que aún no hayan empezado se eliminan al cerrar la aplicación.",
     "confirm_add": "Añadir",
     "added": "Se añadieron {{count}} a la cola de descargas",
     "added_with_skipped": "Se añadieron {{count}} a la cola de descargas (se omitieron {{skipped}} que ya estaban en la cola)",

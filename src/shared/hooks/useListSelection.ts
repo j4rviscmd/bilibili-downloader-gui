@@ -8,6 +8,17 @@ export function useListSelection<K>(keys: readonly K[], active = true) {
     () => keys.filter((k) => selected.has(k)),
     [keys, selected],
   )
+  useEffect(() => {
+    setSelected((prev) => {
+      if (prev.size === 0) return prev
+      const present = new Set(keys)
+      const next = new Set<K>()
+      for (const k of prev) {
+        if (present.has(k)) next.add(k)
+      }
+      return next.size === prev.size ? prev : next
+    })
+  }, [keys])
   const allSelected = keys.length > 0 && selectedKeys.length === keys.length
   const isSelected = useCallback((key: K) => selected.has(key), [selected])
   const toggle = useCallback((key: K) => {

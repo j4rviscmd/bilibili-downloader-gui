@@ -25,7 +25,7 @@
     "clear_selection": "清除选择",
     "add_to_queue": "添加到下载队列",
     "confirm_title": "要将 {{count}} 个视频添加到下载队列吗?",
-    "confirm_body": "视频将按顺序依次下载，全部完成可能需要很长时间。退出应用后，尚未开始的项将被删除。",
+    "confirm_body": "视频将按顺序进入下载队列，有空余位置时依次开始下载，全部完成可能需要很长时间。退出应用后，尚未开始的项将被删除。",
     "confirm_add": "添加",
     "added": "已将 {{count}} 项添加到下载队列",
     "added_with_skipped": "已添加 {{count}} 项(已在队列中的 {{skipped}} 项已跳过)",

@@ -25,7 +25,7 @@
     "clear_selection": "Clear selection",
     "add_to_queue": "Add to download queue",
     "confirm_title": "Add {{count}} videos to the download queue?",
-    "confirm_body": "The videos download one after another in order. This can take a long time to finish. Videos that have not started yet are removed when you quit the app.",
+    "confirm_body": "The videos are queued in order and start downloading as slots free up. This can take a long time to finish. Videos that have not started yet are removed when you quit the app.",
     "confirm_add": "Add",
     "added": "Added {{count}} to the download queue",
     "added_with_skipped": "Added {{count}} to the download queue ({{skipped}} already queued were skipped)",

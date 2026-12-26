@@ -161,6 +161,58 @@ describe('enqueueSession', () => {
     )
     expect(queue()).toHaveLength(before)
   })
+
+  it('replaces a pending unresolved target in place when page matches', async () => {
+    await store.dispatch(enqueueBatch([batchItem('BVa', 2)]))
+    const batchPart = queue().find((i) => i.kind === 'part')!
+    await store.dispatch(
+      enqueueSession({
+        videoId: 'BVa',
+        videoTitle: 'v',
+        parts: [spec(2, 202)],
+      }),
+    )
+    expect(queue().filter((i) => i.kind === 'parent')).toHaveLength(1)
+    const replaced = queue().find((i) => i.downloadId === batchPart.downloadId)!
+    expect(replaced).toMatchObject({
+      cid: 202,
+      status: 'pending',
+      payload: { cid: 202, page: 2 },
+    })
+    expect(replaced.target).toBeUndefined()
+  })
+
+  it('replaces a pending unresolved target carrying a known cid', async () => {
+    await store.dispatch(
+      enqueueBatch([
+        { videoId: 'BVb', page: 4, cid: 42, title: 'B', thumbnailUrl: null },
+      ]),
+    )
+    const batchPart = queue().find((i) => i.kind === 'part')!
+    await store.dispatch(
+      enqueueSession({
+        videoId: 'BVb',
+        videoTitle: 'v',
+        parts: [spec(4, 42)],
+      }),
+    )
+    expect(queue().filter((i) => i.kind === 'parent')).toHaveLength(1)
+    expect(
+      queue().find((i) => i.downloadId === batchPart.downloadId)?.payload?.cid,
+    ).toBe(42)
+  })
+
+  it('appends a new session when the unresolved target is a different page', async () => {
+    await store.dispatch(enqueueBatch([batchItem('BVc', 1)]))
+    await store.dispatch(
+      enqueueSession({
+        videoId: 'BVc',
+        videoTitle: 'v',
+        parts: [spec(2, 202)],
+      }),
+    )
+    expect(queue().filter((i) => i.kind === 'parent')).toHaveLength(2)
+  })
 })
 
 describe('updateQueueStatus stale-event guards', () => {

@@ -25,7 +25,7 @@
     "clear_selection": "Effacer la sélection",
     "add_to_queue": "Ajouter à la file de téléchargement",
     "confirm_title": "Ajouter {{count}} vidéos à la file de téléchargement ?",
-    "confirm_body": "Les vidéos se téléchargent l'une après l'autre dans l'ordre. Cela peut prendre longtemps. Les vidéos qui n'ont pas encore commencé sont supprimées quand vous quittez l'application.",
+    "confirm_body": "Les vidéos sont ajoutées à la file dans l'ordre et commencent à se télécharger dès qu'une place se libère. Cela peut prendre longtemps. Les vidéos qui n'ont pas encore commencé sont supprimées quand vous quittez l'application.",
     "confirm_add": "Ajouter",
     "added": "{{count}} ajoutés à la file de téléchargement",
     "added_with_skipped": "{{count}} ajoutés à la file de téléchargement ({{skipped}} déjà en file ignorés)",
