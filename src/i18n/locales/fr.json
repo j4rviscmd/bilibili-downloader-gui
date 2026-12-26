@@ -22,7 +22,6 @@
     "select_all": "Tout sélectionner",
     "deselect_all": "Tout désélectionner",
     "select_all_hint": "Seules les lignes chargées jusqu'à présent sont sélectionnées",
-    "clear_selection": "Effacer la sélection",
     "add_to_queue": "Ajouter à la file de téléchargement",
     "confirm_title": "Ajouter {{count}} vidéos à la file de téléchargement ?",
     "confirm_body": "Les vidéos sont ajoutées à la file dans l'ordre et commencent à se télécharger dès qu'une place se libère. Cela peut prendre longtemps. Les vidéos qui n'ont pas encore commencé sont supprimées quand vous quittez l'application.",

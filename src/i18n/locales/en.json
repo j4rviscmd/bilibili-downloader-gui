@@ -22,7 +22,6 @@
     "select_all": "Select all",
     "deselect_all": "Deselect all",
     "select_all_hint": "Only the rows loaded so far are selected",
-    "clear_selection": "Clear selection",
     "add_to_queue": "Add to download queue",
     "confirm_title": "Add {{count}} videos to the download queue?",
     "confirm_body": "The videos are queued in order and start downloading as slots free up. This can take a long time to finish. Videos that have not started yet are removed when you quit the app.",

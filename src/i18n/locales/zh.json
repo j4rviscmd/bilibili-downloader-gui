@@ -22,7 +22,6 @@
     "select_all": "全选",
     "deselect_all": "取消全选",
     "select_all_hint": "仅选择目前已加载的行",
-    "clear_selection": "清除选择",
     "add_to_queue": "添加到下载队列",
     "confirm_title": "要将 {{count}} 个视频添加到下载队列吗?",
     "confirm_body": "视频将按顺序进入下载队列，有空余位置时依次开始下载，全部完成可能需要很长时间。退出应用后，尚未开始的项将被删除。",

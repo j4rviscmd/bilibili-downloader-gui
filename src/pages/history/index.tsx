@@ -173,7 +173,6 @@ export function HistoryContent() {
             count={selection.selectedKeys.length}
             allSelected={selection.allSelected}
             onToggleAll={selection.toggleAll}
-            onClear={selection.clear}
             onAdd={handleAdd}
           />
         ) : (
