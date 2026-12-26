@@ -196,6 +196,9 @@ describe('local real app: batch bar page-scoped select toggle', () => {
   })
 
   it('toggles whole-video selection with the platform select-all chord', async () => {
+    const close = await browser.$('[data-testid="clear-url"]')
+    await close.waitForExist({ timeout: 10_000 })
+    await close.click()
     await loadRealVideo(MULTIPART_VIDEO_URL)
     await waitForFullPage(0)
     expectAll(await pageCardStates(), true, 'page 1 selected by default')
