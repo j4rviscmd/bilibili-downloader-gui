@@ -227,9 +227,9 @@ export function AccountSection() {
         )}
       </SettingField>
       <div className="space-y-3">
-        <Label>{t('login.loginStatus')}</Label>
+        <Label className="select-text">{t('login.loginStatus')}</Label>
         <div className="flex items-center justify-between">
-          <span className="text-muted-foreground text-sm">
+          <span className="text-muted-foreground text-sm select-text">
             {t(getLoginStatusText(session, loginMethod, user))}
           </span>
           {(loginMethod === 'qrCode' || loginMethod === 'manual') &&

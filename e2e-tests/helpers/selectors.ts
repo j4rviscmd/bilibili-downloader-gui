@@ -237,6 +237,21 @@ export const PAGE_SELECT_TOGGLE = '[data-testid="page-select-toggle"]'
  */
 export const APPBAR_LOGIN_BUTTON = '[data-testid="appbar-login-button"]'
 
+// -- AppBar: User name --
+
+/**
+ * Logged-in AppBar user name (masked display). Hovering it opens the
+ * tooltip that shows the full name and its copy button. Carries a testid
+ * because the name is masked user data.
+ */
+export const APPBAR_USER_NAME = '[data-testid="appbar-user-name"]'
+
+/**
+ * Copy button inside the AppBar user-name tooltip (visible only while the
+ * tooltip is open). `data-copied="true"` while the copy confirmation shows.
+ */
+export const APPBAR_USER_COPY = '[data-testid="appbar-user-copy"]'
+
 // -- Login Dialog --
 
 /**

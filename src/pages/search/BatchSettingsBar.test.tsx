@@ -648,6 +648,31 @@ describe('BatchSettingsBar', () => {
     expect(claimed.defaultPrevented).toBe(true)
   })
 
+  it('leaves Ctrl+A to native select-all while text is selected', () => {
+    seed([false, false])
+    renderBar()
+    const target = document.createElement('div')
+    target.textContent = 'selectable error text'
+    document.body.appendChild(target)
+    const selection = window.getSelection()
+    const range = document.createRange()
+    range.selectNodeContents(target)
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+
+    fireEvent.keyDown(window, { key: 'a', ctrlKey: true })
+    expect(store.getState().input.partInputs.every((p) => p.selected)).toBe(
+      false,
+    )
+
+    selection?.removeAllRanges()
+    target.remove()
+    fireEvent.keyDown(window, { key: 'a', ctrlKey: true })
+    expect(store.getState().input.partInputs.every((p) => p.selected)).toBe(
+      true,
+    )
+  })
+
   it.each<[Platform, string]>([
     ['linux', 'Ctrl'],
     ['macos', '⌘'],

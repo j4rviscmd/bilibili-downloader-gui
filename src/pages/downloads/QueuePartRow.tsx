@@ -75,12 +75,17 @@ function MarqueeTitle({ title }: { title: string }) {
       className="block min-w-0 flex-1 overflow-hidden"
       onMouseEnter={startIfTruncated}
       onMouseLeave={() => setRunning(false)}
+      // Why: the title is select-text now, and drag-selection needs it
+      // stationary — the marquee would keep scrolling under the selection
+      // (mouseleave does not fire while a drag stays inside the element),
+      // so mousedown freezes it (CLAUDE.md "Text Selection").
+      onMouseDown={() => setRunning(false)}
     >
       <span
         ref={innerRef}
         // No ellipsis: the hover marquee reveals the hidden overflow, so a
         // "..." would only duplicate what scrolling shows (parent clips).
-        className="block whitespace-nowrap"
+        className="block whitespace-nowrap select-text"
         style={
           running
             ? {

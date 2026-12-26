@@ -70,7 +70,7 @@ export function VideoHeroCard({
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <h2 className="px-0.5 text-base leading-snug font-bold tracking-tight">
+        <h2 className="px-0.5 text-base leading-snug font-bold tracking-tight select-text">
           {video.title}
         </h2>
         {/* Meta row: bangumi shows the season; videos show uploader and
@@ -78,12 +78,12 @@ export function VideoHeroCard({
             sticky URL bar above always carries it, and ブラウザで開く
             covers navigation. */}
         {video.contentType === 'bangumi' && video.seasonTitle ? (
-          <div className="text-muted-foreground flex flex-wrap items-center px-0.5 text-xs">
+          <div className="text-muted-foreground flex flex-wrap items-center px-0.5 text-xs select-text">
             <span className="font-medium">{video.seasonTitle}</span>
           </div>
         ) : (
           (video.ownerName || video.pubdate) && (
-            <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 px-0.5 text-xs">
+            <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 px-0.5 text-xs select-text">
               {video.ownerName && (
                 <span className="flex items-center gap-1.5">
                   {video.ownerFace ? (

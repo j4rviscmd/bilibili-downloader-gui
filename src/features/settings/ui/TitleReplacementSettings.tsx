@@ -184,7 +184,9 @@ export function TitleReplacementSettings() {
     <TooltipProvider>
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <Label>{t('settings.title_replacement.section_label')}</Label>
+          <Label className="select-text">
+            {t('settings.title_replacement.section_label')}
+          </Label>
           <Button
             type="button"
             variant="outline"
@@ -197,18 +199,18 @@ export function TitleReplacementSettings() {
           </Button>
         </div>
 
-        <p className="text-muted-foreground text-sm">
+        <p className="text-muted-foreground text-sm select-text">
           {t('settings.title_replacement.description')}
         </p>
 
         {rules.length >= MAX_RULES && (
-          <p className="text-muted-foreground text-sm">
+          <p className="text-muted-foreground text-sm select-text">
             {t('settings.title_replacement.max_rules_reached')}
           </p>
         )}
 
         {isUsingDefaults && (
-          <p className="text-muted-foreground text-sm">
+          <p className="text-muted-foreground text-sm select-text">
             {t('settings.title_replacement.default_rules_note')}
           </p>
         )}

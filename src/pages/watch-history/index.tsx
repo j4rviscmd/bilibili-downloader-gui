@@ -173,7 +173,7 @@ export function WatchHistoryContent() {
       {error && (
         <Alert variant="destructive" className="my-3">
           <AlertCircle className="h-4 w-4" />
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription className="select-text">{error}</AlertDescription>
         </Alert>
       )}
 
