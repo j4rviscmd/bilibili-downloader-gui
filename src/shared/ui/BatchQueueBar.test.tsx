@@ -37,6 +37,18 @@ describe('BatchQueueBar', () => {
     )
   })
 
+  it('shows ⌘ for the select-all hint on macOS', () => {
+    const spy = vi
+      .spyOn(navigator, 'userAgent', 'get')
+      .mockReturnValue('Macintosh; Intel Mac OS X 10_15_7')
+    try {
+      renderBar()
+      expect(screen.getByTestId('batch-select-all')).toHaveTextContent('⌘')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('labels the toggle button deselect-all when everything is selected', () => {
     renderBar({ allSelected: true })
 

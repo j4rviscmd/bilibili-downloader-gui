@@ -25,6 +25,10 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+
+  /* App chrome behaves like native UI: text is not drag-selectable. */
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* Per-language default fonts. Set on the root, so the whole UI inherits the
@@ -213,6 +217,13 @@ html:lang(fr) {
   }
   body {
     @apply bg-background text-foreground;
+  }
+  /* Editable fields keep selection/editing despite the root opt-out. */
+  input,
+  textarea,
+  [contenteditable] {
+    -webkit-user-select: text;
+    user-select: text;
   }
 }
 

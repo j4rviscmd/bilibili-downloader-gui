@@ -19,6 +19,7 @@ import { expect } from 'chai'
 
 import {
   saveScreenshot,
+  SELECT_ALL_MODIFIER,
   setupDownloadEnv,
   tauriInvoke,
   teardownDownloadEnv,
@@ -243,17 +244,17 @@ describe('local real API: list-page batch queueing', () => {
     await addRowsAndExpectQueueOrder(S.NAV_FAVORITE, 2, 'favorites')
   })
 
-  it('toggles every selectable row with Ctrl+A', async () => {
+  it('toggles every selectable row with the platform select-all chord', async () => {
     await clickVisible(S.NAV_FAVORITE)
     await browser.waitUntil(
       async () => (await visibleCount(S.BATCH_SELECT)) > 0,
       { timeout: 30_000, timeoutMsg: 'no selectable favorite rows' },
     )
 
-    await browser.keys(['Control', 'a'])
+    await browser.keys([SELECT_ALL_MODIFIER, 'a'])
     await browser.waitUntil(
       async () => (await visibleCount(S.BATCH_BAR)) === 1,
-      { timeout: 10_000, timeoutMsg: 'Ctrl+A never opened the batch bar' },
+      { timeout: 10_000, timeoutMsg: 'select-all never opened the batch bar' },
     )
     const allChecked = await browser.execute(
       (sel) =>
@@ -265,10 +266,10 @@ describe('local real API: list-page batch queueing', () => {
     expect(allChecked).to.equal(true)
     await saveScreenshot('list-batch-queue', 'favorites-select-all-shortcut')
 
-    await browser.keys(['Control', 'a'])
+    await browser.keys([SELECT_ALL_MODIFIER, 'a'])
     await browser.waitUntil(
       async () => (await visibleCount(S.BATCH_BAR)) === 0,
-      { timeout: 10_000, timeoutMsg: 'Ctrl+A never cleared the selection' },
+      { timeout: 10_000, timeoutMsg: 'select-all never cleared the selection' },
     )
   })
 

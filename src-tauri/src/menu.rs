@@ -12,7 +12,7 @@
 //! Windows/Linux would add an unwanted bar across the window.
 
 #[cfg(target_os = "macos")]
-use tauri::menu::{MenuBuilder, PredefinedMenuItem, SubmenuBuilder};
+use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 #[cfg(target_os = "macos")]
 use tauri::AppHandle;
 
@@ -51,9 +51,13 @@ pub fn install_app_menu(app: &AppHandle) -> tauri::Result<()> {
         .quit()
         .build()?;
 
-    // Edit menu keeps Cmd+Z/C/X/V/A working inside the webview. Without
-    // it, rebuilding the app menu would drop macOS's default edit menu
-    // and text editing shortcuts would stop firing.
+    // Edit menu keeps Cmd+Z/C/X/V working inside the webview. Select All
+    // is a custom item so Cmd+A reaches the frontend via `menu:select-all`
+    // instead of being consumed by the predefined AppKit `selectAll:`
+    // action; the frontend handles editable fields and app selection.
+    let select_all_item = MenuItemBuilder::with_id("select_all", "Select All")
+        .accelerator("CmdOrCtrl+A")
+        .build(app)?;
     let edit_menu = SubmenuBuilder::new(app, "Edit")
         .undo()
         .redo()
@@ -61,7 +65,7 @@ pub fn install_app_menu(app: &AppHandle) -> tauri::Result<()> {
         .cut()
         .copy()
         .paste()
-        .select_all()
+        .item(&select_all_item)
         .build()?;
 
     // Window menu: Minimize/Zoom/Close (Cmd+M, Cmd+W).
