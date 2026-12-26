@@ -56,7 +56,11 @@ export function SetupLanguage({ onComplete }: { onComplete: () => void }) {
           ))}
         </select>
       </label>
-      {error && <p role="alert">{t('init.language_save_failed')}</p>}
+      {error && (
+        <p role="alert" className="select-text">
+          {t('init.language_save_failed')}
+        </p>
+      )}
       <Button
         // Why: first-run E2E target — same rationale as the select above.
         data-testid="setup-language-continue"

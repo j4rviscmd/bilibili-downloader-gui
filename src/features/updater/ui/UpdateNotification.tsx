@@ -125,7 +125,7 @@ export const UpdateNotification = React.memo(() => {
         onOpenAutoFocus={handleOpenAutoFocus}
       >
         <DialogHeader className="place-items-start text-left">
-          <DialogTitle>
+          <DialogTitle className="select-text">
             {t('updater.title', { version: `v${updater.latestVersion}` })}
           </DialogTitle>
           <DialogDescription>
@@ -134,12 +134,16 @@ export const UpdateNotification = React.memo(() => {
               <span className="text-muted-foreground">
                 {t('updater.current_label')}
               </span>
-              <Badge variant="secondary">v{updater.currentVersion}</Badge>
+              <Badge variant="secondary" className="select-text">
+                v{updater.currentVersion}
+              </Badge>
               <span className="text-muted-foreground">→</span>
               <span className="text-muted-foreground">
                 {t('updater.latest_label')}
               </span>
-              <Badge variant="default">v{updater.latestVersion}</Badge>
+              <Badge variant="default" className="select-text">
+                v{updater.latestVersion}
+              </Badge>
             </span>
           </DialogDescription>
         </DialogHeader>
@@ -178,7 +182,7 @@ export const UpdateNotification = React.memo(() => {
                   <p className="text-destructive text-sm font-medium">
                     {t('updater.error.title')}
                   </p>
-                  <p className="text-muted-foreground mt-1 text-xs">
+                  <p className="text-muted-foreground mt-1 text-xs select-text">
                     {updater.error}
                   </p>
                 </div>
@@ -187,7 +191,7 @@ export const UpdateNotification = React.memo(() => {
           ) : updater.releaseNotes ? (
             <div className="border-border flex h-[70vh] min-h-0 flex-col rounded-md border">
               <div className="overflow-y-auto p-4">
-                <div className="markdown-body text-sm">
+                <div className="markdown-body text-sm select-text">
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
                     components={markdownComponents}

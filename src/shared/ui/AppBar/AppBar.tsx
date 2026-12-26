@@ -12,10 +12,11 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/shared/animate-ui/radix/tooltip'
+import { logger } from '@/shared/lib/logger'
 import { Button } from '@/shared/ui/button'
 import { GitHubStars } from '@/shared/ui/GitHubStars'
 import { Separator } from '@/shared/ui/separator'
-import { LogIn, TriangleAlert, UserRound } from 'lucide-react'
+import { Check, Copy, LogIn, TriangleAlert, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -55,6 +56,7 @@ type Props = {
 function AppBar({ user, theme, setTheme }: Props) {
   const { t } = useTranslation()
   const [isQrLoginDialogOpen, setIsQrLoginDialogOpen] = useState(false)
+  const [nameCopied, setNameCopied] = useState(false)
   const showGithubStars = useSelector(
     (state) => state.settings.showGithubStars ?? true,
   )
@@ -69,6 +71,16 @@ function AppBar({ user, theme, setTheme }: Props) {
   const needsFirefoxPermission =
     firefoxAccessDenied && loginMethod === 'firefox' && !isLoggedIn
 
+  const handleCopyUserName = async () => {
+    try {
+      await navigator.clipboard.writeText(user.data.uname)
+      setNameCopied(true)
+      window.setTimeout(() => setNameCopied(false), 2000)
+    } catch (e) {
+      logger.error('AppBar: failed to copy user name', e)
+    }
+  }
+
   return (
     <>
       <div className="flex h-9 w-full items-center justify-between px-3 sm:px-6">
@@ -81,13 +93,36 @@ function AppBar({ user, theme, setTheme }: Props) {
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="cursor-help text-sm">
+                  <span
+                    className="cursor-help text-sm"
+                    data-testid="appbar-user-name"
+                  >
                     {maskedUserName || t('user.not_logged_in')}
                   </span>
                 </TooltipTrigger>
                 {hasUsername && (
                   <TooltipContent>
-                    <p>{user.data.uname}</p>
+                    <span className="flex items-center gap-1.5">
+                      <p>{user.data.uname}</p>
+                      {/* Why: the trigger shows a masked name (e.g. someu***), so
+                          the full name exists only here — a copy button instead of
+                          select-text (CLAUDE.md "Text Selection": tooltip-only
+                          copyable text gets a copy button, not selectable text). */}
+                      <button
+                        type="button"
+                        onClick={handleCopyUserName}
+                        className="opacity-70 transition-opacity hover:opacity-100"
+                        aria-label={t('common.copy')}
+                        data-testid="appbar-user-copy"
+                        data-copied={nameCopied || undefined}
+                      >
+                        {nameCopied ? (
+                          <Check className="size-3.5" aria-hidden />
+                        ) : (
+                          <Copy className="size-3.5" aria-hidden />
+                        )}
+                      </button>
+                    </span>
                   </TooltipContent>
                 )}
               </Tooltip>

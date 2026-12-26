@@ -238,7 +238,7 @@ export function VideoPreviewDialog({
           twMerge treats plain and sm: variants as separate utilities. */}
       <DialogContent className="w-[85vw] max-w-7xl sm:max-w-7xl">
         <DialogHeader>
-          <DialogTitle className="line-clamp-1 pr-6">
+          <DialogTitle className="line-clamp-1 pr-6 select-text">
             {entry?.title}
           </DialogTitle>
         </DialogHeader>
@@ -251,7 +251,7 @@ export function VideoPreviewDialog({
           {errorText && (
             <div
               role="alert"
-              className="text-muted-foreground absolute inset-0 flex items-center justify-center p-4 text-center text-sm"
+              className="text-muted-foreground absolute inset-0 flex items-center justify-center p-4 text-center text-sm select-text"
             >
               {errorText}
             </div>

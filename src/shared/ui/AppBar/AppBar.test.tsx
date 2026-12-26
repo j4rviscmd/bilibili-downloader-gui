@@ -8,7 +8,7 @@ import { setSettings } from '@/features/settings/settingsSlice'
 import type { Settings } from '@/features/settings/type'
 import type { User } from '@/features/user/types'
 import { renderWithProviders } from '@/test/test-utils'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AppBar from './AppBar'
@@ -89,6 +89,29 @@ describe('AppBar', () => {
     expect(
       screen.queryByRole('button', { name: 'login.loginButton' }),
     ).not.toBeInTheDocument()
+  })
+
+  it('copies the full username from the tooltip copy button', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    const { user: actor } = setup(
+      true,
+      createUser({ uname: 'someuser', isLogin: true, hasCookie: true }),
+    )
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+
+    await actor.hover(screen.getByText('someu***'))
+    const copyButton = await screen.findByRole(
+      'button',
+      { name: 'common.copy' },
+      { timeout: 3000 },
+    )
+    await actor.click(copyButton)
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('someuser'))
+    expect(copyButton).toHaveAttribute('data-copied', 'true')
   })
 
   it('masks short usernames entirely', () => {

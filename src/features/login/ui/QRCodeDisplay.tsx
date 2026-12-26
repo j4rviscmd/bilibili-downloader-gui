@@ -332,7 +332,7 @@ export function QRCodeDisplay({ onSuccess }: QRCodeDisplayProps) {
 
       {/* Error message - shown when polling fails */}
       {error && (
-        <p className="text-sm text-red-500">
+        <p className="text-sm text-red-500 select-text">
           {(() => {
             const k = mapBackendError(error)
             return k ? t(k) : error

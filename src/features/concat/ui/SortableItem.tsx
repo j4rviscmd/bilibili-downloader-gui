@@ -69,7 +69,7 @@ export function SortableItem({
         {index + 1}.
       </span>
       <p
-        className="text-foreground min-w-0 flex-1 truncate text-sm"
+        className="text-foreground min-w-0 flex-1 truncate text-sm select-text"
         title={path}
       >
         {filename}

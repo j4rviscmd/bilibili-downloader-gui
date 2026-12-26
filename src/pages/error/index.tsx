@@ -71,7 +71,7 @@ function ErrorMessage({
         <>
           <span>{t('errorPage.settings_init_failed')}</span>
           {errorDetail && (
-            <div className="text-muted-foreground mt-1 max-w-md text-center font-mono text-xs break-all">
+            <div className="text-muted-foreground mt-1 max-w-md text-center font-mono text-xs break-all select-text">
               {errorDetail}
             </div>
           )}

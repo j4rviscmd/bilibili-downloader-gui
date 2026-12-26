@@ -62,7 +62,7 @@ export function RestartConfirmDialog({
           <DialogDescription>{t('login.restartRequired')}</DialogDescription>
         </DialogHeader>
         {failed && (
-          <p role="alert" className="text-destructive text-sm">
+          <p role="alert" className="text-destructive text-sm select-text">
             {t('login.restartFailed')}
           </p>
         )}

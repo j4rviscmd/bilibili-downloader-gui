@@ -87,7 +87,7 @@ export function ManualCookieForm({ onApplied }: ManualCookieFormProps) {
 
   return (
     <div className="space-y-2">
-      <p className="text-muted-foreground text-xs">
+      <p className="text-muted-foreground text-xs select-text">
         {t('login.manualCookieHowTo')}
       </p>
       {/* Fixed height + internal scroll: a real Cookie header is one very
@@ -105,7 +105,7 @@ export function ManualCookieForm({ onApplied }: ManualCookieFormProps) {
         aria-label={t('login.manualCookie')}
       />
       <div className="flex items-center justify-between gap-2">
-        <p className="text-muted-foreground text-xs">
+        <p className="text-muted-foreground text-xs select-text">
           {t('login.manualCookieHint')}
         </p>
         {/* CAUTION: while applying, do NOT use the `disabled` attribute.
@@ -136,12 +136,12 @@ export function ManualCookieForm({ onApplied }: ManualCookieFormProps) {
         </Button>
       </div>
       {errorKey && (
-        <p className="text-destructive text-sm" role="alert">
+        <p className="text-destructive text-sm select-text" role="alert">
           {t(errorKey)}
         </p>
       )}
       {rawError && (
-        <p className="text-destructive text-sm" role="alert">
+        <p className="text-destructive text-sm select-text" role="alert">
           {rawError}
         </p>
       )}

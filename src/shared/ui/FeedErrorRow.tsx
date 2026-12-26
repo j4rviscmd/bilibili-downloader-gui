@@ -23,7 +23,7 @@ export function FeedErrorRow({
   return (
     <div className="text-muted-foreground flex items-center justify-center gap-2 py-6 text-sm">
       <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-      <span>{message}</span>
+      <span className="select-text">{message}</span>
       <Button variant="outline" size="sm" onClick={onRetry}>
         <RotateCcw className="size-4" aria-hidden="true" />
         {retryLabel}

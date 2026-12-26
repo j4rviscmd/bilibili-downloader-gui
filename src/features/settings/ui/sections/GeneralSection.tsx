@@ -199,13 +199,13 @@ export function GeneralSection() {
       </SettingRow>
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <Label>{t('settings.font_size_label')}</Label>
+          <Label className="select-text">{t('settings.font_size_label')}</Label>
           <KbdGroup>
             <Kbd>{shortcutModKey}</Kbd>
             <Kbd>+/-</Kbd>
           </KbdGroup>
         </div>
-        <p className="text-muted-foreground text-sm">
+        <p className="text-muted-foreground text-sm select-text">
           {t('settings.font_size_description')}
         </p>
         <div className="flex items-center gap-4">
@@ -236,8 +236,10 @@ export function GeneralSection() {
       </SettingRow>
       <Separator />
       <div className="space-y-1">
-        <Label>{t('settings.page_visibility_label')}</Label>
-        <p className="text-muted-foreground text-sm">
+        <Label className="select-text">
+          {t('settings.page_visibility_label')}
+        </Label>
+        <p className="text-muted-foreground text-sm select-text">
           {t('settings.page_visibility_description')}
         </p>
       </div>

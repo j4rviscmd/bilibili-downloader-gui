@@ -173,7 +173,7 @@ function QualitiesFetchErrorWarning({
     <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm dark:border-red-800 dark:bg-red-950">
       <div className="flex items-center gap-2">
         <Info className="h-4 w-4 flex-shrink-0 text-red-600 dark:text-red-400" />
-        <p className="font-medium text-red-900 dark:text-red-100">
+        <p className="font-medium text-red-900 select-text dark:text-red-100">
           {t('video.qualities_fetch_failed', { detail })}
         </p>
       </div>

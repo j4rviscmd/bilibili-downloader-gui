@@ -125,9 +125,9 @@ export function DownloadSection() {
           </Button>
         </div>
         {pathError !== null && (
-          <p className="text-destructive text-sm">{pathError}</p>
+          <p className="text-destructive text-sm select-text">{pathError}</p>
         )}
-        <p className="text-muted-foreground text-sm">
+        <p className="text-muted-foreground text-sm select-text">
           {t('settings.output_dir_description')}
         </p>
       </SettingField>
@@ -330,7 +330,9 @@ export function DownloadSection() {
             data-testid="speed-limit-kbps-input"
           />
           {speedLimit.kbpsError !== null && (
-            <p className="text-destructive text-sm">{speedLimit.kbpsError}</p>
+            <p className="text-destructive text-sm select-text">
+              {speedLimit.kbpsError}
+            </p>
           )}
         </SettingField>
       )}

@@ -57,7 +57,7 @@ export function HardSubtitlePrioritySettings({
             />
             <Label
               htmlFor={id}
-              className="flex cursor-pointer items-center gap-1"
+              className="flex cursor-pointer items-center gap-1 select-text"
             >
               {label}
               {checked && (
