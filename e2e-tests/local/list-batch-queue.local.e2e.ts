@@ -160,6 +160,16 @@ async function addRowsAndExpectQueueOrder(
     timeout: 10_000,
     timeoutMsg: 'batch bar never appeared',
   })
+  // Why: this suite drives the real app on the host OS, so the hint comes
+  // from the app's live platform() — the expectation follows process.platform
+  // instead of a hardcoded modifier.
+  const hint = await browser.execute((sel) => {
+    const el = Array.from(document.querySelectorAll(sel)).find(
+      (node) => node.getClientRects().length > 0,
+    )
+    return el?.textContent ?? ''
+  }, S.BATCH_SELECT_ALL)
+  expect(hint).to.contain(process.platform === 'darwin' ? '⌘' : 'Ctrl')
   await saveScreenshot('list-batch-queue', shot)
 
   await clickVisible(S.BATCH_ADD)

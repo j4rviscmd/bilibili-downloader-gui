@@ -67,6 +67,13 @@ vi.mock('@tauri-apps/plugin-process', () => ({
   relaunch: vi.fn().mockResolvedValue(undefined),
 }))
 
+// Why: 'linux' = the neutral branch (neither the windows nor macos special
+// case) shared by every platform() consumer, so tests only override it for
+// the cases they assert on.
+vi.mock('@tauri-apps/plugin-os', () => ({
+  platform: vi.fn(() => 'linux'),
+}))
+
 vi.mock('@tauri-apps/plugin-updater', () => ({
   check: vi.fn().mockResolvedValue(null),
 }))

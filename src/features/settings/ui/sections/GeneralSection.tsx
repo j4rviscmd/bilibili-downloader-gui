@@ -29,6 +29,7 @@ import {
 } from '@/shared/ui/select'
 import { Separator } from '@/shared/ui/separator'
 import { Switch } from '@/shared/ui/switch'
+import { platform } from '@tauri-apps/plugin-os'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -66,10 +67,10 @@ export function GeneralSection() {
       : pageKey(startupOptions[0])
 
   // Show the platform-native modifier in shortcut hints (Cmd on macOS,
-  // Ctrl elsewhere). `userAgent` is used because `navigator.platform` is
-  // deprecated.
-  const isMac =
-    typeof navigator !== 'undefined' && /Mac/i.test(navigator.userAgent)
+  // Ctrl elsewhere).
+  // Why: platform() reads the OS plugin's injected global synchronously
+  // (window.__TAURI_OS_PLUGIN_INTERNALS__) — no IPC command, no capability.
+  const isMac = platform() === 'macos'
   const shortcutModKey = isMac ? '⌘' : 'Ctrl'
 
   /**

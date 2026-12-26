@@ -41,6 +41,7 @@ import {
 } from '@/features/video/model/inputSlice'
 import { cn } from '@/lib/utils'
 import { Button } from '@/shared/ui/button'
+import { platform } from '@tauri-apps/plugin-os'
 import {
   Check,
   ChevronDown,
@@ -81,10 +82,9 @@ export function BatchSettingsBar({ currentPage }: { currentPage: number }) {
   // window-wide keydown must be gated to the visible /search route
   // (same guard as src/shared/hooks/useListSelection.ts).
   const isActive = pathname === '/search'
-  // Why: navigator.platform is deprecated; matches the userAgent check in
-  // src/features/settings/ui/sections/GeneralSection.tsx.
-  const isMac =
-    typeof navigator !== 'undefined' && /Mac/i.test(navigator.userAgent)
+  // Why: platform() reads the OS plugin's injected global synchronously
+  // (window.__TAURI_OS_PLUGIN_INTERNALS__) — no IPC command, no capability.
+  const isMac = platform() === 'macos'
   const selectAllMod = isMac ? '⌘' : 'Ctrl'
   const isLoggedIn = useSelector((state: RootState) => state.user.data.isLogin)
   const isVip = useSelector(

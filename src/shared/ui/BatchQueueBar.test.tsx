@@ -1,4 +1,5 @@
 import { renderWithProviders } from '@/test/test-utils'
+import { platform } from '@tauri-apps/plugin-os'
 import { screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -38,14 +39,12 @@ describe('BatchQueueBar', () => {
   })
 
   it('shows ⌘ for the select-all hint on macOS', () => {
-    const spy = vi
-      .spyOn(navigator, 'userAgent', 'get')
-      .mockReturnValue('Macintosh; Intel Mac OS X 10_15_7')
+    vi.mocked(platform).mockReturnValue('macos')
     try {
       renderBar()
       expect(screen.getByTestId('batch-select-all')).toHaveTextContent('⌘')
     } finally {
-      spy.mockRestore()
+      vi.mocked(platform).mockReturnValue('linux')
     }
   })
 

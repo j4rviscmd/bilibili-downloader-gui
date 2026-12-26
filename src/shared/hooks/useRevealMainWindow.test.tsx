@@ -21,12 +21,7 @@ describe('useRevealMainWindow', () => {
     expect(mockInvoke).toHaveBeenCalledWith('show_main')
     rerender()
     unmount()
-    // Why filter by command: the shared test-utils import chain fires an
-    // unrelated `get_os` invoke at module load, so a raw call count would
-    // count it too.
-    expect(
-      mockInvoke.mock.calls.filter((c) => c[0] === 'show_main'),
-    ).toHaveLength(1)
+    expect(mockInvoke).toHaveBeenCalledExactlyOnceWith('show_main')
   })
 
   it('swallows a rejected show_main instead of leaving it unhandled', async () => {

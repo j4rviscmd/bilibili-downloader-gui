@@ -1,4 +1,4 @@
-import { getOs } from '@/shared/os/api/getOs'
+import { platform } from '@tauri-apps/plugin-os'
 import type { TFunction } from 'i18next'
 import z from 'zod'
 
@@ -52,41 +52,8 @@ const getUnsupportedUrlError = (
   return null
 }
 
-/**
- * Regex pattern for invalid filename characters.
- *
- * Defaults to Windows superset, refined by OS detection.
- * Initialized asynchronously by `initInvalidPattern()`.
- */
-let invalidCharsPattern: RegExp = /[\\/:*?"<>|]/ // default (Windows superset)
-
-/**
- * Flag indicating whether OS-specific pattern initialization has occurred.
- */
-let initialized = false
-
-/**
- * Initializes the OS-specific invalid filename pattern.
- *
- * @returns The initialized regex pattern
- */
-const initInvalidPattern = async () => {
-  if (initialized) return invalidCharsPattern
-  initialized = true
-  const os = await getOs()
-  if (os !== 'windows') {
-    invalidCharsPattern = /\//
-  }
-  return invalidCharsPattern
-}
-
-/**
- * Returns the current invalid filename pattern synchronously.
- */
-const getPatternSync = () => invalidCharsPattern
-
-// Kick off async initialization
-initInvalidPattern().catch(() => {})
+const WINDOWS_INVALID_CHARS = /[\\/:*?"<>|]/
+const POSIX_INVALID_CHARS = /\//
 
 /**
  * Builds a localized validation schema for video URL input (Step 1).
@@ -205,11 +172,16 @@ export const buildVideoFormSchema2 = (t: TFunction) =>
       // force-trims to TITLE_MAX_LENGTH (tail cut).
       .nonempty({ message: t('validation.video.title.required') })
       .superRefine((val, ctx) => {
-        const pattern = getPatternSync()
-        const isWindows = invalidCharsPattern.source.includes(':*?"<>|')
+        // Why: platform() throws without the OS plugin's injected global (e.g.
+        // a plain browser via `npm run dev`), and the deprecated formSchema1/2
+        // are built at module load — keep this call lazy inside superRefine.
+        const isWindows = platform() === 'windows'
+        const invalidChars = isWindows
+          ? WINDOWS_INVALID_CHARS
+          : POSIX_INVALID_CHARS
         const osChars = isWindows ? '\\ / : * ? " < > |' : '/'
 
-        if (pattern.test(val) || /\0/.test(val)) {
+        if (invalidChars.test(val) || /\0/.test(val)) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             message: t('validation.video.title.invalid_chars', {

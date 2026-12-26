@@ -7,8 +7,7 @@ import { mockInvoke, renderHookWithStore } from '@/test/test-utils'
 import type { VideoSearchEntry } from '../types'
 
 // `cachedEntries` is module-scoped, so each test re-imports a fresh module
-// via `vi.resetModules()` + dynamic import to control the cache lifetime
-// (same pattern as src/shared/os/api/getOs.test.ts).
+// via `vi.resetModules()` + dynamic import to control the cache lifetime.
 async function importFresh() {
   vi.resetModules()
   return import('./useHomeRecommendations')

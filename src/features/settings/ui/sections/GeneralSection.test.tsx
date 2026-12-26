@@ -13,6 +13,7 @@ import type { Settings } from '@/features/settings/type'
 import { PAGE_DEFS, TOGGLEABLE_PAGES, pageKey } from '@/shared/layout/pages'
 import { toast } from '@/shared/ui/toast'
 import { mockInvoke, renderWithProviders } from '@/test/test-utils'
+import { platform, type Platform } from '@tauri-apps/plugin-os'
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, type Mock } from 'vitest'
 
@@ -301,6 +302,24 @@ describe('GeneralSection', () => {
     await waitFor(() =>
       expect(lastSetSettings()).toMatchObject({ fontSize: 15 }),
     )
+  })
+
+  it.each<[Platform, string]>([
+    ['linux', 'Ctrl'],
+    ['macos', '⌘'],
+  ])('hints the %s-native modifier for font size', (os, mod) => {
+    seedSettings()
+    vi.mocked(platform).mockReturnValue(os)
+    try {
+      renderWithProviders(<GeneralSection />)
+
+      const row = screen
+        .getByText('settings.font_size_label')
+        .closest('div.flex.items-center.justify-between')!
+      expect(row.querySelector('[data-slot="kbd"]')).toHaveTextContent(mod)
+    } finally {
+      vi.mocked(platform).mockReturnValue('linux')
+    }
   })
 
   it('toggling settings.show_github_stars_label persists it', async () => {

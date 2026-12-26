@@ -1,27 +1,20 @@
+import { platform } from '@tauri-apps/plugin-os'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// The invalid-filename pattern is initialized once per module instance from
-// the detected OS, so schema-2 tests re-import the module per OS scenario.
-// The hoisted vi.fn survives vi.resetModules(), unlike module-level state.
-const { mockGetOs } = vi.hoisted(() => ({ mockGetOs: vi.fn() }))
-vi.mock('@/shared/os/api/getOs', () => ({ getOs: mockGetOs }))
-
-import { buildVideoFormSchema1 } from './formSchema'
+import { buildVideoFormSchema1, buildVideoFormSchema2 } from './formSchema'
 
 const t = ((key: string) => key) as never
-
-async function importFormSchema() {
-  vi.resetModules()
-  const mod = await import('./formSchema')
-  // Let the module-load initInvalidPattern() promise settle
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  return mod
-}
 
 const parseUrl = (url: string) => buildVideoFormSchema1(t).safeParse({ url })
 
 const issueKeys = (result: ReturnType<typeof parseUrl>) =>
   result.success ? [] : result.error.issues.map((i) => i.message)
+const parseTitle = (title: string) =>
+  buildVideoFormSchema2(t).safeParse({
+    title,
+    videoQuality: '',
+    audioQuality: '',
+  })
 
 describe('buildVideoFormSchema1 — url', () => {
   it.each([
@@ -110,39 +103,30 @@ describe('buildVideoFormSchema1 — url', () => {
 
 describe('buildVideoFormSchema2 — title (windows)', () => {
   beforeEach(() => {
-    mockGetOs.mockReset().mockResolvedValue('windows')
+    vi.mocked(platform).mockReturnValue('windows')
   })
 
-  async function parseTitle(title: string) {
-    const { buildVideoFormSchema2 } = await importFormSchema()
-    return buildVideoFormSchema2(t).safeParse({
-      title,
-      videoQuality: '',
-      audioQuality: '',
-    })
-  }
-
-  it('accepts a plain title', async () => {
-    expect((await parseTitle('My Video')).success).toBe(true)
+  it('accepts a plain title', () => {
+    expect(parseTitle('My Video').success).toBe(true)
   })
 
-  it('rejects a title shorter than 2 characters', async () => {
-    const result = await parseTitle('a')
+  it('rejects a title shorter than 2 characters', () => {
+    const result = parseTitle('a')
     expect(result.success).toBe(false)
     expect(
       result.success ? [] : result.error.issues.map((i) => i.message),
     ).toContain('validation.video.title.min')
   })
 
-  it('accepts a title longer than the cap (warn-only; the download enqueue trims)', async () => {
-    const result = await parseTitle('a'.repeat(101))
+  it('accepts a title longer than the cap (warn-only; the download enqueue trims)', () => {
+    const result = parseTitle('a'.repeat(101))
     expect(result.success).toBe(true)
   })
 
   it.each(['My:Video', 'My<Video', 'My*Video', 'My?Video', 'My|Video'])(
     'rejects the Windows-forbidden character in %s',
-    async (title) => {
-      const result = await parseTitle(title)
+    (title) => {
+      const result = parseTitle(title)
       expect(result.success).toBe(false)
       expect(
         result.success ? [] : result.error.issues.map((i) => i.message),
@@ -152,8 +136,8 @@ describe('buildVideoFormSchema2 — title (windows)', () => {
 
   it.each(['My Video.', 'My Video '])(
     'rejects the Windows trailing dot/space in %s',
-    async (title) => {
-      const result = await parseTitle(title)
+    (title) => {
+      const result = parseTitle(title)
       expect(result.success).toBe(false)
     },
   )
@@ -161,25 +145,16 @@ describe('buildVideoFormSchema2 — title (windows)', () => {
 
 describe('buildVideoFormSchema2 — title (non-windows)', () => {
   beforeEach(() => {
-    mockGetOs.mockReset().mockResolvedValue('macos')
+    vi.mocked(platform).mockReturnValue('macos')
   })
 
-  async function parseTitle(title: string) {
-    const { buildVideoFormSchema2 } = await importFormSchema()
-    return buildVideoFormSchema2(t).safeParse({
-      title,
-      videoQuality: '',
-      audioQuality: '',
-    })
-  }
-
-  it('accepts characters that are only invalid on Windows', async () => {
-    expect((await parseTitle('My:Video')).success).toBe(true)
-    expect((await parseTitle('My Video.')).success).toBe(true)
+  it('accepts characters that are only invalid on Windows', () => {
+    expect(parseTitle('My:Video').success).toBe(true)
+    expect(parseTitle('My Video.').success).toBe(true)
   })
 
-  it('still rejects a forward slash', async () => {
-    const result = await parseTitle('My/Video')
+  it('still rejects a forward slash', () => {
+    const result = parseTitle('My/Video')
     expect(result.success).toBe(false)
     expect(
       result.success ? [] : result.error.issues.map((i) => i.message),

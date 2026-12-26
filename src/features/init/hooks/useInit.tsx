@@ -18,7 +18,6 @@ import type { User } from '@/features/user/types'
 import { setUser } from '@/features/user/userSlice'
 import { changeLanguage, type SupportedLang } from '@/shared/i18n'
 import { logger } from '@/shared/lib/logger'
-import { getOs } from '@/shared/os/api/getOs'
 import { invoke } from '@tauri-apps/api/core'
 import { exit } from '@tauri-apps/plugin-process'
 import { useSelector } from 'react-redux'
@@ -92,8 +91,6 @@ export const useInit = () => {
 
   const initApp = async (): Promise<InitResultCode> => {
     logger.info('initApp: reading consolidated init result from backend')
-    // OS detection is fire-and-forget (frontend-only, cheap).
-    getOs()
 
     // Run backend initialization before reading the result. In normal mode the
     // splash window already ran `initialize`; it is idempotent (AtomicBool

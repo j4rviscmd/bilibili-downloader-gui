@@ -92,8 +92,13 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-log = "2"
-# Note: Consumed only by get_app_info (lib.rs) to expose OS name/version/arch
-# to the About dialog. Keep only as long as that command needs tauri-plugin-os.
+# Note: Consumed by get_app_info (lib.rs) for the About dialog's OS
+# name/version/arch, and by the frontend's @tauri-apps/plugin-os — platform()
+# reads the window.__TAURI_OS_PLUGIN_INTERNALS__ global this plugin injects
+# into every webview at load.
+# Why: the JS @tauri-apps/plugin-os dep is pinned ~2.3.2 to stay in lockstep
+# with this crate (Cargo.lock: 2.3.2); JS 2.4.0 requires @tauri-apps/api
+# ^2.12.0, above the 2.10.1 this app resolves.
 tauri-plugin-os = "2"
 log = "0.4"
 
