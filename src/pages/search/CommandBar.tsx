@@ -3,6 +3,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { resetVideo, resetVideoView, useVideoInfo } from '@/features/video'
 import VideoForm1 from '@/features/video/ui/VideoForm1'
 import { BilibiliTvMark } from '@/shared/ui/BilibiliTvMark'
+import { platform } from '@tauri-apps/plugin-os'
 import { Link2, RefreshCw } from 'lucide-react'
 import { useEffect } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
@@ -60,11 +61,11 @@ export function CommandBar({ variant }: { variant: 'hero' | 'compact' }) {
   )
   const { t } = useTranslation()
   // Platform-native modifier for the paste hint (Cmd on macOS, Ctrl
-  // elsewhere). Same userAgent check as the settings GeneralSection
-  // (`navigator.platform` is deprecated); two <kbd> chips with a literal
-  // "+" between them read as one combination on both platforms.
-  const isMac =
-    typeof navigator !== 'undefined' && /Mac/i.test(navigator.userAgent)
+  // elsewhere); two <kbd> chips with a literal "+" between them read as
+  // one combination on both platforms.
+  // Why: platform() reads the OS plugin's injected global synchronously
+  // (window.__TAURI_OS_PLUGIN_INTERNALS__) — no IPC command, no capability.
+  const isMac = platform() === 'macos'
   const pasteMod = isMac ? '⌘' : 'Ctrl'
   const { onValid1 } = useVideoInfo()
   const dispatch = useAppDispatch()

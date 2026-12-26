@@ -8,6 +8,7 @@ import {
 } from '@/shared/animate-ui/radix/tooltip'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
+import { platform } from '@tauri-apps/plugin-os'
 import {
   Eraser,
   FileUp,
@@ -121,10 +122,9 @@ export function DelogoForm() {
   const [fieldResetKey, setFieldResetKey] = useState(0)
   const size = frame?.size ?? EMPTY_SIZE
   const selectedRect = selected >= 0 ? rects[selected] : undefined
-  const mod =
-    typeof navigator !== 'undefined' && /Mac/i.test(navigator.userAgent)
-      ? '⌘'
-      : 'Ctrl'
+  // Why: platform() reads the OS plugin's injected global synchronously
+  // (window.__TAURI_OS_PLUGIN_INTERNALS__) — no IPC command, no capability.
+  const mod = platform() === 'macos' ? '⌘' : 'Ctrl'
 
   const isRemoving = status === 'removing'
 

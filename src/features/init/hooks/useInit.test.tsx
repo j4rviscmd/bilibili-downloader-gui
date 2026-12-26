@@ -95,7 +95,6 @@ describe('useInit', () => {
       ffmpegSuccess: true,
     }
     mockCommands({
-      get_os: 'macos',
       get_init_result: result,
     })
     const { result: hook } = renderHook(() => useInit(), { wrapper })
