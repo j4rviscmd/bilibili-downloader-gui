@@ -104,12 +104,12 @@ function Harness({ currentPage = 1 }: { currentPage?: number }) {
   return <BatchSettingsBar currentPage={currentPage} />
 }
 
-function renderBar(currentPage = 1) {
+function renderBar(currentPage = 1, route = '/search') {
   return renderWithProviders(
     <VideoInfoProvider>
       <Harness currentPage={currentPage} />
     </VideoInfoProvider>,
-    { route: '/search' },
+    { route },
   )
 }
 
@@ -608,6 +608,20 @@ describe('BatchSettingsBar', () => {
     })
     await user.keyboard('{Escape}')
   })
+  it('toggles whole-video selection with Cmd+A on macOS', () => {
+    seed([false, false])
+    renderBar()
+
+    fireEvent.keyDown(window, { key: 'a', metaKey: true })
+    expect(store.getState().input.partInputs.every((p) => p.selected)).toBe(
+      true,
+    )
+    fireEvent.keyDown(window, { key: 'a', metaKey: true })
+    expect(store.getState().input.partInputs.some((p) => p.selected)).toBe(
+      false,
+    )
+  })
+
   it('toggles whole-video selection with Ctrl+A', () => {
     seed([true, false])
     renderBar()
@@ -631,6 +645,17 @@ describe('BatchSettingsBar', () => {
       false,
     )
     expect(claimed.defaultPrevented).toBe(true)
+  })
+
+  it('ignores select-all while another page is active', () => {
+    seed([false, false])
+    renderBar(1, '/favorite')
+
+    fireEvent.keyDown(window, { key: 'a', metaKey: true })
+
+    expect(store.getState().input.partInputs.some((p) => p.selected)).toBe(
+      false,
+    )
   })
 
   it('keeps native select-all when a text field is focused', () => {

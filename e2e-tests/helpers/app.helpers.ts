@@ -190,6 +190,10 @@ export async function loadFixtureVideo(): Promise<void> {
   await submitVideoUrl(FIXTURE_VIDEO_URL)
 }
 
+/** Platform-native select-all modifier for WebdriverIO `browser.keys`. */
+export const SELECT_ALL_MODIFIER =
+  process.platform === 'darwin' ? 'Meta' : 'Control'
+
 /** Fixed, visible E2E download dir; wiped per run (see setupDownloadEnv)
  * and shared with wdio.local.conf.ts's interrupted-run cleanup. */
 export const E2E_DOWNLOAD_DIR = path.join(os.homedir(), 'Downloads', 'e2e_temp')

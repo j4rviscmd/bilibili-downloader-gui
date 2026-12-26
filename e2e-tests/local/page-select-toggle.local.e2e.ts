@@ -21,6 +21,7 @@ import { expect } from 'chai'
 
 import {
   saveScreenshot,
+  SELECT_ALL_MODIFIER,
   submitVideoUrl,
   waitForMainUI,
 } from '../helpers/app.helpers'
@@ -192,5 +193,23 @@ describe('local real app: batch bar page-scoped select toggle', () => {
       'page 1 unaffected by page 2 toggles',
     )
     await saveScreenshot('local', '10b-page-toggle-multipart')
+  })
+
+  it('toggles whole-video selection with the platform select-all chord', async () => {
+    const close = await browser.$('[data-testid="clear-url"]')
+    await close.waitForExist({ timeout: 10_000 })
+    await close.click()
+    await loadRealVideo(MULTIPART_VIDEO_URL)
+    await waitForFullPage(0)
+    expectAll(await pageCardStates(), true, 'page 1 selected by default')
+
+    // Not every part is selected (later pages are not), so the chord
+    // selects all parts — visible page included.
+    await browser.keys([SELECT_ALL_MODIFIER, 'a'])
+    expectAll(await pageCardStates(), true, 'select-all selects page 1')
+    await saveScreenshot('local', '10c-select-all-chord')
+
+    await browser.keys([SELECT_ALL_MODIFIER, 'a'])
+    expectAll(await pageCardStates(), false, 'select-all chord deselects all')
   })
 })

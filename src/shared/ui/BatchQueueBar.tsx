@@ -23,6 +23,11 @@ export function BatchQueueBar({
   onAdd,
 }: Props) {
   const { t } = useTranslation()
+  // Why: navigator.platform is deprecated; matches the userAgent check in
+  // src/features/settings/ui/sections/GeneralSection.tsx.
+  const isMac =
+    typeof navigator !== 'undefined' && /Mac/i.test(navigator.userAgent)
+  const selectAllMod = isMac ? '⌘' : 'Ctrl'
   return (
     <div className="flex items-center gap-2" data-testid="batch-queue-bar">
       <span className="text-sm font-semibold">
@@ -46,7 +51,9 @@ export function BatchQueueBar({
                 aria-hidden="true"
                 className="text-muted-foreground gap-0.5 text-[9px]"
               >
-                <Kbd className="bg-background h-3.5 px-1 text-[9px]">Ctrl</Kbd>
+                <Kbd className="bg-background h-3.5 px-1 text-[9px]">
+                  {selectAllMod}
+                </Kbd>
                 <Kbd className="bg-background h-3.5 px-1 text-[9px]">A</Kbd>
               </KbdGroup>
             </Button>

@@ -13,6 +13,7 @@ import { UpdateNotification } from '@/features/updater'
 import IndexPage from '@/pages'
 import ErrorPage from '@/pages/error'
 import InitPage from '@/pages/init'
+import { useMenuSelectAll } from '@/shared/hooks/useMenuSelectAll'
 import { useRevealMainWindow } from '@/shared/hooks/useRevealMainWindow'
 import { PersistentPageLayout } from '@/shared/layout/PersistentPageLayout'
 import { Toaster } from '@/shared/ui/toaster'
@@ -25,6 +26,7 @@ function App() {
   useThemeEffect()
   useFontSizeEffect()
   useFontSizeShortcuts()
+  useMenuSelectAll()
   useRecordLastOpenedPage()
   useTaskbarProgress()
   useDownloadCompletionNotifications()

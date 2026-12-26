@@ -465,10 +465,14 @@ pub fn run() {
                 // Settings → About. Forward the click to the frontend via
                 // the `menu:about` event.
                 use tauri::Emitter;
-                app.on_menu_event(|handle, event| {
-                    if event.id().as_ref() == "about" {
+                app.on_menu_event(|handle, event| match event.id().as_ref() {
+                    "about" => {
                         let _ = handle.emit("menu:about", ());
                     }
+                    "select_all" => {
+                        let _ = handle.emit("menu:select-all", ());
+                    }
+                    _ => {}
                 });
             }
 
