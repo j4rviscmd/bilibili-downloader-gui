@@ -6,9 +6,18 @@ import { toast } from '@/shared/ui/toast'
 
 import type { PartExecutor } from './api/executeDownloadPart'
 import { updateQueueItem, updateQueueStatus } from './queueSlice'
-import type { QueueItem } from './types'
+import type { DownloadPartPayload, QueueItem, QueueTarget } from './types'
 
 export type { PartExecutor } from './api/executeDownloadPart'
+
+export type ResolvedPart = {
+  cid: number
+  title: string
+  thumbnailUrl: string | null
+  payload: DownloadPartPayload
+}
+
+export type PartResolver = (target: QueueTarget) => Promise<ResolvedPart>
 
 /**
  * Minimal store surface the runner needs. Decoupled from the concrete
@@ -61,13 +70,14 @@ export function clampConcurrency(raw: unknown): number {
  * state. `store.subscribe` kicks the runner; a re-entrancy guard inside
  * kick absorbs the subscriber notifications fired by its own dispatches.
  *
- * The executor is injected (`createQueueRunner(executor, getStore)`), so
- * runner unit tests pass a fake executor and assert ordering/cancel/error
- * flows without Tauri.
+ * The executor and resolver are injected (`createQueueRunner(executor,
+ * getStore, resolver)`), so runner unit tests pass fakes and assert
+ * ordering/cancel/error flows without Tauri.
  */
 export function createQueueRunner(
   executor: PartExecutor,
   getStore: () => QueueRunnerStore,
+  resolver: PartResolver,
 ): { start: () => () => void; stop: () => void } {
   let activeCount = 0
   let stopped = false
@@ -124,13 +134,35 @@ export function createQueueRunner(
     return next
   }
 
+  async function resolveTarget(
+    item: QueueItem,
+  ): Promise<DownloadPartPayload | null> {
+    const resolved = await resolver(item.target!)
+    // Why: the part can be cancelled while the resolver is in flight; writing
+    // the payload or running the executor would resurrect a cancelled row (issue #1055).
+    const current = getStore()
+      .getState()
+      .queue.find((q) => q.downloadId === item.downloadId)
+    if (current?.status !== 'running') return null
+    getStore().dispatch(
+      updateQueueItem({
+        downloadId: item.downloadId,
+        ...resolved,
+        target: undefined,
+      }),
+    )
+    return resolved.payload
+  }
+
   /** Runs one claimed part to completion, classifying the outcome. */
   async function runPart(item: QueueItem): Promise<void> {
     const dispatch = getStore().dispatch
     const ids = { downloadId: item.downloadId, parentId: item.parentId! }
 
     try {
-      const outputPath = await executor(item.payload!, ids)
+      const payload = item.payload ?? (await resolveTarget(item))
+      if (!payload) return
+      const outputPath = await executor(payload, ids)
       dispatch(updateQueueItem({ downloadId: ids.downloadId, outputPath }))
       // Mark done on invoke resolve rather than waiting for the 'complete'
       // progress event, which can race the invoke response.
@@ -194,8 +226,10 @@ export function createQueueRunner(
       raw.includes(code),
     )
     const retryHint = isTransientError ? i18n.t('video.retry_hint') : undefined
+    // Why: a resolver failure leaves payload unset, so the requested target
+    // page is the only page number available for the error text.
     const partDescription = i18n.t('video.download_failed_part_description', {
-      page: item.payload?.page ?? item.partIndex ?? 0,
+      page: item.payload?.page ?? item.target?.page ?? item.partIndex ?? 0,
       title: item.title,
       description,
     })

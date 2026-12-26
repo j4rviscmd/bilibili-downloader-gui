@@ -51,15 +51,14 @@ export const NAV_DELOGO = '[data-testid="nav-delogo"]'
 /** Sidebar navigation button for the downloads (queue) page. */
 export const NAV_DOWNLOADS = '[aria-label="Navigate to downloads page"]'
 
-/** Sidebar navigation button for the favorites page. */
-export const NAV_FAVORITE = '[aria-label="Navigate to favorites page"]'
+/** Sidebar navigation button for the favorites page, by testid (i18n-proof). */
+export const NAV_FAVORITE = '[data-testid="nav-favorite"]'
 
-/** Sidebar navigation button for the watch history page. */
-export const NAV_WATCH_HISTORY = '[aria-label="Navigate to watch history"]'
+/** Sidebar navigation button for the watch history page, by testid (i18n-proof). */
+export const NAV_WATCH_HISTORY = '[data-testid="nav-watch-history"]'
 
-/** Sidebar navigation button for the download history page. */
-export const NAV_DOWNLOAD_HISTORY =
-  '[aria-label="Navigate to download history"]'
+/** Sidebar navigation button for the download history page, by testid (i18n-proof). */
+export const NAV_DOWNLOAD_HISTORY = '[data-testid="nav-history"]'
 
 /** Currently active sidebar menu button (has `data-active="true"`). */
 export const ACTIVE_NAV_ITEM =
@@ -184,6 +183,36 @@ export const QUEUE_ROW_BY_STATUS = (status: string) =>
 
 /** Per-part cancel button (text "Cancel" in the en locale). */
 export const QUEUE_ROW_CANCEL = 'button=Cancel'
+/** /downloads part row root, carrying `data-video-id` (status lives on its badge). */
+export const QUEUE_PART_ROW = '[data-testid="queue-part-row"]'
+
+/** /downloads toolbar: cancel every active part (disabled while merging). */
+export const QUEUE_CANCEL_ALL = '[data-testid="queue-cancel-all"]'
+
+/** /downloads toolbar: remove settled parts (enabled once any settled). */
+export const QUEUE_CLEAR_FINISHED = '[data-testid="queue-clear-finished"]'
+
+// -- List-page batch queueing (issue #1064) --
+
+/** Row checkbox on favorites / download history / watch history rows. */
+export const BATCH_SELECT = '[data-testid="batch-select"]'
+
+/** Header bar shown while at least one row is selected. */
+export const BATCH_BAR = '[data-testid="batch-queue-bar"]'
+
+/** "Add to download queue" button of the batch bar. */
+export const BATCH_ADD = '[data-testid="batch-queue-add"]'
+/** "Select all" toggle of the batch bar. */
+export const BATCH_SELECT_ALL = '[data-testid="batch-select-all"]'
+
+/** Confirmation dialog shown before adding many videos (>= 50). */
+export const BATCH_CONFIRM = '[data-testid="batch-queue-confirm"]'
+
+/** Confirm button of that dialog. */
+export const BATCH_CONFIRM_ADD = '[data-testid="batch-queue-confirm-add"]'
+
+/** Bounded scroll box of a /downloads section with more than 50 rows. */
+export const QUEUE_SECTION_SCROLL = '[data-testid="queue-section-scroll"]'
 
 /**
  * Durable per-part completion block on the /downloads part rows (the

@@ -108,8 +108,8 @@ Extrayez l'intégralité du ZIP avant d'exécuter le programme. Les deux éditio
 
 ### Intégration Bilibili
 
-- **Favoris** - Parcourez et téléchargez des vidéos depuis vos dossiers de favoris Bilibili
-- **Historique de visionnage** - Téléchargez des vidéos directement depuis votre historique de visionnage Bilibili
+- **Favoris** - Parcourez et téléchargez des vidéos depuis vos dossiers de favoris Bilibili ; sélectionnez-en plusieurs et ajoutez-les à la file de téléchargement en une fois
+- **Historique de visionnage** - Téléchargez des vidéos directement depuis votre historique de visionnage Bilibili ; sélectionnez-en plusieurs et ajoutez-les à la file de téléchargement en une fois
 - **Recherche de vidéos** - Recherchez des vidéos Bilibili par mot-clé dans l'application (sans connexion), affinez avec des filtres de tri/durée/catégorie et passez directement au réglage du téléchargement
 - **Flux populaire** - Parcourez le flux de vidéos populaires et vos recommandations personnalisées « Pour vous »
 - **Aperçu intégré** - Lisez des vidéos depuis les miniatures de recherche pour vérifier le contenu avant de télécharger

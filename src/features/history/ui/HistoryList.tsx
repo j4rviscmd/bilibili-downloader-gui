@@ -18,6 +18,8 @@ type Props = {
   onDownload?: (entry: HistoryEntry) => void
   /** Whether download buttons should be disabled. */
   disabled?: boolean
+  selected?: ReadonlySet<string>
+  onToggle?: (entry: HistoryEntry) => void
 }
 
 /** Empty state icon component. Displays an icon representing no history entries. */
@@ -48,6 +50,8 @@ function HistoryList({
   onDelete,
   onDownload,
   disabled,
+  selected,
+  onToggle,
 }: Props) {
   const { t } = useTranslation()
 
@@ -92,6 +96,10 @@ function HistoryList({
             onDelete={() => onDelete(entry.id)}
             onDownload={onDownload ? () => onDownload(entry) : undefined}
             disabled={disabled}
+            selected={selected?.has(entry.id)}
+            onToggle={
+              onToggle && entry.bvid ? () => onToggle(entry) : undefined
+            }
           />
         </div>
       )}

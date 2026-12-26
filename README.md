@@ -126,8 +126,8 @@ and remains available after an application update.
 
 ### Bilibili Integration
 
-- **Favorites** - Browse and download videos from your Bilibili favorite folders
-- **Watch History** - Download videos directly from your Bilibili watch history
+- **Favorites** - Browse and download videos from your Bilibili favorite folders; select several and add them to the download queue at once
+- **Watch History** - Download videos directly from your Bilibili watch history; select several and add them to the download queue at once
 - **Video Search** - Search bilibili videos by keyword in the app (no login needed), refine with sort/duration/category filters, and jump straight to download setup
 - **Popular feed** - Browse the popular videos feed and your personalized "For You" recommendations
 - **In-app preview** - Play videos from search thumbnails to check content before downloading

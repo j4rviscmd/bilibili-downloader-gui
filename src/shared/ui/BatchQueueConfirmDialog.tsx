@@ -1,0 +1,63 @@
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+
+type Props = {
+  count: number
+  onCancel: () => void
+  onConfirm: () => void
+}
+
+export function BatchQueueConfirmDialog({ count, onCancel, onConfirm }: Props) {
+  const { t } = useTranslation()
+  const [returnFocusTo] = useState(() =>
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null,
+  )
+  return (
+    <AlertDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onCancel()
+      }}
+    >
+      <AlertDialogContent
+        data-testid="batch-queue-confirm"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          returnFocusTo?.focus()
+        }}
+      >
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {t('batchQueue.confirm_title', { count })}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {t('batchQueue.confirm_body')}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel data-testid="batch-queue-confirm-cancel">
+            {t('actions.cancel')}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            data-testid="batch-queue-confirm-add"
+            onClick={onConfirm}
+          >
+            {t('batchQueue.confirm_add')}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}

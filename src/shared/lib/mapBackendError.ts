@@ -13,6 +13,7 @@ import { isUnauthorizedError } from '@/app/lib/invokeErrorHandler'
  */
 const VIDEO_ERROR_MAP: Record<string, string> = {
   'ERR::VIDEO_NOT_FOUND': 'video.video_not_found',
+  'ERR::PART_NOT_FOUND': 'video.part_not_found',
   'ERR::COOKIE_MISSING': 'video.cookie_missing',
   'ERR::API_ERROR': 'video.api_error',
   'ERR::FILE_EXISTS': 'video.file_exists',

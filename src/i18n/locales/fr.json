@@ -17,6 +17,20 @@
     "copied": "Copié",
     "copy_failed": "Échec de la copie"
   },
+  "batchQueue": {
+    "selected_count": "{{count}} sélectionnés",
+    "select_all": "Tout sélectionner",
+    "deselect_all": "Tout désélectionner",
+    "select_all_hint": "Seules les lignes chargées jusqu'à présent sont sélectionnées",
+    "clear_selection": "Effacer la sélection",
+    "add_to_queue": "Ajouter à la file de téléchargement",
+    "confirm_title": "Ajouter {{count}} vidéos à la file de téléchargement ?",
+    "confirm_body": "Les vidéos sont ajoutées à la file dans l'ordre et commencent à se télécharger dès qu'une place se libère. Cela peut prendre longtemps. Les vidéos qui n'ont pas encore commencé sont supprimées quand vous quittez l'application.",
+    "confirm_add": "Ajouter",
+    "added": "{{count}} ajoutés à la file de téléchargement",
+    "added_with_skipped": "{{count}} ajoutés à la file de téléchargement ({{skipped}} déjà en file ignorés)",
+    "select_item": "Sélectionner {{title}}"
+  },
   "common": {
     "copy": "Copier"
   },
@@ -381,6 +395,7 @@
     "cookie_missing": "Cookie manquant ou invalide.",
     "network_error": "Erreur réseau pendant le téléchargement.",
     "video_not_found": "Vidéo non trouvée. Veuillez vérifier l'URL.",
+    "part_not_found": "La partie demandée est introuvable dans cette vidéo.",
     "api_error": "Échec de la récupération des informations de la vidéo.",
     "no_stream": "Aucun flux lisible n'a été renvoyé pour cette vidéo.",
     "rate_limited": "Trop de requêtes. Veuillez patienter un instant et réessayer.",

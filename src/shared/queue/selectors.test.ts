@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import type { RootState } from '@/app/store'
-import { default as queueReducer, sessionEnqueued } from './queueSlice'
+import {
+  default as queueReducer,
+  sessionEnqueued,
+  targetsEnqueued,
+} from './queueSlice'
 import {
   selectActivePartCount,
   selectHasActiveDownloads,
@@ -285,7 +289,7 @@ describe('selectActivePartCount', () => {
   })
 })
 
-describe('enqueueSession → selectors integration', () => {
+describe('enqueue → selectors integration', () => {
   it('summary reflects a freshly enqueued session without progress', () => {
     // Light integration through the real reducer to catch fixture drift
     // between hand-built items and the slice's output shape.
@@ -309,5 +313,34 @@ describe('enqueueSession → selectors integration', () => {
     expect(summary.overallRatio).toBe(0)
     expect(reduced[0].kind).toBe('parent')
     expect(reduced[1].expectedStages).toEqual(STAGES)
+  })
+
+  it('lists batch targets in list order, capping avatars at 5 with a remainder', () => {
+    const target = (videoId: string) => ({
+      videoId,
+      page: 1,
+      cid: null,
+      title: videoId,
+      thumbnailUrl: `https://img/${videoId}`,
+    })
+    // One batch shares a single enqueuedAtMs and every target is part 1,
+    // so the list order has to survive the FIFO sort's ties.
+    const first = ['BVa', 'BVb', 'BVc', 'BVd', 'BVe', 'BVf', 'BVg'].map(target)
+    const reduced = queueReducer(
+      queueReducer(undefined, targetsEnqueued(first)),
+      targetsEnqueued([target('BVh')]),
+    )
+    const state = stateOf(reduced) as unknown as RootState
+
+    // Eight active single-part sessions: the earlier batch stays ahead.
+    expect(selectQueuePartRows(state).map((r) => r.item.videoId)).toEqual([
+      ...first.map((t) => t.videoId),
+      'BVh',
+    ])
+    const summary = selectQueueSummary(state)
+    expect(summary.activeThumbnails.map((t) => t.url)).toEqual(
+      first.slice(0, 5).map((t) => t.thumbnailUrl),
+    )
+    expect(summary.activeSessionRemainder).toBe(3)
   })
 })

@@ -3,6 +3,7 @@ import { ListenerProvider } from '@/app/providers/ListenerContext'
 import { UpdaterProvider } from '@/app/providers/UpdaterProvider'
 import { store } from '@/app/store'
 import { SplashScreen } from '@/features/splash'
+import { resolveQueueTarget } from '@/features/video'
 import { setupI18n } from '@/i18n'
 import { changeLanguage, type SupportedLang } from '@/shared/i18n'
 import { logger } from '@/shared/lib/logger'
@@ -64,7 +65,11 @@ const isSplashWindow = window.location.pathname.startsWith('/splashscreen')
 // enqueues and its store dies when the splash closes, which would strand a
 // drain loop mid-session.
 if (!isSplashWindow) {
-  createQueueRunner(executeDownloadPart, () => store).start()
+  createQueueRunner(
+    executeDownloadPart,
+    () => store,
+    resolveQueueTarget,
+  ).start()
 }
 
 createRoot(document.getElementById('root')!).render(

@@ -127,6 +127,7 @@ export const PAGE_DEFS: readonly PageDef[] = [
     icon: Star,
     groupId: 'find',
     requiresAuth: true,
+    testId: 'nav-favorite',
   },
   {
     routes: [{ path: '/watch-history', Component: WatchHistoryContent }],
@@ -135,6 +136,7 @@ export const PAGE_DEFS: readonly PageDef[] = [
     icon: Eye,
     groupId: 'find',
     requiresAuth: true,
+    testId: 'nav-watch-history',
   },
   {
     routes: [{ path: '/trim', Component: TrimContent }],

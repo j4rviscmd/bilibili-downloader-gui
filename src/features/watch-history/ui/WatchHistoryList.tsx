@@ -24,6 +24,8 @@ type Props = {
   scrollParent: HTMLElement | null
   /** Whether download buttons should be disabled */
   disabled?: boolean
+  selected?: ReadonlySet<string>
+  onToggle?: (entry: WatchHistoryEntry) => void
 }
 
 /** Approximate height in pixels for each WatchHistoryItem (used for virtual scrolling) */
@@ -57,6 +59,8 @@ export function WatchHistoryList({
   onDownload,
   scrollParent,
   disabled,
+  selected,
+  onToggle,
 }: Props) {
   const { t } = useTranslation()
   // Why: `components` must keep a stable object identity — an inline literal
@@ -101,6 +105,8 @@ export function WatchHistoryList({
             entry={entry}
             onDownload={onDownload}
             disabled={disabled}
+            selected={selected?.has(`${entry.bvid}:${entry.cid}`)}
+            onToggle={onToggle ? () => onToggle(entry) : undefined}
           />
         </div>
       )}

@@ -69,7 +69,7 @@ function renderList(
 ) {
   const onLoadMore = vi.fn()
   const onDownload = vi.fn()
-  renderWithProviders(
+  const utils = renderWithProviders(
     <WatchHistoryList
       entries={[entry]}
       loading={false}
@@ -81,7 +81,7 @@ function renderList(
       {...overrides}
     />,
   )
-  return { onLoadMore, onDownload }
+  return { ...utils, onLoadMore, onDownload }
 }
 
 beforeAll(() => {
@@ -178,5 +178,29 @@ describe('WatchHistoryList', () => {
     const scroller = document.querySelector('[data-virtuoso-scroller]')!
     expect(scroller).toHaveAttribute('data-rides-scroll-parent', 'no')
     expect(scroller).toHaveAttribute('data-own-height', '100%')
+  })
+  it('renders the checkbox only when onToggle is provided', async () => {
+    renderList()
+    expect(screen.queryByTestId('batch-select')).toBeNull()
+
+    const onToggle = vi.fn()
+    const first = renderList({ onToggle, selected: new Set(['other:1']) })
+    expect(screen.getByTestId('batch-select')).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+    first.unmount()
+
+    const { user } = renderList({
+      onToggle,
+      selected: new Set([`${entry.bvid}:${entry.cid}`]),
+    })
+    expect(screen.getByTestId('batch-select')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    await user.click(screen.getByTestId('batch-select'))
+    expect(onToggle).toHaveBeenCalledTimes(1)
+    expect(onToggle.mock.calls[0][0]).toBe(entry)
   })
 })

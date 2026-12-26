@@ -171,9 +171,12 @@ describe('NavigationSidebarHeader', () => {
     expect(screen.getByTestId('nav-history')).toBe(
       screen.getByRole('button', { name: 'nav.aria.downloadHistory' }),
     )
-    expect(
+    expect(screen.getByTestId('nav-favorite')).toBe(
       screen.getByRole('button', { name: 'nav.aria.favorite' }),
-    ).not.toHaveAttribute('data-testid')
+    )
+    expect(screen.getByTestId('nav-watch-history')).toBe(
+      screen.getByRole('button', { name: 'nav.aria.watchHistory' }),
+    )
   })
 
   it('marks the download-history item active on /history and navigates there', async () => {

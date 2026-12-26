@@ -4,15 +4,18 @@ import HistoryExportDialog from '@/features/history/ui/HistoryExportDialog'
 import HistoryFilters from '@/features/history/ui/HistoryFilters'
 import HistoryList from '@/features/history/ui/HistoryList'
 import HistorySearch from '@/features/history/ui/HistorySearch'
+import { useAddBatchToQueue } from '@/shared/hooks/useAddBatchToQueue'
+import { useListSelection } from '@/shared/hooks/useListSelection'
 import { usePageTitle } from '@/shared/hooks/usePageTitle'
 import { usePendingDownload } from '@/shared/hooks/usePendingDownload'
 import { PageTemplate } from '@/shared/layout'
+import { BatchQueueBar } from '@/shared/ui/BatchQueueBar'
 import { Button } from '@/shared/ui/button'
 import { toast } from '@/shared/ui/toast'
 import { confirm, save } from '@tauri-apps/plugin-dialog'
 import { writeTextFile } from '@tauri-apps/plugin-fs'
 import { FileText, Trash2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 
@@ -42,6 +45,21 @@ export function HistoryContent() {
   } = useHistory()
 
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
+  const selectable = useMemo(
+    () =>
+      entries.filter((e): e is HistoryEntry & { bvid: string } =>
+        Boolean(e.bvid),
+      ),
+    [entries],
+  )
+  const keys = useMemo(() => selectable.map((e) => e.id), [selectable])
+  const { pathname } = useLocation()
+  const selection = useListSelection(keys, pathname === '/history')
+  const selected = useMemo(
+    () => new Set(selection.selectedKeys),
+    [selection.selectedKeys],
+  )
+  const { add: addBatch, confirmDialog } = useAddBatchToQueue()
 
   // Re-fetch history whenever this page becomes visible again (issue #560).
   // Pages are kept mounted with display:none by PersistentPageLayout, so a
@@ -49,7 +67,6 @@ export function HistoryContent() {
   // another app instance would stay invisible until restart. The component
   // stays mounted through this, so scroll position and search/filter state
   // are preserved; only the Redux entries array is replaced.
-  const { pathname } = useLocation()
   const prevPathname = useRef(pathname)
   useEffect(() => {
     const becameVisible =
@@ -83,6 +100,20 @@ export function HistoryContent() {
   }
 
   usePageTitle('history.title')
+  const handleAdd = async () => {
+    const added = await addBatch(
+      selectable
+        .filter((e) => selection.isSelected(e.id))
+        .map((entry) => ({
+          videoId: entry.bvid,
+          page: extractPageFromUrl(entry.url),
+          cid: null,
+          title: entry.title,
+          thumbnailUrl: entry.thumbnailUrl ?? null,
+        })),
+    )
+    if (added) selection.clear()
+  }
 
   /**
    * Clears all history entries with user confirmation.
@@ -137,36 +168,48 @@ export function HistoryContent() {
     <PageTemplate
       title={t('nav.downloadHistory')}
       actions={
-        <>
-          <div className="flex flex-1 items-center gap-2">
-            <HistorySearch value={searchQuery} onChange={setSearch} />
-            <HistoryFilters
-              value={filters.status || 'all'}
-              onChange={(status) => updateFilters({ status })}
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setExportDialogOpen(true)}
-            >
-              <FileText size={18} />
-              <span className="hidden md:inline">
-                {t('history.exportTitle')}
-              </span>
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={handleClearAll}
-              disabled={entries.length === 0}
-            >
-              <Trash2 size={18} />
-              <span className="hidden md:inline">{t('history.clearAll')}</span>
-            </Button>
-          </div>
-        </>
+        selection.selectedKeys.length > 0 ? (
+          <BatchQueueBar
+            count={selection.selectedKeys.length}
+            allSelected={selection.allSelected}
+            onToggleAll={selection.toggleAll}
+            onClear={selection.clear}
+            onAdd={handleAdd}
+          />
+        ) : (
+          <>
+            <div className="flex flex-1 items-center gap-2">
+              <HistorySearch value={searchQuery} onChange={setSearch} />
+              <HistoryFilters
+                value={filters.status || 'all'}
+                onChange={(status) => updateFilters({ status })}
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setExportDialogOpen(true)}
+              >
+                <FileText size={18} />
+                <span className="hidden md:inline">
+                  {t('history.exportTitle')}
+                </span>
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={handleClearAll}
+                disabled={entries.length === 0}
+              >
+                <Trash2 size={18} />
+                <span className="hidden md:inline">
+                  {t('history.clearAll')}
+                </span>
+              </Button>
+            </div>
+          </>
+        )
       }
     >
       <div className="min-h-0 flex-1">
@@ -175,8 +218,11 @@ export function HistoryContent() {
           loading={loading}
           onDelete={remove}
           onDownload={onDownload}
+          selected={selected}
+          onToggle={(e) => selection.toggle(e.id)}
         />
       </div>
+      {confirmDialog}
 
       <HistoryExportDialog
         open={exportDialogOpen}

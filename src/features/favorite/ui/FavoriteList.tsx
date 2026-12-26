@@ -25,6 +25,8 @@ type Props = {
   scrollParent: HTMLElement | null
   /** Whether download buttons should be disabled. */
   disabled?: boolean
+  selected?: ReadonlySet<number>
+  onToggle?: (video: FavoriteVideo) => void
 }
 
 /** Approximate height in pixels for each FavoriteItem (used for virtual scrolling). */
@@ -80,6 +82,8 @@ function FavoriteList({
   onDownload,
   scrollParent,
   disabled,
+  selected,
+  onToggle,
 }: Props) {
   const { t } = useTranslation()
   // Why: `components` must keep a stable object identity — an inline literal
@@ -138,6 +142,12 @@ function FavoriteList({
             video={video}
             onDownload={onDownload}
             disabled={disabled}
+            selected={selected?.has(video.id)}
+            // Why: deleted/invalid favorites (attr !== 0) are not downloadable,
+            // so they get no checkbox (references/bilibili-api-docs/docs/fav/list.md:106).
+            onToggle={
+              onToggle && video.attr === 0 ? () => onToggle(video) : undefined
+            }
           />
         </div>
       )}
