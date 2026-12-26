@@ -80,6 +80,34 @@ describe('useListSelection', () => {
     expect(result.current.selectedKeys).toEqual([])
   })
 
+  it('leaves Ctrl+A to native select-all while text is selected', () => {
+    const { result } = renderHook(() => useListSelection(['a', 'b']))
+    const target = document.createElement('div')
+    target.textContent = 'selectable error text'
+    document.body.appendChild(target)
+    const selection = window.getSelection()
+    const range = document.createRange()
+    range.selectNodeContents(target)
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'a', ctrlKey: true }),
+      )
+    })
+    expect(result.current.selectedKeys).toEqual([])
+
+    selection?.removeAllRanges()
+    target.remove()
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'a', ctrlKey: true }),
+      )
+    })
+    expect(result.current.selectedKeys).toEqual(['a', 'b'])
+  })
+
   it('ignores Ctrl+A while inactive', () => {
     const { result } = renderHook(() => useListSelection(['a', 'b'], false))
 

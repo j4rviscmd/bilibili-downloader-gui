@@ -139,6 +139,7 @@ export function BatchSettingsBar({ currentPage }: { currentPage: number }) {
         target?.isContentEditable
       )
         return
+      if (window.getSelection()?.toString()) return
       event.preventDefault()
       toggleAllParts()
     }

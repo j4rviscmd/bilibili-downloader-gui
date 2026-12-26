@@ -17,7 +17,7 @@ import { Button } from '@/shared/ui/button'
 import { GitHubStars } from '@/shared/ui/GitHubStars'
 import { Separator } from '@/shared/ui/separator'
 import { Check, Copy, LogIn, TriangleAlert, UserRound } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 /**
@@ -57,6 +57,8 @@ function AppBar({ user, theme, setTheme }: Props) {
   const { t } = useTranslation()
   const [isQrLoginDialogOpen, setIsQrLoginDialogOpen] = useState(false)
   const [nameCopied, setNameCopied] = useState(false)
+  const copiedTimerRef = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(copiedTimerRef.current), [])
   const showGithubStars = useSelector(
     (state) => state.settings.showGithubStars ?? true,
   )
@@ -75,7 +77,11 @@ function AppBar({ user, theme, setTheme }: Props) {
     try {
       await navigator.clipboard.writeText(user.data.uname)
       setNameCopied(true)
-      window.setTimeout(() => setNameCopied(false), 2000)
+      window.clearTimeout(copiedTimerRef.current)
+      copiedTimerRef.current = window.setTimeout(
+        () => setNameCopied(false),
+        2000,
+      )
     } catch (e) {
       logger.error('AppBar: failed to copy user name', e)
     }
@@ -96,6 +102,14 @@ function AppBar({ user, theme, setTheme }: Props) {
                   <span
                     className="cursor-help text-sm"
                     data-testid="appbar-user-name"
+                    tabIndex={0}
+                    role="button"
+                    onKeyDown={(event) => {
+                      if (!hasUsername) return
+                      if (event.key !== 'Enter' && event.key !== ' ') return
+                      event.preventDefault()
+                      handleCopyUserName()
+                    }}
                   >
                     {maskedUserName || t('user.not_logged_in')}
                   </span>

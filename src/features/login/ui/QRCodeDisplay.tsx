@@ -327,7 +327,14 @@ export function QRCodeDisplay({ onSuccess }: QRCodeDisplayProps) {
       {/* Status indicator with icon and message */}
       <div className={cn('flex items-center gap-2', statusConfig.colorClass)}>
         {statusConfig.icon}
-        <span className="text-sm font-medium">{statusConfig.text}</span>
+        <span
+          className={cn(
+            'text-sm font-medium',
+            qrStatus === 'error' && 'select-text',
+          )}
+        >
+          {statusConfig.text}
+        </span>
       </div>
 
       {/* Error message - shown when polling fails */}
