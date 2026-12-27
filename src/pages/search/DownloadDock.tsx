@@ -1,19 +1,15 @@
+import { DownloadDockShell } from '@/features/video'
 import { formatDuration } from '@/features/video-search/lib/formatDuration'
 import DownloadButton from '@/features/video/ui/DownloadButton'
 import { useTranslation } from 'react-i18next'
 
 /**
- * Bottom dock of the loaded page, as a two-column grid: selection summary
- * (left, truncates) / download CTA (right).
+ * Bottom dock of the loaded page: selection summary (selected parts and
+ * their total duration) on the left, the existing `DownloadButton` on the
+ * right — its disabled/tooltip logic stays single-sourced.
  *
  * Rendered as a flex sibling BELOW the page scroller (never inside it), so
- * both stay reachable without scrolling. The height is fixed: the hint
- * (nothing selected) and the CTA row (1+ selected) must occupy the same
- * box, otherwise the scroller would resize on every selection change.
- *
- * The CTA is the existing `DownloadButton` — its disabled/tooltip logic
- * stays single-sourced. The hint replaces only the summary text, using the
- * existing `video.no_parts_selected` copy.
+ * both stay reachable without scrolling.
  *
  * @example
  * ```tsx
@@ -31,14 +27,12 @@ export function DownloadDock({
   totalSeconds: number
 }) {
   const { t } = useTranslation()
-  const hasSelection = selectedCount > 0
 
   return (
-    <div
+    <DownloadDockShell
       data-download-dock
-      className="bg-card/90 grid h-16 flex-none grid-cols-[minmax(0,1fr)_auto] items-center gap-3.5 border-t px-4 backdrop-blur sm:px-6"
-    >
-      {hasSelection ? (
+      hasSelection={selectedCount > 0}
+      summary={
         <span className="col-start-1 min-w-0 truncate text-sm font-semibold">
           {t('search.selected_count', { count: selectedCount })}
           <small className="text-muted-foreground ml-1.5 font-normal">
@@ -47,17 +41,9 @@ export function DownloadDock({
             })}
           </small>
         </span>
-      ) : (
-        <span className="text-muted-foreground col-start-1 min-w-0 truncate text-xs font-normal">
-          {t('video.no_parts_selected')}
-        </span>
-      )}
-      {hasSelection && (
-        <div className="col-start-2 flex justify-end">
-          <DownloadButton />
-        </div>
-      )}
-    </div>
+      }
+      action={<DownloadButton />}
+    />
   )
 }
 

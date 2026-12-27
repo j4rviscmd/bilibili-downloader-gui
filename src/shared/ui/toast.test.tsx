@@ -94,7 +94,7 @@ describe('Toaster + ToastBody rendering', () => {
 
     expect(await screen.findByText('Warned')).toBeInTheDocument()
     // The empty description renders no element of its own.
-    expect(document.querySelectorAll('.text-sm.opacity-80')).toHaveLength(0)
+    expect(document.querySelectorAll('.text-xs.opacity-80')).toHaveLength(0)
   })
 
   it('copies title + description to the clipboard from the Copy button', async () => {
