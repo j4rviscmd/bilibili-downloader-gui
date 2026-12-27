@@ -29,7 +29,7 @@ export const resolveQueueTarget: PartResolver = async (target) => {
     page: number,
   ): ResolvedPart => {
     const spec = buildEnqueuePart(
-      partInputFor(video, part, index, {
+      partInputFor(video, part, {
         pending: { bvid: target.videoId, cid: target.cid, page },
         defaultSubtitle: defaultSubtitleConfigFor(
           defaultSubtitleMode,
@@ -69,8 +69,8 @@ export const resolveQueueTarget: PartResolver = async (target) => {
       parts: video.parts.map((part, i) => resolvePart(part, i, part.page)),
     }
   }
-  const index = video.parts.findIndex((part, i) =>
-    shouldSelectPart(part, i, {
+  const index = video.parts.findIndex((part) =>
+    shouldSelectPart(part, {
       contentType: video.contentType,
       videoEpId: video.epId,
       pending: { bvid: target.videoId, cid: target.cid, page: targetPage },

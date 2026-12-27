@@ -2,15 +2,44 @@ import { store } from '@/app/store'
 import { setInitiated } from '@/features/init'
 import { setSettings } from '@/features/settings/settingsSlice'
 import { setUser } from '@/features/user/userSlice'
-import { PARTS_PER_PAGE, setVideo } from '@/features/video'
+import { setVideo } from '@/features/video'
 import { initPartInputs, setInput } from '@/features/video/model/inputSlice'
 import type { Video, VideoPart } from '@/features/video/types'
 import SearchContent from '@/pages/search'
 import { renderWithProviders } from '@/test/test-utils'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { scrollToIndex } = vi.hoisted(() => ({ scrollToIndex: vi.fn() }))
+
+vi.mock('react-virtuoso', async () => {
+  // Why dynamic import: vi.mock factories are hoisted above module imports,
+  // so React cannot be referenced from a static import here.
+  const React = await import('react')
+  return {
+    Virtuoso: React.forwardRef(function Virtuoso(
+      {
+        data,
+        itemContent,
+      }: {
+        data: unknown[]
+        itemContent: (index: number, item: unknown) => React.ReactNode
+      },
+      ref: React.Ref<{ scrollToIndex: typeof scrollToIndex }>,
+    ) {
+      React.useImperativeHandle(ref, () => ({ scrollToIndex }))
+      return (
+        <div>
+          {data.map((item, index) => (
+            <div key={index}>{itemContent(index, item)}</div>
+          ))}
+        </div>
+      )
+    }),
+  }
+})
 
 // Leaf UI components are covered by their own F4 tests; here they are stubbed
 // so this file locks the page's wiring (store → layout → leaves) only.
@@ -23,12 +52,14 @@ vi.mock('@/features/video/ui/DownloadButton', () => ({
 vi.mock('@/features/video/ui/VideoPartCard', () => ({
   default: ({
     page,
+    isDuplicate,
     onThumbnailClick,
   }: {
     page: number
+    isDuplicate: boolean
     onThumbnailClick: () => void
   }) => (
-    <div data-testid="video-part-card">
+    <div data-testid="video-part-card" data-duplicate={isDuplicate}>
       part {page}
       <button onClick={onThumbnailClick}>open-preview</button>
     </div>
@@ -72,6 +103,9 @@ const initialInput = {
   pendingDownload: null,
   batchSettings: { videoQuality: null, audioQuality: null, subtitle: null },
 }
+
+/** Part count that exceeds one former page (10) in list-level tests. */
+const MANY_PARTS = 12
 
 function makePart(index: number): VideoPart {
   return {
@@ -266,10 +300,7 @@ describe('SearchContent', () => {
     // Nothing selected → the dock shows the hint instead of the CTA.
     expect(screen.queryAllByTestId('download-button')).toHaveLength(0)
     expect(screen.getByText('video.no_parts_selected')).toBeInTheDocument()
-    // 3 parts fit one page → no pagination controls.
-    expect(
-      screen.queryByText('video.pagination_previous'),
-    ).not.toBeInTheDocument()
+    expect(document.querySelector('[data-download-dock] nav')).toBeNull()
   })
 
   it('opens the shared preview dialog for the clicked part, without a download action', async () => {
@@ -302,30 +333,17 @@ describe('SearchContent', () => {
     expect(screen.queryByTestId('preview-dialog')).toBeNull()
   })
 
-  it('paginates the part list and persists the page in the URL', async () => {
+  it('renders every part in one list without writing a page param', () => {
     store.dispatch(setInput(initialInput))
-    seedVideo(PARTS_PER_PAGE + 2)
+    seedVideo(MANY_PARTS)
 
-    const { user } = renderWithProviders(<HomeWithSearchEcho />, {
+    const { container } = renderWithProviders(<HomeWithSearchEcho />, {
       route: '/search?someParam=1',
     })
 
-    // Page 1 shows exactly PARTS_PER_PAGE cards of 12 total.
-    expect(screen.getAllByTestId('video-part-card')).toHaveLength(
-      PARTS_PER_PAGE,
-    )
-
-    const footer = screen.getByText('video.pagination_next').closest('ul')
-    expect(footer).not.toBeNull()
-    // No selection → navigation is immediate, no confirmation dialog.
-    await user.click(within(footer!).getByText('2'))
-
-    expect(screen.getAllByTestId('video-part-card')).toHaveLength(2)
-    // performPageChange persists the page in the URL (existing params
-    // kept) — the entry the sidebar URL取得 item returns to.
-    expect(screen.getByTestId('search-echo').textContent).toBe(
-      '?someParam=1&page=2',
-    )
+    expect(screen.getAllByTestId('video-part-card')).toHaveLength(MANY_PARTS)
+    expect(container.querySelector('[data-download-dock] nav')).toBeNull()
+    expect(screen.getByTestId('search-echo').textContent).toBe('?someParam=1')
   })
 
   it('toggles whole-video selection from the toolbar button', async () => {
@@ -372,110 +390,43 @@ describe('SearchContent', () => {
     expect(await screen.findByText('init-route')).toBeInTheDocument()
   })
 
-  it('strips a stale page param when a ?p= URL lands in the store', async () => {
+  it('strips a legacy page param while keeping other search params', async () => {
     store.dispatch(setInput(initialInput))
-    renderWithProviders(<HomeWithSearchEcho />, { route: '/search?page=2' })
-
-    // A multi-part URL arriving in the store invalidates the page param
-    store.dispatch(
-      setInput({
-        ...initialInput,
-        url: 'https://www.bilibili.com/video/BV1x?p=3',
-      }),
-    )
-
-    await vi.waitFor(() =>
-      expect(screen.getByTestId('search-echo').textContent).toBe(''),
-    )
-  })
-
-  it('keeps other search params when stripping the stale page param', async () => {
-    store.dispatch(setInput(initialInput))
+    seedVideo(MANY_PARTS)
     renderWithProviders(<HomeWithSearchEcho />, {
       route: '/search?page=2&foo=1',
     })
 
-    store.dispatch(
-      setInput({
-        ...initialInput,
-        url: 'https://www.bilibili.com/video/BV1y?p=2',
-      }),
-    )
-
     await vi.waitFor(() =>
       expect(screen.getByTestId('search-echo').textContent).toBe('?foo=1'),
     )
+    expect(screen.getAllByTestId('video-part-card')).toHaveLength(MANY_PARTS)
   })
-  // ---- F-series: pagination ellipsis, confirm dialog, stale page sync ----
 
-  it('collapses page numbers to ellipsis when there are more than 5 pages', async () => {
-    seedVideo(PARTS_PER_PAGE * 8 + 1) // 9 pages
+  it('leaves a page param alone while another page is active', () => {
+    store.dispatch(setInput(initialInput))
+    seedVideo(3)
+    function PlaylistEcho() {
+      const { search } = useLocation()
+      return (
+        <>
+          <SearchContent />
+          <div data-testid="search-echo">{search}</div>
+        </>
+      )
+    }
+    renderWithProviders(
+      <Routes>
+        <Route path="/playlist" element={<PlaylistEcho />} />
+      </Routes>,
+      { route: '/playlist?page=2' },
+    )
 
-    const { user } = renderWithProviders(<HomeWithSearchEcho />, {
-      route: '/search',
-    })
-
-    // Near the first edge the window shows 1 2 3 … 9
-    const footer = screen.getByText('video.pagination_next').closest('ul')!
-    expect(within(footer).getByText('1')).toBeTruthy()
-    expect(within(footer).getByText('2')).toBeTruthy()
-    expect(within(footer).getByText('3')).toBeTruthy()
-    expect(within(footer).getByText('9')).toBeTruthy()
-    expect(within(footer).queryByText('5')).toBeNull()
-
-    // Next advances to page 2
-    await user.click(screen.getByText('video.pagination_next'))
     expect(screen.getByTestId('search-echo').textContent).toBe('?page=2')
-
-    // Mid-range (page 4) collapses both sides: 1 … 4 … 9
-    await user.click(screen.getByText('video.pagination_next'))
-    await user.click(screen.getByText('video.pagination_next'))
-    const midFooter = screen.getByText('video.pagination_next').closest('ul')!
-    expect(within(midFooter).getByText('1')).toBeTruthy()
-    expect(within(midFooter).getByText('4')).toBeTruthy()
-    expect(within(midFooter).getByText('9')).toBeTruthy()
-    expect(within(midFooter).queryByText('2')).toBeNull()
-    expect(within(midFooter).queryByText('3')).toBeNull()
-
-    // Jumping to the last page mirrors the edge window: 1 … 7 8 9
-    await user.click(within(midFooter).getByText('9'))
-    const lastFooter = screen.getByText('video.pagination_next').closest('ul')!
-    expect(within(lastFooter).getByText('7')).toBeTruthy()
-    expect(within(lastFooter).getByText('8')).toBeTruthy()
-    expect(within(lastFooter).queryByText('4')).toBeNull()
-  })
-
-  it('navigates immediately with selections kept (no confirmation dialog)', async () => {
-    // Issue #691: the old dialog warned that paging would CLEAR the
-    // selection — selections now persist in partInputs independent of the
-    // visible page, enabling multi-page batch select → one enqueue.
-    seedVideo(PARTS_PER_PAGE + 2) // 2 pages
-
-    const { user } = renderWithProviders(<SearchContent />, {
-      route: '/search',
-    })
-
-    await user.click(screen.getByRole('button', { name: 'video.select_all' }))
-    const footer = screen.getByText('video.pagination_next').closest('ul')!
-    await user.click(within(footer).getByText('2'))
-
-    // No dialog; navigation is immediate…
-    expect(screen.queryByText('video.confirm_navigation_title')).toBeNull()
-    // …and the page-1 selections survive for a multi-page batch enqueue.
-    expect(store.getState().input.partInputs.some((p) => p.selected)).toBe(true)
-  })
-
-  it('syncs a stale URL page param down to the last page when parts shrink', () => {
-    seedVideo(3) // single page
-
-    renderWithProviders(<SearchContent />, { route: '/search?page=9' })
-
-    // Effect clamps the out-of-range page to totalPages (1)
-    expect(screen.getAllByTestId('video-part-card')).toHaveLength(3)
   })
 
   it('renders the page content inside the full-width scroll container', () => {
-    seedVideo(PARTS_PER_PAGE + 2)
+    seedVideo(MANY_PARTS)
 
     const { container } = renderWithProviders(<SearchContent />, {
       route: '/search',
@@ -501,64 +452,177 @@ describe('SearchContent', () => {
     )
   })
 
-  it('renders the download dock below the scroller with pagination', () => {
-    seedVideo(PARTS_PER_PAGE + 2)
+  it('renders the download dock below the scroller', () => {
+    seedVideo(MANY_PARTS)
 
     const { container } = renderWithProviders(<SearchContent />, {
       route: '/search',
     })
 
-    // The dock (pagination + CTA) is a flex sibling BELOW the page
-    // scroller, so it stays reachable without scrolling — pagination no
-    // longer requires scrolling to the list end.
     const scroller = container.querySelector('.overflow-y-auto')!
-    const next = screen.getByText('video.pagination_next')
-    const dock = next.closest('div.border-t')!
+    const dock = container.querySelector<HTMLElement>('[data-download-dock]')!
     expect(dock).not.toBeNull()
     expect(scroller.contains(dock)).toBe(false)
-    // Nothing selected → hint instead of the download CTA.
     expect(dock.textContent).toContain('video.no_parts_selected')
   })
 
-  it('resets the page scroller to the top on page change', async () => {
-    seedVideo(PARTS_PER_PAGE + 2)
+  it('scrolls a ?p= router deep link to that part', async () => {
+    store.dispatch(setInput(initialInput))
+    seedVideo(MANY_PARTS) // 12 parts; ?p=12 → index 11
+    renderWithProviders(<SearchContent />, { route: '/search?p=12' })
 
-    const { container, user } = renderWithProviders(<SearchContent />, {
-      route: '/search',
-    })
-
-    const scroller = container.querySelector<HTMLElement>('.overflow-y-auto')!
-    scroller.scrollTop = 500
-    const footer = screen.getByText('video.pagination_next').closest('ul')!
-    await user.click(within(footer).getByText('2'))
-
-    // performPageChange rewinds the whole-page scroller to the new
-    // page's first part.
-    expect(scroller.scrollTop).toBe(0)
+    await vi.waitFor(() =>
+      expect(scrollToIndex).toHaveBeenCalledWith({
+        index: 11,
+        align: 'start',
+        behavior: 'smooth',
+        offset: -20,
+      }),
+    )
   })
 
-  it('scrolls the deep-linked part into view once its page settles', async () => {
-    seedVideo(PARTS_PER_PAGE + 2) // 12 parts; ?p=12 targets index 11 on page 2
-    const scrollTo = vi.fn()
-    Element.prototype.scrollTo = scrollTo
-
-    const { container } = renderWithProviders(<SearchContent />, {
-      route: '/search?p=12',
-    })
-
-    await vi.waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1), {
-      timeout: 2000,
-    })
-    // The reveal scrolls ONLY the page scroller (scrollElementWithin-
-    // Scroller): scrollIntoView would drag the overflow-hidden app
-    // shell along and strand it scrolled (no scrollbar to recover).
-    // In happy-dom all rects are 0, so the computed top is just the
-    // sticky/breathing offsets.
-    expect(scrollTo).toHaveBeenCalledWith(
-      expect.objectContaining({ behavior: 'smooth' }),
+  it('scrolls to the ?p= part embedded in the input URL', async () => {
+    store.dispatch(
+      setInput({
+        ...initialInput,
+        url: 'https://www.bilibili.com/video/BV1test?p=6',
+      }),
     )
-    const scroller = container.querySelector('.overflow-y-auto')!
-    expect(scrollTo.mock.instances[0]).toBe(scroller)
+    seedVideo(MANY_PARTS)
+    renderWithProviders(<SearchContent />, { route: '/search' })
+
+    await vi.waitFor(() =>
+      expect(scrollToIndex).toHaveBeenCalledWith(
+        expect.objectContaining({ index: 5 }),
+      ),
+    )
+  })
+
+  it('does not replay the previous video deep link when a new video lands', async () => {
+    store.dispatch(
+      setInput({
+        ...initialInput,
+        url: 'https://www.bilibili.com/video/BV1test?p=12',
+      }),
+    )
+    seedVideo(MANY_PARTS)
+    renderWithProviders(<SearchContent />, { route: '/search' })
+    await vi.waitFor(() => expect(scrollToIndex).toHaveBeenCalledTimes(1))
+
+    act(() => {
+      store.dispatch(
+        setInput({
+          ...initialInput,
+          url: 'https://www.bilibili.com/video/BV1other',
+        }),
+      )
+      seedVideo(20, { bvid: 'BV1other' })
+    })
+
+    // The stale index (11) is still valid for the 20-part video, but no
+    // new scroll request was issued for it.
+    expect(scrollToIndex).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not scroll for a ?p= target outside the list', () => {
+    store.dispatch(setInput(initialInput))
+    seedVideo(MANY_PARTS)
+    renderWithProviders(<SearchContent />, { route: '/search?p=99' })
+
+    expect(screen.getAllByTestId('video-part-card')).toHaveLength(MANY_PARTS)
+    expect(scrollToIndex).not.toHaveBeenCalled()
+  })
+
+  it('does not scroll for a non-numeric ?p= value', () => {
+    store.dispatch(setInput(initialInput))
+    seedVideo(MANY_PARTS)
+    renderWithProviders(<SearchContent />, { route: '/search?p=abc' })
+
+    expect(scrollToIndex).not.toHaveBeenCalled()
+  })
+
+  it('scrolls a bangumi to the episode named by epId', async () => {
+    store.dispatch(setInput(initialInput))
+    seedVideo(4, {
+      contentType: 'bangumi',
+      epId: 1003,
+      parts: Array.from({ length: 4 }, (_, i) => ({
+        ...makePart(i),
+        epId: 1000 + i,
+      })),
+    })
+    renderWithProviders(<SearchContent />, { route: '/search' })
+
+    await vi.waitFor(() =>
+      expect(scrollToIndex).toHaveBeenCalledWith(
+        expect.objectContaining({ index: 3 }),
+      ),
+    )
+  })
+
+  it('does not scroll a bangumi whose epId matches no part', () => {
+    store.dispatch(setInput(initialInput))
+    seedVideo(4, { contentType: 'bangumi', epId: 9999 })
+    renderWithProviders(<SearchContent />, { route: '/search' })
+
+    expect(scrollToIndex).not.toHaveBeenCalled()
+  })
+
+  it('offsets the scroll by the sticky bar height', async () => {
+    store.dispatch(setInput(initialInput))
+    seedVideo(MANY_PARTS)
+    const offsetHeight = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockReturnValue(64)
+    renderWithProviders(<SearchContent />, { route: '/search?p=2' })
+
+    await vi.waitFor(() =>
+      expect(scrollToIndex).toHaveBeenCalledWith({
+        index: 1,
+        align: 'start',
+        behavior: 'smooth',
+        offset: -148,
+      }),
+    )
+    offsetHeight.mockRestore()
+  })
+
+  it('scrolls to the pending-download part once it is cleared', async () => {
+    store.dispatch(setInput(initialInput))
+    seedVideo(MANY_PARTS)
+    renderWithProviders(<SearchContent />, { route: '/search' })
+    expect(scrollToIndex).not.toHaveBeenCalled()
+
+    act(() => {
+      store.dispatch(
+        setInput({
+          ...initialInput,
+          pendingDownload: { bvid: 'x', cid: 1004, page: 4 },
+        }),
+      )
+    })
+
+    await vi.waitFor(() =>
+      expect(scrollToIndex).toHaveBeenCalledWith(
+        expect.objectContaining({ index: 3 }),
+      ),
+    )
+  })
+
+  it('passes the duplicate-title flag down to the part rows', async () => {
+    store.dispatch(setInput(initialInput))
+    seedVideo(3, {
+      parts: [makePart(0), { ...makePart(1), part: 'Part 1' }, makePart(2)],
+    })
+    const { user } = renderWithProviders(<SearchContent />, {
+      route: '/search',
+    })
+    await user.click(screen.getByRole('button', { name: 'video.select_all' }))
+
+    const flags = screen
+      .getAllByTestId('video-part-card')
+      .map((el) => el.dataset.duplicate)
+    expect(flags).toEqual(['true', 'true', 'false'])
   })
   // ---- URL page redesign: command bar, hero card, dock CTA ----
 
@@ -750,66 +814,28 @@ describe('SearchContent', () => {
     expect(dock.className).toContain('h-16')
   })
 
-  it('places the dock cells in a 3-column grid: summary left, pager center, CTA right', async () => {
-    seedVideo(PARTS_PER_PAGE + 2) // 2 pages → pager visible
+  it('lays out the dock as two columns: summary left, download CTA right', async () => {
+    seedVideo(MANY_PARTS)
 
     const { container, user } = renderWithProviders(<SearchContent />, {
       route: '/search',
     })
 
     const dock = container.querySelector<HTMLElement>('[data-download-dock]')!
-    // The dock is a grid, not a flex row: side columns are minmax(0,1fr)
-    // so the pager stays dead-center while the summary shrinks — a long
-    // summary must never push the pager off-center.
-    expect(dock.className).toContain(
-      'grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]',
-    )
-
-    // Nothing selected: the hint occupies the left cell…
+    expect(dock.className).toContain('grid-cols-[minmax(0,1fr)_auto]')
+    expect(dock.querySelector('nav')).toBeNull()
     expect(
       within(dock).getByText('video.no_parts_selected').className,
     ).toContain('col-start-1')
-    // …and the pager sits in the center cell.
-    const pager = within(dock)
-      .getByText('video.pagination_next')
-      .closest('nav')!
-    expect(pager.className).toContain('col-start-2')
 
     await user.click(screen.getByRole('button', { name: 'video.select_all' }))
 
-    // With a selection the summary takes over the left cell…
     expect(
       within(dock).getByText(/search\.selected_count/).className,
     ).toContain('col-start-1')
-    // …and the CTA lands in the right cell, pushed to the edge.
-    const ctaCell = dock.querySelector<HTMLElement>('div.col-start-3')!
+    const ctaCell = dock.querySelector<HTMLElement>('div.col-start-2')!
     expect(ctaCell).not.toBeNull()
     expect(ctaCell.className).toContain('justify-end')
-    expect(within(ctaCell).getByTestId('download-button')).toBeInTheDocument()
-  })
-
-  it('keeps summary left and CTA right when the pager is hidden on a single page', async () => {
-    seedVideo(2) // single page → pager unmounted
-
-    const { container, user } = renderWithProviders(<SearchContent />, {
-      route: '/search',
-    })
-
-    await user.click(screen.getByRole('button', { name: 'video.select_all' }))
-
-    // totalPages ≤ 1 unmounts the pager; the explicit col-start slots
-    // keep the layout intact — the empty auto center column collapses
-    // instead of the CTA drifting into the middle.
-    const dock = container.querySelector<HTMLElement>('[data-download-dock]')!
-    expect(dock.className).toContain(
-      'grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]',
-    )
-    expect(within(dock).queryByText('video.pagination_next')).toBeNull()
-    expect(
-      within(dock).getByText(/search\.selected_count/).className,
-    ).toContain('col-start-1')
-    const ctaCell = dock.querySelector<HTMLElement>('div.col-start-3')!
-    expect(ctaCell).not.toBeNull()
     expect(within(ctaCell).getByTestId('download-button')).toBeInTheDocument()
   })
 })

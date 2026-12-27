@@ -25,13 +25,12 @@ describe('shouldSelectPart', () => {
     }
 
     it('selects only the part whose epId matches', () => {
-      expect(shouldSelectPart(makePart({ epId: 825757 }), 0, ctx)).toBe(true)
-      expect(shouldSelectPart(makePart({ epId: 999999 }), 1, ctx)).toBe(false)
+      expect(shouldSelectPart(makePart({ epId: 825757 }), ctx)).toBe(true)
+      expect(shouldSelectPart(makePart({ epId: 999999 }), ctx)).toBe(false)
     })
 
-    it('does not fall back to first-page selection when epId is set', () => {
-      // Even at index 0 (< PARTS_PER_PAGE), a non-matching epId is not selected
-      expect(shouldSelectPart(makePart({ epId: 1 }), 0, ctx)).toBe(false)
+    it('does not fall back to selecting everything when epId is set', () => {
+      expect(shouldSelectPart(makePart({ epId: 1 }), ctx)).toBe(false)
     })
   })
 
@@ -45,12 +44,12 @@ describe('shouldSelectPart', () => {
         videoEpId: 825757,
         pending: { bvid: 'av123', cid: null, page: 3 },
       }
-      expect(
-        shouldSelectPart(makePart({ epId: 825757, page: 1 }), 0, ctx),
-      ).toBe(false)
-      expect(
-        shouldSelectPart(makePart({ epId: 999999, page: 3 }), 2, ctx),
-      ).toBe(true)
+      expect(shouldSelectPart(makePart({ epId: 825757, page: 1 }), ctx)).toBe(
+        false,
+      )
+      expect(shouldSelectPart(makePart({ epId: 999999, page: 3 }), ctx)).toBe(
+        true,
+      )
     })
   })
 
@@ -60,8 +59,8 @@ describe('shouldSelectPart', () => {
         contentType: 'video' as const,
         pending: { bvid: 'BV1xx', cid: 200, page: 1 },
       }
-      expect(shouldSelectPart(makePart({ cid: 200 }), 5, ctx)).toBe(true)
-      expect(shouldSelectPart(makePart({ cid: 999 }), 0, ctx)).toBe(false)
+      expect(shouldSelectPart(makePart({ cid: 200 }), ctx)).toBe(true)
+      expect(shouldSelectPart(makePart({ cid: 999 }), ctx)).toBe(false)
     })
 
     it('selects by page when pending.cid is null', () => {
@@ -69,8 +68,8 @@ describe('shouldSelectPart', () => {
         contentType: 'video' as const,
         pending: { bvid: 'BV1xx', cid: null, page: 3 },
       }
-      expect(shouldSelectPart(makePart({ page: 3 }), 2, ctx)).toBe(true)
-      expect(shouldSelectPart(makePart({ page: 1 }), 0, ctx)).toBe(false)
+      expect(shouldSelectPart(makePart({ page: 3 }), ctx)).toBe(true)
+      expect(shouldSelectPart(makePart({ page: 1 }), ctx)).toBe(false)
     })
   })
 
@@ -80,24 +79,18 @@ describe('shouldSelectPart', () => {
       pending: null,
     }
 
-    it('selects only the first page', () => {
-      expect(shouldSelectPart(makePart(), 0, ctx)).toBe(true)
-      expect(shouldSelectPart(makePart(), 9, ctx)).toBe(true)
+    it('selects every part', () => {
+      expect(shouldSelectPart(makePart(), ctx)).toBe(true)
+      expect(shouldSelectPart(makePart({ page: 84 }), ctx)).toBe(true)
     })
 
-    it('does not select parts beyond the first page', () => {
-      expect(shouldSelectPart(makePart(), 10, ctx)).toBe(false)
-      expect(shouldSelectPart(makePart(), 83, ctx)).toBe(false)
-    })
-
-    it('falls back to first-page selection for bangumi without epId', () => {
+    it('selects every part for bangumi without epId', () => {
       const bangumiCtx = {
         contentType: 'bangumi' as const,
         videoEpId: undefined,
         pending: null,
       }
-      expect(shouldSelectPart(makePart(), 0, bangumiCtx)).toBe(true)
-      expect(shouldSelectPart(makePart(), 10, bangumiCtx)).toBe(false)
+      expect(shouldSelectPart(makePart(), bangumiCtx)).toBe(true)
     })
   })
 })

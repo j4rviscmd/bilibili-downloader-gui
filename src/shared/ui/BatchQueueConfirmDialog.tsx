@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 type Props = {
   count: number
   title?: ReactNode
+  body?: ReactNode
   onCancel: () => void
   onConfirm: () => void
 }
@@ -21,6 +22,7 @@ type Props = {
 export function BatchQueueConfirmDialog({
   count,
   title,
+  body,
   onCancel,
   onConfirm,
 }: Props) {
@@ -49,7 +51,7 @@ export function BatchQueueConfirmDialog({
             {title ?? t('batchQueue.confirm_title', { count })}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {t('batchQueue.confirm_body')}
+            {body ?? t('batchQueue.confirm_body')}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

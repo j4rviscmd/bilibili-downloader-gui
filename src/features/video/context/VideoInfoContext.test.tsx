@@ -230,7 +230,7 @@ describe('onValid1', () => {
     expect(mockInvoke).not.toHaveBeenCalled()
   })
 
-  it('fetches a video URL and initializes part inputs with only page 1 selected', async () => {
+  it('fetches a video URL and initializes part inputs with every part selected', async () => {
     renderProvider()
 
     await act(async () => {
@@ -247,8 +247,7 @@ describe('onValid1', () => {
     expect(parts).toHaveLength(2)
     // Titles embed the part name when it differs from the video title.
     expect(parts[0]?.title).toBe('Test Video Part 1')
-    // Without a ?p= marker every part on the first page is selected
-    // (PARTS_PER_PAGE = 10, this payload has 2 parts).
+    // Without a ?p= marker every part is selected (this payload has 2 parts).
     expect(parts.map((p) => p.selected)).toEqual([true, true])
     expect(parts[0]?.subtitle).toEqual({ mode: 'off', selectedLans: [] })
     expect(ctx.isForm1Valid).toBe(true)

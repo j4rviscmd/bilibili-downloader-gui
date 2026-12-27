@@ -5,8 +5,10 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/shared/animate-ui/radix/tooltip'
+import { BATCH_CONFIRM_OVER } from '@/shared/hooks/useAddBatchToQueue'
 import { logger } from '@/shared/lib/logger'
-import { useCallback, useEffect } from 'react'
+import { BatchQueueConfirmDialog } from '@/shared/ui/BatchQueueConfirmDialog'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 // Why: relative import bypasses the '@/features/video' barrel, which
@@ -37,13 +39,18 @@ function DownloadButton() {
   const active = pathname === '/search'
 
   const disabled = !(isForm1Valid && isForm2ValidAll)
+  const [confirming, setConfirming] = useState(false)
 
   const handleClick = useCallback(() => {
     logger.info(
       `DownloadButton: Download clicked, selectedCount=${selectedCount}`,
     )
+    if (selectedCount >= BATCH_CONFIRM_OVER) {
+      setConfirming(true)
+      return
+    }
     download()
-  }, [download, selectedCount, input.partInputs])
+  }, [download, selectedCount])
 
   // Why: the persistent layout keeps /search mounted (display:none) under
   // /playlist, where the playlist dock owns Ctrl+Enter — an ungated
@@ -110,6 +117,18 @@ function DownloadButton() {
           </TooltipContent>
         )}
       </Tooltip>
+      {confirming && (
+        <BatchQueueConfirmDialog
+          count={selectedCount}
+          title={t('video.confirm_download_title', { count: selectedCount })}
+          body={t('video.confirm_download_body')}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false)
+            download()
+          }}
+        />
+      )}
     </TooltipProvider>
   )
 }

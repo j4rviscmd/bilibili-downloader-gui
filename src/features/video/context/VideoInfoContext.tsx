@@ -178,7 +178,7 @@ export function VideoInfoProvider({ children }: VideoInfoProviderProps) {
    * Selection of each part is delegated to {@link shouldSelectPart},
    * which selects only the targeted episode for a bangumi URL, only the
    * requested part for a `?p=N` URL or history/favorites navigation,
-   * and otherwise only the first page.
+   * and otherwise every part.
    *
    * @param v - Video object
    */
@@ -197,9 +197,7 @@ export function VideoInfoProvider({ children }: VideoInfoProviderProps) {
     // paths build identical part inputs (issue #1055).
     store.dispatch(
       initPartInputs(
-        v.parts.map((p, index) =>
-          partInputFor(v, p, index, { pending, defaultSubtitle }),
-        ),
+        v.parts.map((p) => partInputFor(v, p, { pending, defaultSubtitle })),
       ),
     )
 

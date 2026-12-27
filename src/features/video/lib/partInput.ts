@@ -10,7 +10,6 @@ import { shouldSelectPart } from './partSelection'
 export function partInputFor(
   video: Video,
   part: VideoPart,
-  index: number,
   ctx: { pending: PendingDownload | null; defaultSubtitle: SubtitleConfig },
 ): PartInput {
   return {
@@ -25,7 +24,7 @@ export function partInputFor(
     title: part.defaultTitle,
     videoQuality: '',
     audioQuality: '',
-    selected: shouldSelectPart(part, index, {
+    selected: shouldSelectPart(part, {
       contentType: video.contentType,
       videoEpId: video.epId,
       pending: ctx.pending,

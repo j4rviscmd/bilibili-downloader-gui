@@ -43,19 +43,6 @@ const video: Video = {
   contentType: 'video',
 }
 
-// 25 parts → 3 pages of PARTS_PER_PAGE(10), the last page short — enough
-// to prove the page-scoped toggle touches only the visible slice.
-const manyPartVideo: Video = {
-  ...video,
-  parts: Array.from({ length: 25 }, (_, i) => ({
-    ...video.parts[0]!,
-    part: `Part ${i + 1}`,
-    defaultTitle: `Part ${i + 1}`,
-    page: i + 1,
-    cid: 1000 + i,
-  })),
-}
-
 function seed(selected: boolean[], v: Video = video) {
   store.dispatch(setVideo(v))
   store.dispatch(
@@ -100,15 +87,15 @@ function menuItem(menu: HTMLElement, text: string) {
 }
 
 /** Harness: the bar needs the video-info context (useVideoInfo). */
-function Harness({ currentPage = 1 }: { currentPage?: number }) {
+function Harness() {
   useVideoInfo()
-  return <BatchSettingsBar currentPage={currentPage} />
+  return <BatchSettingsBar />
 }
 
-function renderBar(currentPage = 1, route = '/search') {
+function renderBar(route = '/search') {
   return renderWithProviders(
     <VideoInfoProvider>
-      <Harness currentPage={currentPage} />
+      <Harness />
     </VideoInfoProvider>,
     { route },
   )
@@ -189,7 +176,7 @@ describe('BatchSettingsBar', () => {
     expect(qualityTrigger).toBeEnabled()
   })
 
-  it('renders with the summary and page controls when nothing is selected', () => {
+  it('renders with the summary and whole-video select control when nothing is selected', () => {
     seed([false, false])
     renderBar()
     expect(screen.getByText('search.batch_title')).toBeInTheDocument()
@@ -197,6 +184,7 @@ describe('BatchSettingsBar', () => {
     expect(
       screen.getByRole('button', { name: 'video.select_all' }),
     ).toBeInTheDocument()
+    expect(screen.queryByTestId('page-select-toggle')).toBeNull()
     // The single control's label only swaps to Deselect at full selection
     // Note: role queries, not text queries: the stacked-label button keeps
     // both labels in the DOM (inactive twin aria-hidden — see
@@ -262,63 +250,6 @@ describe('BatchSettingsBar', () => {
     expect(store.getState().input.partInputs.some((p) => p.selected)).toBe(
       false,
     )
-  })
-
-  it('hides the page-scoped toggle on single-page videos', () => {
-    seed([true, true])
-    renderBar()
-
-    // 2 parts = 1 page: the whole-video toggle already covers the range
-    expect(
-      screen.queryByRole('button', { name: 'video.select_page' }),
-    ).not.toBeInTheDocument()
-  })
-
-  it('selects only the visible page via the page-scoped toggle', async () => {
-    // Everything starts deselected; page 2 covers part indices 10-19
-    seed(
-      Array.from({ length: 25 }, () => false),
-      manyPartVideo,
-    )
-    const { user } = renderBar(2)
-
-    await user.click(screen.getByRole('button', { name: 'video.select_page' }))
-    const selected = store.getState().input.partInputs.map((p) => p.selected)
-    expect(selected.slice(10, 20).every(Boolean)).toBe(true)
-    // Other pages keep their (empty) selection
-    expect(selected.slice(0, 10).some(Boolean)).toBe(false)
-    expect(selected.slice(20).some(Boolean)).toBe(false)
-  })
-
-  it('deselects only the visible page when the page toggle swaps to Deselect', async () => {
-    // Page 2 fully selected, one stray selection on page 1
-    seed(
-      Array.from({ length: 25 }, (_, i) => i === 3 || (i >= 10 && i < 20)),
-      manyPartVideo,
-    )
-    const { user } = renderBar(2)
-
-    await user.click(
-      screen.getByRole('button', { name: 'video.deselect_page' }),
-    )
-    const selected = store.getState().input.partInputs.map((p) => p.selected)
-    expect(selected.slice(10, 20).some(Boolean)).toBe(false)
-    // The page-1 selection survives the page-2 clear
-    expect(selected[3]).toBe(true)
-  })
-
-  it('handles the short last page: selects exactly its remaining parts', async () => {
-    // Page 3 of 3 holds only indices 20-24 (5 of PARTS_PER_PAGE)
-    seed(
-      Array.from({ length: 25 }, () => false),
-      manyPartVideo,
-    )
-    const { user } = renderBar(3)
-
-    await user.click(screen.getByRole('button', { name: 'video.select_page' }))
-    const selected = store.getState().input.partInputs.map((p) => p.selected)
-    expect(selected.slice(20).every(Boolean)).toBe(true)
-    expect(selected.slice(0, 20).some(Boolean)).toBe(false)
   })
 
   it('stores a batch quality target without touching parts', async () => {
@@ -713,7 +644,7 @@ describe('BatchSettingsBar', () => {
 
   it('ignores select-all while another page is active', () => {
     seed([false, false])
-    renderBar(1, '/favorite')
+    renderBar('/favorite')
 
     fireEvent.keyDown(window, { key: 'a', metaKey: true })
 
