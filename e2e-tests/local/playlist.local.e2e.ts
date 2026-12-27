@@ -1436,6 +1436,11 @@ describe('local real API: playlist screen', () => {
   it('returns from the playlist screen to the last search entry via the sidebar item', async () => {
     await clickVisible(S.NAV_SEARCH)
     await waitVisible(S.VIDEO_URL_INPUT)
+    await clickVisible(S.CLEAR_URL)
+    await browser.waitUntil(
+      async () => !(await (await browser.$(S.DATA_PART_LIST)).isExisting()),
+      { timeout: 10_000 },
+    )
     await submitSearchUrl(MEMBER_VIDEO_URL)
     // Why: location.search gains the BV id only after the search page fully
     // lands the video and pushes the ?url= entry (hasLandedVideo gate in
@@ -1487,6 +1492,11 @@ describe('local real API: playlist screen', () => {
   it('restores the loaded video URL in the URL field after a playlist handoff', async () => {
     await clickVisible(S.NAV_SEARCH)
     await waitVisible(S.VIDEO_URL_INPUT)
+    await clickVisible(S.CLEAR_URL)
+    await browser.waitUntil(
+      async () => !(await (await browser.$(S.DATA_PART_LIST)).isExisting()),
+      { timeout: 10_000 },
+    )
     await submitSearchUrl(MEMBER_VIDEO_URL)
     // Why: location.search gains the BV id only after the search page fully
     // lands the video and pushes the ?url= entry (hasLandedVideo gate in
