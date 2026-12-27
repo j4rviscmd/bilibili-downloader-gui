@@ -155,9 +155,34 @@ function toOptions(
   }
 }
 
+// Why: react-toastify v11 keeps a dismissed toast registered until its
+// exit animation ends and silently drops a same-id call that carries no
+// updateId (repro: e2e-tests/local/font-size-toast.local.e2e.ts), so a
+// shared logical id (e.g. 'font-size-shortcut' fired on every press,
+// see useFontSizeShortcuts.ts) is updated in place while active and
+// re-shown under a fresh internal id otherwise; shownToastIds maps the
+// logical id to the shown one so dismiss(id) still reaches the toast.
+const shownToastIds = new Map<string | number, string | number>()
+let toastSeq = 0
+
 function emit(variant: Variant, title: ReactNode, opts?: ToastOptionsCompat) {
   const { content, options } = toOptions(title, opts)
-  return baseToast[variant](content, options)
+  const key = options.toastId
+  if (key == null) return baseToast[variant](content, options)
+  const shown = shownToastIds.get(key) ?? key
+  if (baseToast.isActive(shown)) {
+    baseToast.update(shown, {
+      ...options,
+      toastId: shown,
+      type: variant,
+      render: content,
+    })
+    return key
+  }
+  const next = shownToastIds.has(key) ? `${key}-${++toastSeq}` : key
+  shownToastIds.set(key, next)
+  baseToast[variant](content, { ...options, toastId: next })
+  return key
 }
 
 /**
@@ -179,5 +204,9 @@ export const toast = {
     emit('info', title, opts),
   warning: (title: ReactNode, opts?: ToastOptionsCompat) =>
     emit('warning', title, opts),
-  dismiss: (id?: string | number) => baseToast.dismiss(id),
+  // Why: emit() shows a re-fired logical id under a fresh internal id
+  // (see shownToastIds); translate it back so dismiss(id) targets the
+  // toast actually displayed for that id.
+  dismiss: (id?: string | number) =>
+    baseToast.dismiss(id == null ? undefined : (shownToastIds.get(id) ?? id)),
 }

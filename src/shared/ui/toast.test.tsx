@@ -143,6 +143,69 @@ describe('Toaster + ToastBody rendering', () => {
   })
 })
 
+describe('toast wrapper same-id replacement', () => {
+  // Why: react-toastify keeps a closing toast in the DOM with
+  // data-in="false" until its exit animation ends; count only
+  // data-in="true" to assert on what is actually shown.
+  const shownToasts = () =>
+    document.querySelectorAll('.Toastify__toast[data-in="true"]')
+
+  it('updates a shown toast in place when called again with the same id', async () => {
+    renderWithProviders(<ToasterFromToaster />)
+
+    toast.info('Font size: 15px', { id: 'font-size', duration: 1500 })
+    expect(await screen.findByText('Font size: 15px')).toBeInTheDocument()
+
+    toast.info('Font size: 16px', { id: 'font-size', duration: 1500 })
+
+    expect(await screen.findByText('Font size: 16px')).toBeInTheDocument()
+    expect(screen.queryByText('Font size: 15px')).toBeNull()
+    expect(document.querySelectorAll('.Toastify__toast')).toHaveLength(1)
+  })
+
+  it('shows a new toast under the same id once the previous one was dismissed', async () => {
+    renderWithProviders(<ToasterFromToaster />)
+
+    toast.info('Font size: 15px', { id: 'font-size-closed', duration: 1500 })
+    expect(await screen.findByText('Font size: 15px')).toBeInTheDocument()
+    toast.dismiss('font-size-closed')
+    // Why: isActive flips false at dismissal while the toast stays
+    // registered until its exit animation ends — dismissing before
+    // re-showing reproduces the window where a naive same-id re-show
+    // was silently dropped (the bug this suite pins).
+    await waitFor(() =>
+      expect(baseToast.isActive('font-size-closed')).toBe(false),
+    )
+
+    toast.info('Font size: 16px', { id: 'font-size-closed', duration: 1500 })
+
+    expect(await screen.findByText('Font size: 16px')).toBeInTheDocument()
+    expect(shownToasts()).toHaveLength(1)
+
+    toast.dismiss('font-size-closed')
+    await waitFor(() => expect(shownToasts()).toHaveLength(0))
+  })
+
+  it('updates the re-shown toast in place on the next same-id call', async () => {
+    renderWithProviders(<ToasterFromToaster />)
+
+    toast.info('Font size: 15px', { id: 'font-size-reshown', duration: 1500 })
+    expect(await screen.findByText('Font size: 15px')).toBeInTheDocument()
+    toast.dismiss('font-size-reshown')
+    await waitFor(() =>
+      expect(baseToast.isActive('font-size-reshown')).toBe(false),
+    )
+    toast.info('Font size: 16px', { id: 'font-size-reshown', duration: 1500 })
+    expect(await screen.findByText('Font size: 16px')).toBeInTheDocument()
+
+    toast.info('Font size: 17px', { id: 'font-size-reshown', duration: 1500 })
+
+    expect(await screen.findByText('Font size: 17px')).toBeInTheDocument()
+    expect(screen.queryByText('Font size: 16px')).toBeNull()
+    expect(shownToasts()).toHaveLength(1)
+  })
+})
+
 describe('Toaster theme mapping', () => {
   // react-toastify v11 carries the theme as a per-toast CSS class, so the
   // mapping is asserted on a rendered toast rather than the section root.
