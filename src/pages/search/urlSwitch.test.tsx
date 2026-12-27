@@ -84,6 +84,8 @@ function makeVideo(partCount: number, bvid = 'BV1test'): Video {
 const fetchVideoInfoCalls = () =>
   mockInvoke.mock.calls.filter(([cmd]) => cmd === 'fetch_video_info').length
 
+const FAILED_ENTRY_URL = 'https://www.bilibili.com/video/BV1gone'
+
 describe('URL switch fetching state', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -312,7 +314,7 @@ describe('URL switch fetching state', () => {
 
     // Enter through the failed entry itself (shared link / restored tab):
     // the mount attempts it once and reports the failure.
-    const badUrl = 'https://www.bilibili.com/video/BV1gone'
+    const badUrl = FAILED_ENTRY_URL
     const { user, container } = renderWithProviders(<SearchNavHarness />, {
       route: `/search?url=${encodeURIComponent(badUrl)}`,
     })
@@ -350,6 +352,53 @@ describe('URL switch fetching state', () => {
     expect(screen.getAllByTestId('video-part-card')).toHaveLength(2)
     await new Promise((resolve) => setTimeout(resolve, 150))
     expect(fetchVideoInfoCalls()).toBe(fetchesAfterLoad)
+  })
+
+  it('returns to the empty hero when Back walks past a failed entry', async () => {
+    store.dispatch(resetVideoView())
+    store.dispatch(resetVideo())
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd !== 'fetch_video_info') return Promise.resolve(undefined)
+      return store.getState().input.url.includes('BV1gone')
+        ? Promise.reject(new Error('gone'))
+        : Promise.resolve(makeVideo(2, 'BV1good'))
+    })
+
+    const { user, container } = renderWithProviders(<SearchNavHarness />, {
+      route: '/search',
+    })
+    await user.click(screen.getByText('nav-failed'))
+    await vi.waitFor(() => expect(fetchVideoInfoCalls()).toBe(1))
+
+    const input = container.querySelector<HTMLInputElement>('#url')
+    if (!input) throw new Error('URL input not rendered')
+    await user.clear(input)
+    await user.type(input, 'https://www.bilibili.com/video/BV1good')
+    await user.keyboard('{Enter}')
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('search-echo').textContent).toContain(
+        'BV1good',
+      ),
+    )
+    expect(screen.getAllByTestId('video-part-card')).toHaveLength(2)
+
+    // Back lands on the failed entry: the loaded video stays there.
+    await user.click(screen.getByText('nav-back'))
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('search-echo').textContent).toContain(
+        'BV1gone',
+      ),
+    )
+    expect(screen.getAllByTestId('video-part-card')).toHaveLength(2)
+
+    // A second Back reaches the empty entry: the stale video must reset to
+    // the hero instead of being pushed back as if it had just landed.
+    await user.click(screen.getByText('nav-back'))
+    await vi.waitFor(() =>
+      expect(screen.queryAllByTestId('video-part-card')).toHaveLength(0),
+    )
+    expect(screen.getByTestId('search-echo').textContent).toBe('')
+    expect(store.getState().input.partInputs).toHaveLength(0)
   })
 
   it('keeps the loaded video while another page is active (hidden copy does not sync)', async () => {
@@ -468,6 +517,13 @@ function SearchNavHarness() {
             <div data-testid="search-echo">{search}</div>
             <button onClick={() => navigate(-1)}>nav-back</button>
             <button onClick={() => navigate(1)}>nav-forward</button>
+            <button
+              onClick={() =>
+                navigate('/search?url=' + encodeURIComponent(FAILED_ENTRY_URL))
+              }
+            >
+              nav-failed
+            </button>
           </>
         }
       />

@@ -31,6 +31,13 @@ Bangumi is Bilibili's umbrella for officially distributed anime, dramas, and mov
 
 High quality (1080p and above) requires login via Firefox cookie or QR code. See the [main how-to guide](/bilibili-downloader-gui/guides/how-to-download/) for login steps.
 
+## Collections, series, favorites, and watch history
+
+The same batch flow covers user-made lists and your own library:
+
+- **Collections (合集) and series (系列)**: paste the link into the app and a batch screen lists its videos. Every video is selected at first; pick whole videos or single parts, set quality, subtitles, and folder once, and add them all to the queue. Part lists load only when you ask, so long lists open quickly
+- **Favorites and Watch History**: open the page, scroll down to load the videos you want, select several videos (Ctrl+A / Cmd+A selects all loaded videos), and add them to the download queue in one go
+
 ## Combining with subtitles
 
 Batch downloads support subtitle embedding at the same time:
@@ -44,6 +51,7 @@ Subtitle details are in the [subtitles guide](/bilibili-downloader-gui/guides/do
 
 - The output folder is configurable in settings (Downloads by default)
 - Long series produce many files; grouping one folder per series is recommended
+- By default, videos from a collection or series go into a subfolder named after it, so a whole list stays together
 - Network errors retry automatically, so long batches can run unattended
 
 ## Copyright notes
