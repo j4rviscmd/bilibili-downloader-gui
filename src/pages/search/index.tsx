@@ -28,7 +28,12 @@ import {
 } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
-import { Virtuoso, type ItemContent, type VirtuosoHandle } from 'react-virtuoso'
+import {
+  Virtuoso,
+  type ItemContent,
+  type ListItem,
+  type VirtuosoHandle,
+} from 'react-virtuoso'
 import BatchSettingsBar from './BatchSettingsBar'
 import CommandBar from './CommandBar'
 import DownloadDock from './DownloadDock'
@@ -174,24 +179,32 @@ function VirtualizedPartList({
   // so the sticky-stack offset must be measured before the list renders
   // rather than corrected afterwards (issue #1095). The offset math mirrors
   // the imperative scroll below (issue #1072).
-  const [initialOffset, setInitialOffset] = useState<number | null>(null)
-  useLayoutEffect(() => {
-    if (!scrollParent || initialPartIndex === null) return
-    setInitialOffset(-(stickyTopCover(scrollParent) + 20))
-  }, [scrollParent, initialPartIndex])
-  const mountVirtuoso = initialPartIndex === null || initialOffset !== null
-  const initialLocation = useMemo(
-    () =>
-      initialPartIndex !== null && initialOffset !== null
-        ? {
-            index: initialPartIndex,
-            align: 'start' as const,
-            behavior: 'smooth' as const,
-            offset: initialOffset,
-          }
-        : undefined,
-    [initialPartIndex, initialOffset],
+  const [initialResolved, setInitialResolved] = useState(
+    initialPartIndex === null,
   )
+  const [initialLocation, setInitialLocation] = useState<
+    | {
+        index: number
+        align: 'start'
+        behavior: 'smooth'
+        offset: number
+      }
+    | undefined
+  >(undefined)
+  const [itemsRendered, setItemsRendered] = useState(false)
+  const markItemsRendered = useCallback((items: ListItem<unknown>[]) => {
+    if (items.length > 0) setItemsRendered(true)
+  }, [])
+  useLayoutEffect(() => {
+    if (initialResolved || initialPartIndex === null || !scrollParent) return
+    setInitialLocation({
+      index: initialPartIndex,
+      align: 'start',
+      behavior: 'smooth',
+      offset: -(stickyTopCover(scrollParent) + 20),
+    })
+    setInitialResolved(true)
+  }, [initialResolved, initialPartIndex, scrollParent])
 
   const itemContent = useCallback<ItemContent<Video['parts'][number], unknown>>(
     (index, part) => (
@@ -239,26 +252,25 @@ function VirtualizedPartList({
     })
   }, [scrollRequestId, scrollParent, scrollToPartIndex, video.parts.length])
 
-  return (
-    // data-part-list stays on the list container: E2E selectors scope to it
-    // (helpers/selectors.ts DATA_PART_LIST) and use its existence as the
-    // parts-loaded signal.
-    <div data-part-list>
-      {mountVirtuoso && (
-        <Virtuoso
-          ref={virtuosoRef}
-          customScrollParent={scrollParent ?? undefined}
-          style={scrollParent ? undefined : { height: '100%' }}
-          data={video.parts}
-          defaultItemHeight={90}
-          increaseViewportBy={200}
-          computeItemKey={computeItemKey}
-          itemContent={itemContent}
-          initialTopMostItemIndex={initialLocation}
-        />
-      )}
+  // data-part-list stays on the list container: E2E selectors scope to it
+  // (helpers/selectors.ts DATA_PART_LIST) and use its existence as the
+  // parts-loaded signal.
+  return initialResolved ? (
+    <div data-part-list={itemsRendered ? '' : undefined}>
+      <Virtuoso
+        ref={virtuosoRef}
+        customScrollParent={scrollParent ?? undefined}
+        style={scrollParent ? undefined : { height: '100%' }}
+        data={video.parts}
+        defaultItemHeight={90}
+        increaseViewportBy={200}
+        computeItemKey={computeItemKey}
+        itemContent={itemContent}
+        initialTopMostItemIndex={initialLocation}
+        itemsRendered={markItemsRendered}
+      />
     </div>
-  )
+  ) : null
 }
 
 /**

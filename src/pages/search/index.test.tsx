@@ -526,6 +526,7 @@ describe('SearchContent', () => {
     seedVideo(MANY_PARTS)
     renderWithProviders(<SearchContent />, { route: '/search' })
     await vi.waitFor(() => expect(mountInitial).toHaveLength(1))
+    const scrollCalls = scrollToIndex.mock.calls.length
 
     act(() => {
       store.dispatch(
@@ -540,6 +541,7 @@ describe('SearchContent', () => {
     // The stale index (11) is still valid for the 20-part video, but no
     // new scroll request was issued for it.
     expect(mountInitial).toHaveLength(1)
+    expect(scrollToIndex).toHaveBeenCalledTimes(scrollCalls)
   })
 
   it('does not scroll for a ?p= target outside the list', () => {
