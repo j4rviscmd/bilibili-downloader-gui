@@ -118,9 +118,79 @@ pub fn build_default_part_title(
     }
 }
 
+pub fn sanitize_folder_name(name: &str) -> String {
+    const RESERVED: [&str; 22] = [
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
+
+    let mut collapsed = String::with_capacity(name.len());
+    let mut in_space = false;
+    for c in name.chars() {
+        let c = match c {
+            '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '-',
+            other if other.is_control() => '-',
+            other => other,
+        };
+        if c.is_whitespace() {
+            if !in_space {
+                collapsed.push(' ');
+                in_space = true;
+            }
+        } else {
+            collapsed.push(c);
+            in_space = false;
+        }
+    }
+
+    let mut out: String = collapsed.trim().chars().take(100).collect();
+    while out.ends_with('.') || out.ends_with(' ') {
+        out.pop();
+    }
+    if out.is_empty() {
+        return "_playlist".to_string();
+    }
+
+    let stem = out.split('.').next().unwrap_or("").to_ascii_uppercase();
+    if RESERVED.contains(&stem.as_str()) {
+        out.insert(0, '_');
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sanitize_folder_name_replaces_forbidden_chars_and_trims() {
+        assert_eq!(
+            sanitize_folder_name("a/b:c*d?e\"f<g>h|i"),
+            "a-b-c-d-e-f-g-h-i"
+        );
+        assert_eq!(sanitize_folder_name("  name..  "), "name");
+        assert_eq!(sanitize_folder_name("CON"), "_CON");
+        assert_eq!(sanitize_folder_name("com1"), "_com1");
+        assert_eq!(sanitize_folder_name(""), "_playlist");
+        assert_eq!(sanitize_folder_name("   "), "_playlist");
+        assert_eq!(sanitize_folder_name(&"あ".repeat(120)).chars().count(), 100);
+        assert_eq!(
+            sanitize_folder_name(&format!("{}.x", "a".repeat(99))),
+            "a".repeat(99)
+        );
+        assert_eq!(sanitize_folder_name("合集·拾枝杂谈"), "合集·拾枝杂谈");
+    }
+
+    #[test]
+    fn sanitize_folder_name_handles_reserved_stems_extensions_and_collapsing() {
+        assert_eq!(sanitize_folder_name("CON.txt"), "_CON.txt");
+        assert_eq!(sanitize_folder_name(" lpt1. "), "_lpt1");
+        assert_eq!(sanitize_folder_name("COM10"), "COM10");
+        assert_eq!(sanitize_folder_name("console"), "console");
+        assert_eq!(sanitize_folder_name("a\tb\nc"), "a-b-c");
+        assert_eq!(sanitize_folder_name("a   b"), "a b");
+        assert_eq!(sanitize_folder_name("..."), "_playlist");
+    }
 
     #[test]
     fn test_apply_replacements_with_defaults() {

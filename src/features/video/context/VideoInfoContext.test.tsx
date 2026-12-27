@@ -33,7 +33,8 @@ import {
   resetQueue,
   seedSession,
 } from '@/test/test-utils'
-import { act, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
+import { useLocation } from 'react-router'
 import type { Mock } from 'vitest'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -115,6 +116,16 @@ const bangumiPayload: Video = {
 /** Latest context value captured by the probe. */
 let ctx: VideoInfoContextValue
 
+function LocationProbe() {
+  const location = useLocation()
+  return (
+    <div data-testid="location">
+      {location.pathname}
+      {location.search}
+    </div>
+  )
+}
+
 function Probe() {
   ctx = useVideoInfo()
   return null
@@ -165,6 +176,60 @@ describe('useVideoInfo guard', () => {
 })
 
 describe('onValid1', () => {
+  it('hands a collection link to the playlist page without touching the video', async () => {
+    renderWithProviders(
+      <>
+        <VideoInfoProvider>
+          <Probe />
+        </VideoInfoProvider>
+        <LocationProbe />
+      </>,
+      { route: '/search' },
+    )
+    await act(async () => {
+      await ctx.onValid1(VIDEO_URL)
+    })
+    const videoBefore = store.getState().video
+    const urlBefore = store.getState().input.url
+
+    let ok = true
+    await act(async () => {
+      ok = await ctx.onValid1(
+        'https://space.bilibili.com/37737161/lists?sid=587216',
+      )
+    })
+
+    expect(ok).toBe(false)
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/playlist?url=https%3A%2F%2Fspace.bilibili.com%2F37737161%2Flists%3Fsid%3D587216',
+    )
+    expect(store.getState().video).toBe(videoBefore)
+    expect(store.getState().input.url).toBe(urlBefore)
+    expect(mockInvoke).toHaveBeenCalledTimes(1)
+  })
+  it('does not navigate when search is inactive at resolution time', async () => {
+    renderWithProviders(
+      <>
+        <VideoInfoProvider>
+          <Probe />
+        </VideoInfoProvider>
+        <LocationProbe />
+      </>,
+      { route: '/settings' },
+    )
+
+    let ok = true
+    await act(async () => {
+      ok = await ctx.onValid1(
+        'https://space.bilibili.com/37737161/lists?sid=587216',
+      )
+    })
+
+    expect(ok).toBe(false)
+    expect(screen.getByTestId('location')).toHaveTextContent('/settings')
+    expect(mockInvoke).not.toHaveBeenCalled()
+  })
+
   it('fetches a video URL and initializes part inputs with only page 1 selected', async () => {
     renderProvider()
 

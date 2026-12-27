@@ -25,6 +25,7 @@ import { selectDuplicateIndices } from '@/features/video/model/selectors'
 import { setVideo } from '@/features/video/model/videoSlice'
 import { logger } from '@/shared/lib/logger'
 import { mapBackendError } from '@/shared/lib/mapBackendError'
+import { extractPlaylistRef } from '@/shared/lib/playlistUrl'
 import { enqueueSession, type EnqueuePartSpec } from '@/shared/queue'
 import { toast } from '@/shared/ui/toast'
 import {
@@ -37,6 +38,7 @@ import {
   useState,
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation, useNavigate } from 'react-router'
 import type { Input, Video } from '../types'
 
 /**
@@ -147,6 +149,8 @@ type VideoInfoProviderProps = {
 
 export function VideoInfoProvider({ children }: VideoInfoProviderProps) {
   const { t } = useTranslation()
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
   const progress = useSelector((state) => state.progress)
   const video = useSelector((state) => state.video)
   const input = useSelector((state) => state.input)
@@ -237,6 +241,20 @@ export function VideoInfoProvider({ children }: VideoInfoProviderProps) {
         return false
       }
 
+      // Why: playlist links carry no video content id and would fall
+      // through to the extractContentId rejection below; they route to the
+      // dedicated /playlist page instead, leaving the video store untouched
+      // (issue #1065).
+      if (extractPlaylistRef(url)) {
+        if (pathname === '/search') {
+          navigate({
+            pathname: '/playlist',
+            search: `?url=${encodeURIComponent(url)}`,
+          })
+        }
+        return false
+      }
+
       const contentId = extractContentId(url)
       if (!contentId) {
         failToast(t('validation.video.url.invalid'))
@@ -309,7 +327,7 @@ export function VideoInfoProvider({ children }: VideoInfoProviderProps) {
       }
       return false
     },
-    [t, initInputsForVideo, triggerFetch, triggerFetchBangumi],
+    [t, initInputsForVideo, triggerFetch, triggerFetchBangumi, pathname],
   )
 
   /**

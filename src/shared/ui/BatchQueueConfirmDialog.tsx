@@ -8,16 +8,22 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 type Props = {
   count: number
+  title?: ReactNode
   onCancel: () => void
   onConfirm: () => void
 }
 
-export function BatchQueueConfirmDialog({ count, onCancel, onConfirm }: Props) {
+export function BatchQueueConfirmDialog({
+  count,
+  title,
+  onCancel,
+  onConfirm,
+}: Props) {
   const { t } = useTranslation()
   const [returnFocusTo] = useState(() =>
     document.activeElement instanceof HTMLElement
@@ -40,7 +46,7 @@ export function BatchQueueConfirmDialog({ count, onCancel, onConfirm }: Props) {
       >
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {t('batchQueue.confirm_title', { count })}
+            {title ?? t('batchQueue.confirm_title', { count })}
           </AlertDialogTitle>
           <AlertDialogDescription>
             {t('batchQueue.confirm_body')}

@@ -70,6 +70,11 @@ function CloseSimulator() {
   return <button onClick={() => navigate('/search')}>simulate-close</button>
 }
 
+function GoToSimulator({ to }: { to: string }) {
+  const navigate = useNavigate()
+  return <button onClick={() => navigate(to)}>simulate-go</button>
+}
+
 function renderSidebar(route = '/home') {
   return renderWithProviders(
     <>
@@ -264,6 +269,28 @@ describe('NavigationSidebarHeader', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(
       '/search?url=https%3A%2F%2Fwww.bilibili.com%2Fvideo%2FBV1abc&page=2',
     )
+  })
+
+  it('keeps the URL item active on the playlist screen and returns to the last-viewed /search entry from there', async () => {
+    const searchEntry =
+      '/search?url=https%3A%2F%2Fwww.bilibili.com%2Fvideo%2FBV1abc'
+    const playlistEntry =
+      '/playlist?url=https%3A%2F%2Fspace.bilibili.com%2F37737161%2Flists%3Fsid%3D587216'
+    const { user: actor } = renderWithProviders(
+      <>
+        <NavigationSidebarHeader />
+        <LocationProbe />
+        <GoToSimulator to={playlistEntry} />
+      </>,
+      { route: searchEntry },
+    )
+
+    await actor.click(screen.getByText('simulate-go'))
+    const search = screen.getByRole('button', { name: 'nav.aria.search' })
+    expect(search).toHaveAttribute('aria-current', 'page')
+
+    await actor.click(search)
+    expect(screen.getByTestId('location')).toHaveTextContent(searchEntry)
   })
 
   it('falls back to the empty /search entry before any search visit', async () => {

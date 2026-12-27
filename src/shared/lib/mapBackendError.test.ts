@@ -11,6 +11,11 @@ describe('mapBackendError', () => {
   it('maps ERR::PART_NOT_FOUND to its key', () => {
     expect(mapBackendError('ERR::PART_NOT_FOUND')).toBe('video.part_not_found')
   })
+  it('maps ERR::PLAYLIST_NOT_FOUND to its key', () => {
+    expect(mapBackendError('ERR::PLAYLIST_NOT_FOUND')).toBe(
+      'video.playlist_not_found',
+    )
+  })
 
   it('maps ERR::INVALID_MEDIA_RESPONSE to its key', () => {
     expect(mapBackendError('ERR::INVALID_MEDIA_RESPONSE')).toBe(

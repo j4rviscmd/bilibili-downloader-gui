@@ -4,11 +4,14 @@ import { createAsyncThunk, createSelector, createSlice } from '@reduxjs/toolkit'
 import type { RootState } from '@/app/store'
 import { clearProgressByDownloadId } from '@/shared/progress/progressSlice'
 import { callCancelAllDownloads, callCancelDownload } from './api/cancelApi'
+import type { ResolvedPart } from './runner'
 import type {
   EnqueueSessionPayload,
+  PlaylistEnqueueVideo,
   QueueItem,
   QueueItemStatus,
   QueueTarget,
+  QueueTargetSettings,
 } from './types'
 
 export type { QueueItem, QueueItemStatus, QueueTarget } from './types'
@@ -348,26 +351,43 @@ export const enqueueSession = createAsyncThunk<
   }
 })
 
+export function activePartKeys(queue: QueueItem[]): Set<string> {
+  return new Set(
+    queue
+      .filter(
+        (i) => i.kind === 'part' && ACTIVE_STATUSES.includes(i.status ?? ''),
+      )
+      // Why: resolved parts carry their page on payload while unresolved ones
+      // carry it on target, so the dedup key reads both (issue #1055). A
+      // whole-video target (target.page null, no payload yet) keys as `*`.
+      .map(
+        (i) => `${i.videoId}\u0000${i.payload?.page ?? i.target?.page ?? '*'}`,
+      ),
+  )
+}
+
+function isPartActive(active: Set<string>, videoId: string, page: number) {
+  return (
+    active.has(`${videoId}\u0000${page}`) || active.has(`${videoId}\u0000*`)
+  )
+}
+
 export const enqueueBatch = createAsyncThunk<
   { added: number; skipped: number },
   BatchQueueItem[],
   { state: RootState }
 >('queue/enqueueBatch', (items, { getState, dispatch }) => {
-  const active = new Set(
-    (getState() as RootState).queue
-      .filter(
-        (i) => i.kind === 'part' && ACTIVE_STATUSES.includes(i.status ?? ''),
-      )
-      // Why: resolved parts carry their page on payload while unresolved ones
-      // carry it on target, so the dedup key reads both (issue #1055).
-      .map((i) => `${i.videoId}\u0000${i.payload?.page ?? i.target?.page}`),
-  )
+  const active = activePartKeys((getState() as RootState).queue)
 
   const fresh: BatchQueueItem[] = []
   for (const item of items) {
-    const key = `${item.videoId}\u0000${item.page}`
-    if (active.has(key)) continue
-    active.add(key)
+    if (
+      item.page === null
+        ? active.has(`${item.videoId}\u0000*`)
+        : isPartActive(active, item.videoId, item.page)
+    )
+      continue
+    active.add(`${item.videoId}\u0000${item.page}`)
     fresh.push(item)
   }
   if (fresh.length > 0) dispatch(targetsEnqueued(fresh))
@@ -470,6 +490,106 @@ export const queueSlice = createSlice({
           },
         )
       }
+      aggregateParentStatuses(state)
+    },
+    playlistSelectionEnqueued(
+      state,
+      action: PayloadAction<{
+        videos: PlaylistEnqueueVideo[]
+        settings: QueueTargetSettings
+      }>,
+    ) {
+      const { videos, settings } = action.payload
+      const now = Date.now()
+      for (const { videoId, title, thumbnailUrl, parts } of videos) {
+        const parentId = `${videoId}-${crypto.randomUUID()}`
+        state.push({
+          downloadId: parentId,
+          kind: 'parent',
+          videoId,
+          title,
+          thumbnailUrl,
+          status: 'pending',
+          enqueuedAtMs: now,
+        })
+        if (parts === null) {
+          state.push({
+            downloadId: `${parentId}-p1`,
+            kind: 'part',
+            parentId,
+            videoId,
+            partIndex: 1,
+            title,
+            thumbnailUrl,
+            status: 'pending',
+            enqueuedAtMs: now,
+            expectedStages: { audioStage: true, mergeStage: true },
+            target: { videoId, page: null, cid: null, settings },
+          })
+          continue
+        }
+        for (const part of parts) {
+          state.push({
+            downloadId: `${parentId}-p${part.page}`,
+            kind: 'part',
+            parentId,
+            videoId,
+            partIndex: part.page,
+            title: part.title || title,
+            thumbnailUrl,
+            status: 'pending',
+            enqueuedAtMs: now,
+            expectedStages: { audioStage: true, mergeStage: true },
+            target: { videoId, page: part.page, cid: null, settings },
+          })
+        }
+      }
+      aggregateParentStatuses(state)
+    },
+    expandQueueParts(
+      state,
+      action: PayloadAction<{ downloadId: string; parts: ResolvedPart[] }>,
+    ) {
+      const index = state.findIndex(
+        (i) => i.downloadId === action.payload.downloadId,
+      )
+      const item = state[index]
+      const parentId = item?.kind === 'part' ? item.parentId : undefined
+      if (
+        !item ||
+        item.kind !== 'part' ||
+        !parentId ||
+        action.payload.parts.length === 0
+      ) {
+        return
+      }
+      const [first, ...rest] = action.payload.parts
+      Object.assign(item, {
+        cid: first.cid,
+        partIndex: first.payload.page ?? 1,
+        title: first.title,
+        thumbnailUrl: first.thumbnailUrl,
+        payload: first.payload,
+        target: undefined,
+      })
+      const siblings: QueueItem[] = rest.map((part, i) => {
+        const page = part.payload.page ?? i + 2
+        return {
+          downloadId: `${parentId}-p${page}`,
+          kind: 'part',
+          parentId,
+          videoId: item.videoId,
+          cid: part.cid,
+          partIndex: page,
+          title: part.title,
+          thumbnailUrl: part.thumbnailUrl,
+          status: 'pending',
+          enqueuedAtMs: item.enqueuedAtMs,
+          expectedStages: { audioStage: true, mergeStage: true },
+          payload: part.payload,
+        }
+      })
+      state.splice(index + 1, 0, ...siblings)
       aggregateParentStatuses(state)
     },
     /** Removes the given items by downloadId (used by clearFinishedQueueItems). */
@@ -675,11 +795,62 @@ export const queueSlice = createSlice({
 export const {
   sessionEnqueued,
   targetsEnqueued,
+  playlistSelectionEnqueued,
+  expandQueueParts,
   removeQueueItems,
   updateQueueStatus,
   updateQueueItem,
   clearQueueItem,
 } = queueSlice.actions
+export const enqueuePlaylistSelection = createAsyncThunk<
+  {
+    addedVideos: number
+    addedFiles: number
+    skipped: number
+    wholeVideos: number
+  },
+  { videos: PlaylistEnqueueVideo[]; settings: QueueTargetSettings },
+  { state: RootState }
+>('queue/enqueuePlaylistSelection', (payload, { getState, dispatch }) => {
+  const active = activePartKeys((getState() as RootState).queue)
+  const kept: PlaylistEnqueueVideo[] = []
+  let addedFiles = 0
+  let skipped = 0
+  let wholeVideos = 0
+  for (const video of payload.videos) {
+    if (video.parts === null) {
+      if (active.has(`${video.videoId}\u0000*`)) {
+        skipped++
+        continue
+      }
+      active.add(`${video.videoId}\u0000*`)
+      kept.push(video)
+      addedFiles += 1
+      wholeVideos += 1
+      continue
+    }
+    const parts = [...video.parts]
+      .sort((a, b) => a.page - b.page)
+      .filter((part) => {
+        if (isPartActive(active, video.videoId, part.page)) {
+          skipped++
+          return false
+        }
+        active.add(`${video.videoId}\u0000${part.page}`)
+        return true
+      })
+    if (parts.length === 0) continue
+    kept.push({ ...video, parts })
+    addedFiles += parts.length
+  }
+  if (kept.length > 0) {
+    dispatch(
+      playlistSelectionEnqueued({ videos: kept, settings: payload.settings }),
+    )
+  }
+  return { addedVideos: kept.length, addedFiles, skipped, wholeVideos }
+})
+
 export default queueSlice.reducer
 
 /** Memoized selector factory for queue item by download ID. */

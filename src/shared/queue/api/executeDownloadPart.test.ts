@@ -26,6 +26,7 @@ describe('executeDownloadPart', () => {
       ownerName: 'Uploader',
       page: 3,
       epId: 42,
+      outputSubdir: '合集·拾枝杂谈',
       subtitle: { mode: 'soft' as const, selectedLans: ['zh'], subtitles: [] },
     }
 
@@ -50,6 +51,7 @@ describe('executeDownloadPart', () => {
         page: 3,
         epId: 42,
         outputDir: null,
+        outputSubdir: '合集·拾枝杂谈',
         subtitle: payload.subtitle,
       },
     })
@@ -76,7 +78,11 @@ describe('executeDownloadPart', () => {
       ),
     ).rejects.toThrow('ERR::CANCELLED')
     expect(mockInvoke).toHaveBeenCalledWith('download_video', {
-      options: expect.objectContaining({ rawTitle: null, ownerName: null }),
+      options: expect.objectContaining({
+        rawTitle: null,
+        ownerName: null,
+        outputSubdir: null,
+      }),
     })
   })
 })

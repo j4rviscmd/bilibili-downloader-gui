@@ -1,7 +1,8 @@
 import { useVideoInfo } from '@/features/video'
 import type { Input } from '@/features/video/types'
 import { renderWithProviders, resetQueue, seedSession } from '@/test/test-utils'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import DownloadButton from './DownloadButton'
@@ -63,7 +64,7 @@ describe('DownloadButton', () => {
     vi.mocked(useVideoInfo).mockReturnValue(
       createMockUseVideoInfo({ download }),
     )
-    renderWithProviders(<DownloadButton />)
+    renderWithProviders(<DownloadButton />, { route: '/search' })
 
     // Decorative Kbd chips render alongside the label…
     expect(screen.getByText('Ctrl')).toBeInTheDocument()
@@ -78,12 +79,25 @@ describe('DownloadButton', () => {
     expect(download).toHaveBeenCalledTimes(1)
   })
 
+  it('ignores Ctrl+Enter while another page is active', () => {
+    const download = vi.fn()
+    vi.mocked(useVideoInfo).mockReturnValue(
+      createMockUseVideoInfo({ download }),
+    )
+    renderWithProviders(<DownloadButton />, { route: '/playlist' })
+
+    expect(fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })).toBe(
+      true,
+    )
+    expect(download).not.toHaveBeenCalled()
+  })
+
   it('ignores Ctrl+Enter while validations fail', () => {
     const download = vi.fn()
     vi.mocked(useVideoInfo).mockReturnValue(
       createMockUseVideoInfo({ download, isForm1Valid: false }),
     )
-    renderWithProviders(<DownloadButton />)
+    renderWithProviders(<DownloadButton />, { route: '/search' })
 
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })
 
@@ -95,7 +109,7 @@ describe('DownloadButton', () => {
     vi.mocked(useVideoInfo).mockReturnValue(
       createMockUseVideoInfo({ download }),
     )
-    renderWithProviders(<DownloadButton />)
+    renderWithProviders(<DownloadButton />, { route: '/search' })
 
     fireEvent.keyDown(window, { key: 'Enter' })
 
@@ -107,7 +121,7 @@ describe('DownloadButton', () => {
     vi.mocked(useVideoInfo).mockReturnValue(
       createMockUseVideoInfo({ download }),
     )
-    renderWithProviders(<DownloadButton />)
+    renderWithProviders(<DownloadButton />, { route: '/search' })
 
     fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
 
@@ -119,7 +133,9 @@ describe('DownloadButton', () => {
     vi.mocked(useVideoInfo).mockReturnValue(
       createMockUseVideoInfo({ download }),
     )
-    const { unmount } = renderWithProviders(<DownloadButton />)
+    const { unmount } = renderWithProviders(<DownloadButton />, {
+      route: '/search',
+    })
 
     unmount()
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })
@@ -132,9 +148,10 @@ describe('DownloadButton', () => {
     vi.mocked(useVideoInfo).mockReturnValue(
       createMockUseVideoInfo({ download }),
     )
-    // The component consumes no store/router context directly, so a
-    // bare rerender is safe (RTL rerender drops renderWithProviders).
-    const { rerender } = renderWithProviders(<DownloadButton />)
+    const atSearch = (ui: React.ReactElement) => (
+      <MemoryRouter initialEntries={['/search']}>{ui}</MemoryRouter>
+    )
+    const { rerender } = render(atSearch(<DownloadButton />))
 
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })
     expect(download).toHaveBeenCalledTimes(1)
@@ -142,21 +159,21 @@ describe('DownloadButton', () => {
     vi.mocked(useVideoInfo).mockReturnValue(
       createMockUseVideoInfo({ download, isForm1Valid: false }),
     )
-    rerender(<DownloadButton />)
+    rerender(atSearch(<DownloadButton />))
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })
     expect(download).toHaveBeenCalledTimes(1)
 
     vi.mocked(useVideoInfo).mockReturnValue(
       createMockUseVideoInfo({ download }),
     )
-    rerender(<DownloadButton />)
+    rerender(atSearch(<DownloadButton />))
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })
     expect(download).toHaveBeenCalledTimes(2)
   })
 
   it('swallows the browser default for the chord only, not other keys', () => {
     vi.mocked(useVideoInfo).mockReturnValue(createMockUseVideoInfo())
-    renderWithProviders(<DownloadButton />)
+    renderWithProviders(<DownloadButton />, { route: '/search' })
 
     // fireEvent returns dispatchEvent's result: false when a cancelable
     // event's default was prevented. The chord must not double-fire via

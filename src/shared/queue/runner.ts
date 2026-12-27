@@ -5,7 +5,12 @@ import { mapBackendError } from '@/shared/lib/mapBackendError'
 import { toast } from '@/shared/ui/toast'
 
 import type { PartExecutor } from './api/executeDownloadPart'
-import { updateQueueItem, updateQueueStatus } from './queueSlice'
+import {
+  activePartKeys,
+  expandQueueParts,
+  updateQueueItem,
+  updateQueueStatus,
+} from './queueSlice'
 import type { DownloadPartPayload, QueueItem, QueueTarget } from './types'
 
 export type { PartExecutor } from './api/executeDownloadPart'
@@ -17,7 +22,11 @@ export type ResolvedPart = {
   payload: DownloadPartPayload
 }
 
-export type PartResolver = (target: QueueTarget) => Promise<ResolvedPart>
+export type ExpandedParts = { parts: ResolvedPart[] }
+
+export type PartResolver = (
+  target: QueueTarget,
+) => Promise<ResolvedPart | ExpandedParts>
 
 /**
  * Minimal store surface the runner needs. Decoupled from the concrete
@@ -136,14 +145,37 @@ export function createQueueRunner(
 
   async function resolveTarget(
     item: QueueItem,
-  ): Promise<DownloadPartPayload | null> {
+  ): Promise<[payload: DownloadPartPayload, expanded: boolean] | null> {
     const resolved = await resolver(item.target!)
     // Why: the part can be cancelled while the resolver is in flight; writing
     // the payload or running the executor would resurrect a cancelled row (issue #1055).
-    const current = getStore()
-      .getState()
-      .queue.find((q) => q.downloadId === item.downloadId)
+    const queue = getStore().getState().queue
+    const current = queue.find((q) => q.downloadId === item.downloadId)
     if (current?.status !== 'running') return null
+    if ('parts' in resolved) {
+      // Why: pages can have been enqueued elsewhere while this whole-video
+      // placeholder waited in the queue; expanding blindly would duplicate
+      // them, so already-active pages are dropped — and an all-duplicate
+      // expansion silently cancels the placeholder (a benign no-op, not an
+      // error toast) (issue #1065).
+      const active = activePartKeys(
+        queue.filter((q) => q.downloadId !== item.downloadId),
+      )
+      const parts = resolved.parts.filter(
+        (part) => !active.has(`${item.videoId}\u0000${part.payload.page}`),
+      )
+      if (parts.length === 0) {
+        getStore().dispatch(
+          updateQueueStatus({
+            downloadId: item.downloadId,
+            status: 'cancelled',
+          }),
+        )
+        return null
+      }
+      dispatchQuiet(expandQueueParts({ downloadId: item.downloadId, parts }))
+      return [parts[0].payload, true]
+    }
     getStore().dispatch(
       updateQueueItem({
         downloadId: item.downloadId,
@@ -151,7 +183,7 @@ export function createQueueRunner(
         target: undefined,
       }),
     )
-    return resolved.payload
+    return [resolved.payload, false]
   }
 
   /** Runs one claimed part to completion, classifying the outcome. */
@@ -160,9 +192,12 @@ export function createQueueRunner(
     const ids = { downloadId: item.downloadId, parentId: item.parentId! }
 
     try {
-      const payload = item.payload ?? (await resolveTarget(item))
+      const resolved = item.payload ? null : await resolveTarget(item)
+      const payload = resolved ? resolved[0] : item.payload
       if (!payload) return
-      const outputPath = await executor(payload, ids)
+      const exec = executor(payload, ids)
+      if (resolved?.[1]) kick()
+      const outputPath = await exec
       dispatch(updateQueueItem({ downloadId: ids.downloadId, outputPath }))
       // Mark done on invoke resolve rather than waiting for the 'complete'
       // progress event, which can race the invoke response.
@@ -170,7 +205,10 @@ export function createQueueRunner(
         updateQueueStatus({ downloadId: ids.downloadId, status: 'done' }),
       )
     } catch (error) {
-      handlePartError(item, error)
+      const current = getStore()
+        .getState()
+        .queue.find((q) => q.downloadId === item.downloadId)
+      handlePartError(current ?? item, error)
     }
   }
 
@@ -260,6 +298,14 @@ export function createQueueRunner(
    */
   let inKick = false
   let kickAgain = false
+  function dispatchQuiet(action: { type: string }): void {
+    inKick = true
+    try {
+      getStore().dispatch(action)
+    } finally {
+      inKick = false
+    }
+  }
   function kick(): void {
     if (inKick) {
       kickAgain = true

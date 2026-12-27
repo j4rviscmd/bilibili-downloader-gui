@@ -30,6 +30,14 @@ describe('buildVideoFormSchema1 — url', () => {
     expect(parseUrl(url).success).toBe(true)
   })
 
+  it.each([
+    ['https://space.bilibili.com/37737161/lists?sid=587216'],
+    ['https://space.bilibili.com/37737161/channel/collectiondetail?sid=587216'],
+    ['https://www.bilibili.com/ja/list/BV11V4y1s7zi?sid=587216'],
+  ])('accepts collection and series links %s', (url) => {
+    expect(parseUrl(url).success).toBe(true)
+  })
+
   it('rejects a 1-character url as invalid (no separate min-length rule)', () => {
     const result = parseUrl('a')
     expect(result.success).toBe(false)

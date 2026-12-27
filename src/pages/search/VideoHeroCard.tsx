@@ -1,4 +1,4 @@
-import type { Video } from '@/features/video'
+import type { Video, VideoCollection } from '@/features/video'
 import { formatDate } from '@/features/video-search/lib/formatDate'
 import { formatDuration } from '@/features/video-search/lib/formatDuration'
 import {
@@ -9,7 +9,14 @@ import {
 } from '@/shared/animate-ui/radix/tooltip'
 import { ThumbImage } from '@/shared/ui/ThumbImage'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { ExternalLink, MessageCircle, Play, Star } from 'lucide-react'
+import {
+  ChevronRight,
+  ExternalLink,
+  Layers,
+  MessageCircle,
+  Play,
+  Star,
+} from 'lucide-react'
 import { Trans, useTranslation } from 'react-i18next'
 
 /** bilibili-style compact count: 1.2万 / 3.4億, plain number below 1万. */
@@ -43,13 +50,16 @@ function formatCount(n: number): string {
 export function VideoHeroCard({
   video,
   onOpenLogin,
+  onOpenCollection,
 }: {
   video: Video
   /** Opens the QR login dialog from the quality-limit tooltip. */
   onOpenLogin?: () => void
+  onOpenCollection?: (collection: VideoCollection) => void
 }) {
   const { t } = useTranslation()
   const first = video.parts[0]
+  const collection = video.collection
   const totalSeconds = video.parts.reduce((s, p) => s + p.duration, 0)
   // Bangumi entries fetched via ep/ss ids may carry no bvid: fall back to
   // the site root so the button always goes somewhere valid.
@@ -190,6 +200,21 @@ export function VideoHeroCard({
             <ExternalLink className="size-3.5" aria-hidden />
             {t('search.open_in_browser')}
           </button>
+          {collection && onOpenCollection && (
+            <button
+              type="button"
+              data-testid="collection-link"
+              onClick={() => onOpenCollection(collection)}
+              className="text-brand-strong bg-brand-strong/10 dark:text-brand hover:bg-brand-strong/15 inline-flex min-h-8.5 items-center gap-1.5 rounded-lg border border-transparent px-2.75 py-1.5 text-xs font-semibold transition-colors"
+            >
+              <Layers className="size-3.5" aria-hidden />
+              {t('search.collection_link', {
+                title: collection.title,
+                count: collection.count,
+              })}
+              <ChevronRight className="size-3.5" aria-hidden />
+            </button>
+          )}
         </div>
       </div>
     </section>

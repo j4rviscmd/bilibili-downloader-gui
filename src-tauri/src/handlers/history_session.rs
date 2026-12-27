@@ -531,6 +531,7 @@ mod tests {
     #[test]
     fn initial_entry_maps_duration_from_options() {
         let options = |duration_seconds: i64| crate::handlers::bilibili::DownloadOptions {
+            output_subdir: None,
             bvid: "BV1dur".into(),
             cid: 1,
             filename: "video.mp4".into(),

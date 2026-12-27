@@ -80,6 +80,20 @@ pub struct Video {
     /// Favorite count
     #[serde(default)]
     pub favorite_count: Option<i64>,
+    #[serde(default)]
+    pub collection: Option<VideoCollection>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoCollection {
+    pub id: i64,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub mid: Option<i64>,
+    #[serde(default)]
+    pub count: i64,
 }
 
 fn default_content_type() -> String {
@@ -206,6 +220,83 @@ pub struct FavoriteVideoListResponse {
     pub videos: Vec<FavoriteVideo>,
     pub has_more: bool,
     pub total_count: i64,
+}
+
+// Playlist DTOs (合集 / 系列)
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistRef {
+    pub kind: String,
+    pub id: i64,
+    #[serde(default)]
+    pub mid: Option<i64>,
+    #[serde(default)]
+    pub bvid: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Playlist {
+    pub kind: String,
+    pub id: i64,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub cover: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub owner: Option<PlaylistOwner>,
+    #[serde(default)]
+    pub pubdate: Option<i64>,
+    #[serde(default)]
+    pub total: i64,
+    #[serde(default)]
+    pub videos: Vec<PlaylistVideo>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistOwner {
+    pub mid: i64,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub face: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistVideo {
+    pub bvid: String,
+    #[serde(default)]
+    pub aid: i64,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub cover: String,
+    #[serde(default)]
+    pub duration: i64,
+    #[serde(default)]
+    pub pubdate: Option<i64>,
+    #[serde(default)]
+    pub view_count: Option<i64>,
+    #[serde(default)]
+    pub part_count: Option<i64>,
+    #[serde(default)]
+    pub parts: Option<Vec<PlaylistPart>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistPart {
+    pub cid: i64,
+    pub page: i32,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub duration: i64,
 }
 
 // Watch History DTOs
@@ -336,6 +427,58 @@ pub struct DownloadRetrying {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn video_collection_serializes_camel_case() {
+        let mut video = sample_video();
+        video.collection = Some(VideoCollection {
+            id: 587216,
+            title: "拾枝杂谈".into(),
+            mid: Some(37737161),
+            count: 10,
+        });
+        let out = serde_json::to_value(&video).unwrap();
+        assert_eq!(out["collection"]["id"], 587216);
+        assert_eq!(out["collection"]["count"], 10);
+        assert_eq!(out["collection"]["mid"], 37737161);
+    }
+
+    #[test]
+    fn playlist_dtos_roundtrip_camel_case() {
+        let p = Playlist {
+            kind: "season".into(),
+            id: 587216,
+            title: "c".into(),
+            cover: None,
+            description: None,
+            owner: None,
+            pubdate: None,
+            total: 1,
+            videos: vec![PlaylistVideo {
+                bvid: "BV1".into(),
+                aid: 1,
+                title: "v".into(),
+                cover: "c".into(),
+                duration: 60,
+                pubdate: None,
+                view_count: Some(5),
+                part_count: Some(1),
+                parts: Some(vec![PlaylistPart {
+                    cid: 11,
+                    page: 1,
+                    title: "P1".into(),
+                    duration: 60,
+                }]),
+            }],
+        };
+        let out = serde_json::to_value(&p).unwrap();
+        assert_eq!(out["videos"][0]["viewCount"], 5);
+        assert_eq!(out["videos"][0]["partCount"], 1);
+        let back: PlaylistRef =
+            serde_json::from_value(serde_json::json!({ "kind": "auto", "id": 587216 })).unwrap();
+        assert_eq!(back.kind, "auto");
+        assert_eq!(back.id, 587216);
+        assert!(back.mid.is_none());
+    }
 
     #[test]
     fn user_renames_is_login_and_defaults_has_cookie() {
@@ -361,6 +504,7 @@ mod tests {
             view_count: None,
             reply_count: None,
             favorite_count: None,
+            collection: None,
             title: "t".into(),
             bvid: "BV1xx".into(),
             parts: vec![VideoPart {

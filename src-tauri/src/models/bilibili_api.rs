@@ -77,6 +77,45 @@ pub struct ViewApiStat {
     pub favorite: i64,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewApiUgcSeason {
+    pub id: i64,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub mid: Option<i64>,
+    #[serde(default)]
+    pub ep_count: Option<i64>,
+    #[serde(default)]
+    pub sections: Vec<ViewApiUgcSection>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewApiUgcSection {
+    #[serde(default)]
+    pub episodes: Vec<ViewApiUgcEpisode>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewApiUgcEpisode {
+    #[serde(default)]
+    pub bvid: String,
+    #[serde(default)]
+    pub aid: i64,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub arc: Option<ViewApiUgcArc>,
+    #[serde(default)]
+    pub pages: Vec<WebInterfaceApiResponsePage>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewApiUgcArc {
+    #[serde(default)]
+    pub videos: Option<i64>,
+}
+
 /// Video metadata from the web interface view API.
 ///
 /// # Note
@@ -107,6 +146,8 @@ pub struct WebInterfaceApiResponseData {
     /// View/comment/favorite counters
     #[serde(default)]
     pub stat: Option<ViewApiStat>,
+    #[serde(default)]
+    pub ugc_season: Option<ViewApiUgcSeason>,
 }
 
 /// Player API response for DASH streams.
@@ -1016,9 +1057,181 @@ pub struct SupportFormat {
     pub display_desc: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlaylistArchive {
+    pub aid: i64,
+    #[serde(default)]
+    pub bvid: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub pic: String,
+    #[serde(default)]
+    pub duration: i64,
+    #[serde(default)]
+    pub pubdate: Option<i64>,
+    #[serde(default)]
+    pub stat: PlaylistArchiveStat,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PlaylistArchiveStat {
+    #[serde(default)]
+    pub view: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SeasonsArchivesListApiResponse {
+    pub code: i64,
+    #[serde(default)]
+    pub message: String,
+    #[serde(default)]
+    pub data: Option<SeasonsArchivesListData>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeasonsArchivesListData {
+    #[serde(default)]
+    pub archives: Option<Vec<PlaylistArchive>>,
+    #[serde(default)]
+    pub meta: Option<SeasonMeta>,
+    #[serde(default)]
+    pub page: Option<SeasonPage>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeasonMeta {
+    #[serde(default)]
+    pub season_id: i64,
+    #[serde(default)]
+    pub mid: i64,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub cover: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub total: i64,
+    #[serde(default)]
+    pub ptime: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeasonPage {
+    #[serde(default)]
+    pub page_num: i32,
+    #[serde(default)]
+    pub page_size: i32,
+    #[serde(default)]
+    pub total: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SeriesMetaApiResponse {
+    pub code: i64,
+    #[serde(default)]
+    pub message: String,
+    #[serde(default)]
+    pub data: Option<SeriesMetaData>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeriesMetaData {
+    #[serde(default)]
+    pub meta: Option<SeriesMeta>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeriesMeta {
+    #[serde(default)]
+    pub series_id: i64,
+    #[serde(default)]
+    pub mid: i64,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub total: i64,
+    #[serde(default)]
+    pub ctime: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SeriesArchivesApiResponse {
+    pub code: i64,
+    #[serde(default)]
+    pub message: String,
+    #[serde(default)]
+    pub data: Option<SeriesArchivesData>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeriesArchivesData {
+    #[serde(default)]
+    pub archives: Option<Vec<PlaylistArchive>>,
+    #[serde(default)]
+    pub page: Option<SeriesPage>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeriesPage {
+    #[serde(default)]
+    pub num: i32,
+    #[serde(default)]
+    pub size: i32,
+    #[serde(default)]
+    pub total: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserCardApiResponse {
+    pub code: i64,
+    #[serde(default)]
+    pub data: Option<UserCardData>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct UserCardData {
+    #[serde(default)]
+    pub card: Option<UserCard>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct UserCard {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub face: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn view_data_parses_ugc_season() {
+        let raw = r#"{"bvid":"BV1","title":"t","pic":"p","cid":1,
+            "ugc_season":{"id":587216,"title":"拾枝杂谈","mid":37737161,"ep_count":2,
+                "sections":[{"episodes":[{"bvid":"BV1","aid":1,"title":"e1","arc":{"videos":3},
+                    "pages":[{"cid":11,"page":1,"part":"P1","duration":60}]}]}]}}"#;
+        let data: WebInterfaceApiResponseData = serde_json::from_str(raw).unwrap();
+        let season = data.ugc_season.unwrap();
+        assert_eq!(season.id, 587216);
+        assert_eq!(season.ep_count, Some(2));
+        let ep = &season.sections[0].episodes[0];
+        assert_eq!(ep.arc.as_ref().unwrap().videos, Some(3));
+        assert_eq!(ep.pages[0].cid, 11);
+        assert_eq!(ep.pages[0].part, "P1");
+    }
+
+    #[test]
+    fn view_data_without_ugc_season_defaults_to_none() {
+        let data: WebInterfaceApiResponseData =
+            serde_json::from_str(r#"{"title":"t","pic":"p","cid":1}"#).unwrap();
+        assert!(data.ugc_season.is_none());
+    }
 
     // Why: fixture payloads are shaped after the response examples in
     // references/bilibili-api-docs/docs/ (video/info.md,

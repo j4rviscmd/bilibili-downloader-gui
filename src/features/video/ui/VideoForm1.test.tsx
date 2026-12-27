@@ -1,11 +1,12 @@
 import { store } from '@/app/store'
 import { useVideoInfo } from '@/features/video'
 import { expandShortUrl } from '@/features/video/api/expandShortUrl'
+import type { VideoInfoContextValue } from '@/features/video/context/VideoInfoContext'
 import { setInput, setUrl } from '@/features/video/model/inputSlice'
 import { renderWithProviders, resetQueue, seedSession } from '@/test/test-utils'
-import { screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { Provider } from 'react-redux'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useNavigate } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import VideoForm1 from './VideoForm1'
@@ -20,6 +21,54 @@ vi.mock('@/features/video/api/expandShortUrl', () => ({
 }))
 
 const VALID_URL = 'https://www.bilibili.com/video/BV1xx411c7XD'
+
+function GoTo({
+  target,
+  children = 'go',
+}: {
+  target: string
+  children?: string
+}) {
+  const navigate = useNavigate()
+  return <button onClick={() => navigate(target)}>{children}</button>
+}
+
+/** Renders the form on initialRoute with a nav button per target. */
+function setupAt(initialRoute: string, targets: string[]) {
+  const onValid1 = vi.fn()
+  store.dispatch(
+    setInput({
+      url: '',
+      partInputs: [],
+      pendingDownload: null,
+      batchSettings: {
+        videoQuality: null,
+        audioQuality: null,
+        subtitle: null,
+      },
+    }),
+  )
+  vi.mocked(useVideoInfo).mockReturnValue({
+    input: store.getState().input,
+    onValid1,
+    isFetching: false,
+    isSilentFetching: false,
+  } as unknown as VideoInfoContextValue)
+  return {
+    ...renderWithProviders(
+      <>
+        <VideoForm1 />
+        {targets.map((target) => (
+          <GoTo key={target} target={target}>
+            {target}
+          </GoTo>
+        ))}
+      </>,
+      { route: initialRoute },
+    ),
+    onValid1,
+  }
+}
 
 /** Renders the form with a fresh store input and a spied onValid1. */
 function setup(isFetching = false, isSilentFetching = false, initialUrl = '') {
@@ -38,13 +87,113 @@ function setup(isFetching = false, isSilentFetching = false, initialUrl = '') {
     isFetching,
     isSilentFetching,
   } as unknown as ReturnType<typeof useVideoInfo>)
-  return { ...renderWithProviders(<VideoForm1 />), onValid1 }
+  return {
+    ...renderWithProviders(<VideoForm1 />, { route: '/search' }),
+    onValid1,
+  }
 }
 
 describe('VideoForm1', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     resetQueue()
+  })
+
+  it('resyncs the field from the store when the page becomes active again', () => {
+    const onValid1 = vi.fn()
+    store.dispatch(
+      setInput({
+        url: VALID_URL,
+        partInputs: [],
+        pendingDownload: null,
+        batchSettings: {
+          videoQuality: null,
+          audioQuality: null,
+          subtitle: null,
+        },
+      }),
+    )
+    vi.mocked(useVideoInfo).mockReturnValue({
+      input: store.getState().input,
+      onValid1,
+      isFetching: false,
+      isSilentFetching: false,
+    } as unknown as ReturnType<typeof useVideoInfo>)
+    renderWithProviders(
+      <>
+        <VideoForm1 />
+        <GoTo target="/search" />
+      </>,
+      { route: '/playlist' },
+    )
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: {
+        value: 'https://space.bilibili.com/37737161/lists?sid=587216',
+      },
+    })
+    fireEvent.click(screen.getByText('go'))
+
+    expect(screen.getByRole('textbox')).toHaveValue(VALID_URL)
+  })
+  it('preserves unfinished input when navigating away and back', () => {
+    setupAt('/search', ['/settings', '/search'])
+
+    const unfinished = 'https://www.bilibili.com/video/BVunfinished'
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: unfinished },
+    })
+    fireEvent.click(screen.getByText('/settings'))
+    fireEvent.click(screen.getByText('/search'))
+
+    expect(screen.getByRole('textbox')).toHaveValue(unfinished)
+  })
+
+  it('cancels the pending auto action when the search page deactivates', async () => {
+    const { onValid1 } = setupAt('/search', ['/settings'])
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: VALID_URL },
+    })
+    fireEvent.click(screen.getByText('/settings'))
+    await new Promise((resolve) => setTimeout(resolve, 700))
+
+    expect(onValid1).not.toHaveBeenCalled()
+  })
+
+  it('drops an in-flight short-URL expansion when the search page deactivates', async () => {
+    let resolveExpand: (url: string) => void = () => {}
+    vi.mocked(expandShortUrl).mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveExpand = resolve
+        }),
+    )
+    const { onValid1 } = setupAt('/search', ['/settings'])
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: 'https://b23.tv/abc123' },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    fireEvent.click(screen.getByText('/settings'))
+    await act(async () => {
+      resolveExpand('https://space.bilibili.com/37737161/lists?sid=587216')
+    })
+
+    expect(onValid1).not.toHaveBeenCalled()
+    expect(screen.getByRole('textbox')).toHaveValue('https://b23.tv/abc123')
+  })
+
+  it('resubmits the same playlist URL instead of deduping it away', async () => {
+    const utils = setup()
+    const input = screen.getByPlaceholderText('video.url_placeholder_example')
+    const playlistUrl = 'https://space.bilibili.com/37737161/lists?sid=587216'
+
+    await utils.user.type(input, `${playlistUrl}{Enter}`)
+    expect(utils.onValid1).toHaveBeenCalledTimes(1)
+
+    await utils.user.type(input, '{Enter}')
+    expect(utils.onValid1).toHaveBeenCalledTimes(2)
   })
 
   it('renders the URL input with its example placeholder', () => {

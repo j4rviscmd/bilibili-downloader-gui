@@ -27,6 +27,15 @@ describe('page registry', () => {
     ).toEqual(['/downloads', '/search', '/settings'])
   })
 
+  it('registers /playlist as a secondary route of the URL page', () => {
+    const def = PAGE_DEFS.find((d) => pageKey(d) === '/search')!
+    expect(def.routes.map((route) => route.path)).toEqual([
+      '/search',
+      '/playlist',
+    ])
+    expect(def.required).toBe(true)
+  })
+
   it('gives every nav item complete metadata', () => {
     for (const def of PAGE_DEFS) {
       if (!def.groupId) continue

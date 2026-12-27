@@ -1,6 +1,7 @@
 export { executeDownloadPart } from './api/executeDownloadPart'
 export type { PartExecutor } from './api/executeDownloadPart'
 export {
+  activePartKeys,
   cancelAllDownloads,
   cancelDownload,
   cancelParentDownloads,
@@ -8,7 +9,9 @@ export {
   clearQueueItem,
   default,
   enqueueBatch,
+  enqueuePlaylistSelection,
   enqueueSession,
+  expandQueueParts,
   removeQueueItems,
   selectQueueItemByDownloadId,
   targetsEnqueued,
@@ -17,7 +20,12 @@ export {
 } from './queueSlice'
 export type { BatchQueueItem } from './queueSlice'
 export { createQueueRunner } from './runner'
-export type { PartResolver, QueueRunnerStore, ResolvedPart } from './runner'
+export type {
+  ExpandedParts,
+  PartResolver,
+  QueueRunnerStore,
+  ResolvedPart,
+} from './runner'
 export {
   selectActivePartCount,
   selectHasActiveDownloads,
@@ -35,9 +43,11 @@ export type {
   EnqueuePartSpec,
   EnqueueSessionPayload,
   ExpectedStages,
+  PlaylistEnqueueVideo,
   QueueItem,
   QueueItemStatus,
   QueueTarget,
+  QueueTargetSettings,
   SubtitleConfig,
   SubtitleInfo,
 } from './types'
