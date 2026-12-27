@@ -53,3 +53,4 @@ Examples:
 - [ ] PR title/body written in English
 - [ ] Tests added/updated (or N/A for docs/chore)
 - [ ] i18n files synced (all 6 languages: en, ja, zh, ko, es, fr)
+- [ ] README (all 6 languages) and the docs site copy (`docs/src/i18n/ui.ts`, FAQ, guides) updated (or N/A for non-user-facing changes)

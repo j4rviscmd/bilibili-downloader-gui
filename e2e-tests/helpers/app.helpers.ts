@@ -190,8 +190,9 @@ export async function loadFixtureVideo(): Promise<void> {
   await submitVideoUrl(FIXTURE_VIDEO_URL)
 }
 
-/** Platform-native select-all modifier for WebdriverIO `browser.keys`. */
-const SELECT_ALL_MODIFIER = process.platform === 'darwin' ? 'Meta' : 'Control'
+/** Platform-native primary modifier (⌘/Ctrl) for WebdriverIO `browser.keys`. */
+export const PRIMARY_MODIFIER =
+  process.platform === 'darwin' ? 'Meta' : 'Control'
 
 // Why: blur + clear-selection are part of the chord, not ceremony — the
 // app's select-all handlers bail on an editable target or an existing text
@@ -207,7 +208,7 @@ export async function pressSelectAllChord(): Promise<void> {
     if (el instanceof HTMLElement) el.blur()
     window.getSelection()?.removeAllRanges()
   })
-  await browser.keys([SELECT_ALL_MODIFIER, 'a'])
+  await browser.keys([PRIMARY_MODIFIER, 'a'])
 }
 
 /** Fixed, visible E2E download dir; wiped per run (see setupDownloadEnv)
