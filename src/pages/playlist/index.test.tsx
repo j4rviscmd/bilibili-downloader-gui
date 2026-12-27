@@ -595,7 +595,6 @@ describe('PlaylistContent', () => {
       }),
     )
     act(() => {
-      store.dispatch(clearSelection())
       store.dispatch(setVideoPages({ bvid: 'BV1', pages: [1, 2] }))
     })
 

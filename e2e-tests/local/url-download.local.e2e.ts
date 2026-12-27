@@ -650,6 +650,54 @@ describe('local real API: URL fetch to download', () => {
     await saveScreenshot('local', '09-short-url')
   })
 
+  it('resumes a short-URL expansion after returning to the search page', async () => {
+    // Why: a BV-form short URL, not the generic b23.tv/<code> shape the
+    // test above uses — generic short codes stop returning redirects
+    // when expanded twice within ~1s.
+    const shortCmUrl = 'https://b23.tv/BV1FV411d7u7'
+    await (await browser.$(S.NAV_SEARCH)).click()
+    const input = await browser.$(S.URL_INPUT)
+    await input.waitForExist({ timeout: 10_000 })
+    await browser.execute(
+      (inputSel: string, navSel: string, url: string) => {
+        const field = document.querySelector<HTMLInputElement>(inputSel)
+        const nativeSetter = Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          'value',
+        )?.set
+        nativeSetter?.call(field, url)
+        field?.dispatchEvent(new Event('input', { bubbles: true }))
+        document.querySelector<HTMLElement>(navSel)?.click()
+      },
+      S.URL_INPUT,
+      '[data-testid="nav-downloads"]',
+      shortCmUrl,
+    )
+    await browser.waitUntil(
+      async () => {
+        const nav = await browser.$('[data-testid="nav-downloads"]')
+        return (await nav.getAttribute('aria-current')) === 'page'
+      },
+      { timeout: 10_000, timeoutMsg: 'navigation away from /search failed' },
+    )
+    await (await browser.$(S.NAV_SEARCH)).click()
+    await browser.waitUntil(
+      async () => {
+        const cards = await browser.$$('[data-part-list] [data-part-index]')
+        const field = await browser.$(S.URL_INPUT)
+        return (
+          cards.length === 3 &&
+          (await field.getValue()).replace(/\/+$/, '') === CM_VIDEO_URL
+        )
+      },
+      {
+        timeout: 30_000,
+        timeoutMsg: 'carried-over short URL never expanded after returning',
+      },
+    )
+    await saveScreenshot('local', '09b-short-url-resumed')
+  })
+
   it('loads bangumi episode info via an ep URL', async () => {
     await loadRealVideo(BANGUMI_URL)
     const cards = await browser.$$('[data-part-list] [data-part-index]')

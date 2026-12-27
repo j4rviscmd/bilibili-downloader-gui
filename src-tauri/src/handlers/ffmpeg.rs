@@ -1107,57 +1107,52 @@ pub(crate) async fn merge_avs_with_ffmpeg<R: Runtime>(
 
     // Post-download integrity check for the video m4s: separates a corrupted
     // download from a bad merge when triaging user-reported broken files,
-    // and keeps the corrupt copy for offline inspection. Fire-and-forget on
-    // purpose: demux-only (-c copy -f null) still takes seconds on a ~1 GB
-    // stream, and awaiting it would stall the merge stage. The merge itself
-    // does not depend on the result; the log line arrives when the check
-    // finishes.
-    {
+    // and keeps the corrupt copy for offline inspection. Runs concurrently
+    // with the merge (demux-only, -c copy -f null) and is reaped before
+    // this function returns: awaited on success/failure paths — the caller
+    // deletes the temp m4s right after the merge, and a check that
+    // outlives its input logs a false failure and cannot save the corrupt
+    // copy — but aborted when the merge is cancelled (kill_on_drop kills
+    // the child), since a cancelled download discards its temp inputs and
+    // a hung probe must not delay the cancellation or hold the download
+    // permit.
+    let integrity_check = {
         let ffmpeg_path_chk = ffmpeg_path.to_path_buf();
         let video_str_chk = video_str.to_string();
         let video_path_chk = video_path.to_path_buf();
         let download_id_chk = download_id.clone();
 
         tokio::spawn(async move {
-            // Constraint: std::process::Command::output() blocks its thread,
-            //   so it must go through spawn_blocking — calling it directly on
-            //   the async worker would stall other tasks (progress events,
-            //   concurrent segment downloads) for the whole check.
-            let out = tokio::task::spawn_blocking(move || {
-                let mut cmd = std::process::Command::new(&ffmpeg_path_chk);
-                cmd.args([
-                    "-v",
-                    "error",
-                    "-i",
-                    &video_str_chk,
-                    "-map",
-                    "0:v",
-                    "-c",
-                    "copy",
-                    "-f",
-                    "null",
-                    "-",
-                ]);
-                // Why: without CREATE_NO_WINDOW this fire-and-forget probe
-                // pops a console window on every DASH download's merge start
-                // in release builds (the GUI parent has no console, so
-                // Windows allocates a new conhost for the console-subsystem
-                // ffmpeg.exe).
-                #[cfg(target_os = "windows")]
-                {
-                    use std::os::windows::process::CommandExt;
-                    // Note: 0x0800_0000 is the Win32 CREATE_NO_WINDOW value
-                    // from CreateProcess's dwCreationFlags (Microsoft Learn,
-                    // Process Creation Flags). CommandExt::creation_flags
-                    // takes a raw u32 and std exports no constant for it, so
-                    // the value is defined locally here.
-                    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-                    cmd.creation_flags(CREATE_NO_WINDOW);
-                }
-                cmd.output()
-            })
-            .await;
-            if let Ok(Ok(out)) = out {
+            let mut cmd = AsyncCommand::new(&ffmpeg_path_chk);
+            cmd.args([
+                "-v",
+                "error",
+                "-i",
+                &video_str_chk,
+                "-map",
+                "0:v",
+                "-c",
+                "copy",
+                "-f",
+                "null",
+                "-",
+            ]);
+            // Why: without CREATE_NO_WINDOW this integrity probe pops
+            // up a console window on every DASH download's merge start
+            // in release builds (the GUI parent has no console, so
+            // Windows allocates a new conhost for the console-subsystem
+            // ffmpeg.exe).
+            #[cfg(target_os = "windows")]
+            {
+                // Note: 0x0800_0000 is the Win32 CREATE_NO_WINDOW value
+                // from CreateProcess's dwCreationFlags (Microsoft Learn,
+                // Process Creation Flags).
+                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                cmd.creation_flags(CREATE_NO_WINDOW);
+            }
+            cmd.kill_on_drop(true);
+            let out = cmd.output().await;
+            if let Ok(out) = out {
                 let stderr = String::from_utf8_lossy(&out.stderr);
                 log::info!(
                     "[BE] video integrity check: download_id={:?} success={}",
@@ -1179,84 +1174,93 @@ pub(crate) async fn merge_avs_with_ffmpeg<R: Runtime>(
                     }
                 }
             }
-        });
+        })
+    };
+
+    let result: Result<(), String> = async {
+        // Try audio stream copy first; fall back to AAC re-encoding on failure.
+        // For video-only (silent source) merges the copy/AAC distinction does not
+        // exist — build_merge_args already returned the single-shot invocation.
+        let copy_args = build_merge_args(
+            video_str,
+            audio_str,
+            output_str,
+            &subtitle_mode,
+            AudioCodec::Copy,
+            tags,
+        )?;
+        let copy_result = run_merge_ffmpeg(
+            ffmpeg_path,
+            &copy_args,
+            output_path,
+            duration_ms,
+            &emits,
+            &cancel_token,
+        )
+        .await;
+
+        if copy_result.is_ok() {
+            log::info!("[BE] merge_avs: audio copy succeeded");
+            return Ok(());
+        }
+
+        // Video-only failure is final: there is no AAC fallback shape to try.
+        if audio_str.is_none() {
+            return Err(copy_result.unwrap_err());
+        }
+
+        // Cancellation must propagate immediately — it is a user action, not a
+        // transcode failure, and must NOT trigger the AAC re-encode fallback.
+        if matches!(
+            copy_result.as_ref().err().map(String::as_str),
+            Some("ERR::CANCELLED")
+        ) {
+            return Err(copy_result.unwrap_err());
+        }
+
+        // Audio copy failed (non-cancel): reset the progress baseline so the
+        // frontend's monotonic clamp tracks the re-encode from 0% instead of
+        // sitting at the copy attempt's peak, then fall back to AAC re-encoding.
+        log::info!("[BE] merge_avs: audio copy failed, falling back to AAC re-encoding");
+        emits.update_progress(0);
+        let _ = emits.set_stage("merge-fallback").await;
+
+        let reencode_args = build_merge_args(
+            video_str,
+            audio_str,
+            output_str,
+            &subtitle_mode,
+            AudioCodec::Aac,
+            tags,
+        )?;
+        match run_merge_ffmpeg(
+            ffmpeg_path,
+            &reencode_args,
+            output_path,
+            duration_ms,
+            &emits,
+            &cancel_token,
+        )
+        .await
+        {
+            Ok(()) => {
+                log::info!("[BE] merge_avs: AAC re-encoding succeeded");
+                Ok(())
+            }
+            Err(e) => Err(e),
+        }
     }
-
-    // Try audio stream copy first; fall back to AAC re-encoding on failure.
-    // For video-only (silent source) merges the copy/AAC distinction does not
-    // exist — build_merge_args already returned the single-shot invocation.
-    let copy_args = build_merge_args(
-        video_str,
-        audio_str,
-        output_str,
-        &subtitle_mode,
-        AudioCodec::Copy,
-        tags,
-    )?;
-    let copy_result = run_merge_ffmpeg(
-        ffmpeg_path,
-        &copy_args,
-        output_path,
-        duration_ms,
-        &emits,
-        &cancel_token,
-    )
     .await;
-
-    if copy_result.is_ok() {
-        log::info!("[BE] merge_avs: audio copy succeeded");
+    if result.as_ref().err().map(String::as_str) == Some("ERR::CANCELLED") {
+        integrity_check.abort();
+    } else {
+        let _ = integrity_check.await;
+    }
+    if result.is_ok() {
         let _ = emits.set_stage("complete").await;
         emits.complete().await;
-        return Ok(());
     }
-
-    // Video-only failure is final: there is no AAC fallback shape to try.
-    if audio_str.is_none() {
-        return Err(copy_result.unwrap_err());
-    }
-
-    // Cancellation must propagate immediately — it is a user action, not a
-    // transcode failure, and must NOT trigger the AAC re-encode fallback.
-    if matches!(
-        copy_result.as_ref().err().map(String::as_str),
-        Some("ERR::CANCELLED")
-    ) {
-        return Err(copy_result.unwrap_err());
-    }
-
-    // Audio copy failed (non-cancel): reset the progress baseline so the
-    // frontend's monotonic clamp tracks the re-encode from 0% instead of
-    // sitting at the copy attempt's peak, then fall back to AAC re-encoding.
-    log::info!("[BE] merge_avs: audio copy failed, falling back to AAC re-encoding");
-    emits.update_progress(0);
-    let _ = emits.set_stage("merge-fallback").await;
-
-    let reencode_args = build_merge_args(
-        video_str,
-        audio_str,
-        output_str,
-        &subtitle_mode,
-        AudioCodec::Aac,
-        tags,
-    )?;
-    match run_merge_ffmpeg(
-        ffmpeg_path,
-        &reencode_args,
-        output_path,
-        duration_ms,
-        &emits,
-        &cancel_token,
-    )
-    .await
-    {
-        Ok(()) => {
-            log::info!("[BE] merge_avs: AAC re-encoding succeeded");
-            let _ = emits.set_stage("complete").await;
-            emits.complete().await;
-            Ok(())
-        }
-        Err(e) => Err(e),
-    }
+    result
 }
 
 /// Runs ffmpeg with the given args for merge operations.
@@ -2356,6 +2360,42 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     #[serial]
+    async fn merge_avs_waits_for_integrity_check_before_returning() {
+        let app = tauri::test::mock_app();
+        let tmp = tempfile::tempdir().unwrap();
+        let marker = tmp.path().join("probe-finished");
+        let script = format!(
+            "#!/bin/sh\nfor a in \"$@\"; do\n  if [ \"$a\" = null ]; then\n    sleep 0.3\n    touch '{}'\n    exit 0\n  fi\ndone\necho out_time_ms=1500000\necho progress=end\nexit 0\n",
+            marker.display()
+        );
+        let ffmpeg = write_ffmpeg_script(&tmp.path().join("ff"), &script);
+        std::fs::write(tmp.path().join("v.m4s"), b"video-bytes").unwrap();
+        std::fs::write(tmp.path().join("a.m4s"), b"audio-bytes").unwrap();
+
+        merge_avs_with_ffmpeg(
+            &ffmpeg,
+            app.handle(),
+            &tmp.path().join("v.m4s"),
+            Some(&tmp.path().join("a.m4s")),
+            &tmp.path().join("out.mp4"),
+            Some("merge-probe-wait".into()),
+            Some(2000),
+            MergeMode::None,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+
+        assert!(
+            marker.exists(),
+            "merge must wait for the integrity check that reads the temp video"
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    #[serial]
     async fn merge_avs_copy_failure_falls_back_to_aac_and_succeeds() {
         // Copy attempt fails (exit 1), the AAC re-encode succeeds: the
         // fallback must transparently complete the merge.
@@ -2444,6 +2484,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         // Prints one stdout line (so the progress loop observes the cancel)
         // then sleeps: the kill happens on the line-read cancel check.
+        // The integrity probe runs the same script; cancellation aborts it
+        // (kill_on_drop), so its `sleep 5` never delays this test.
         let ffmpeg = write_ffmpeg_script(
             &tmp.path().join("ff"),
             "#!/bin/sh\necho running\nsleep 5\nexit 1\n",

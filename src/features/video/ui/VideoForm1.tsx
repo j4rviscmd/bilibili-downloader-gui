@@ -59,6 +59,7 @@ function VideoForm1({
   // URL of an in-flight silent fetch, so blur/Enter during the flight does
   // not fire a duplicate request.
   const silentInFlightRef = useRef<string | null>(null)
+  const expandingUrlRef = useRef<string | null>(null)
   // Last URL the user actually typed (trimmed). Blur auto-submit must only
   // commit typed input: a value synced from the store (RecentUrls re-fetch,
   // fetch CTA, ?url= effect) already ran its own onValid1, and re-submitting
@@ -132,13 +133,15 @@ function VideoForm1({
 
   /**
    * Expands a b23.tv short URL and fetches video info for the expanded
-   * URL. Called after the input debounce; errors are user-visible
+   * URL. Called after the input debounce, on explicit submit, or when the
+   * search page becomes active again; errors are user-visible
    * (inline expansion error / fetch toast).
    */
   const handleExpandShortUrl = useCallback(
     async (url: string) => {
       setIsExpanding(true)
       setExpandError(null)
+      expandingUrlRef.current = url
 
       try {
         const expandedUrl = await expandShortUrl(url)
@@ -153,11 +156,32 @@ function VideoForm1({
       } catch {
         setExpandError(t('validation.video.url.short_url_expand_failed'))
       } finally {
+        if (expandingUrlRef.current === url) expandingUrlRef.current = null
         setIsExpanding(false)
       }
     },
     [form, t, lastFetchedUrl, onValid1],
   )
+
+  // Why: a short URL typed on /search can still be unexpanded after
+  // navigation — leaving the page cancels the armed debounce (pathname
+  // effect above) and an expansion finishing off-page is dropped
+  // (isSearchActiveRef guard) — so re-activation is the last chance to
+  // expand it, retried once per activation.
+  // Note: the handler is read through a ref to keep the deps at
+  // [pathname, form, isShortUrl]: the expansion's own state updates must
+  // not re-run this effect and retry a failed expansion while the page
+  // stays active (see the "does not re-expand a failed short URL" test).
+  const resumeExpandRef = useRef(handleExpandShortUrl)
+  resumeExpandRef.current = handleExpandShortUrl
+
+  useEffect(() => {
+    if (pathname !== '/search') return
+    const current = form.getValues('url').trim()
+    if (!current || !isShortUrl(current)) return
+    if (expandingUrlRef.current) return
+    void resumeExpandRef.current(current)
+  }, [pathname, form, isShortUrl])
 
   /**
    * Silently fetches video info for a schema-valid URL after the user
@@ -205,7 +229,7 @@ function VideoForm1({
   /**
    * Handles form submission with URL validation.
    * Skips submission if expanding, URL unchanged or silently fetching
-   * in flight, or short URL (will be auto-expanded).
+   * in flight; short URLs expand immediately without the debounce wait.
    */
   function onSubmit(data: z.infer<typeof formSchema1>): void {
     // Skip submission while expanding short URL
@@ -216,8 +240,20 @@ function VideoForm1({
     // Empty is valid by design (schema) but there is nothing to fetch.
     if (!trimmedUrl) return
 
-    // Skip submission for short URLs - they will be auto-expanded
-    if (isShortUrl(trimmedUrl)) return
+    // An explicit submit commits this URL — a pending debounce timer (armed
+    // by the typing that led here) must not re-fetch it afterwards.
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current)
+      debounceRef.current = null
+    }
+
+    // Why: Enter is an explicit request, so expand immediately instead of
+    // deferring to the typing debounce, which only fires after a pause and
+    // is cancelled outright when the user navigates away first.
+    if (isShortUrl(trimmedUrl)) {
+      void handleExpandShortUrl(trimmedUrl)
+      return
+    }
 
     // The silent auto-fetch already fetched (or is fetching) this URL
     if (
@@ -225,11 +261,6 @@ function VideoForm1({
       trimmedUrl === silentInFlightRef.current
     ) {
       return
-    }
-    // An explicit submit commits this URL — a pending debounce timer (armed
-    // by the typing that led here) must not re-fetch it afterwards.
-    if (debounceRef.current) {
-      clearTimeout(debounceRef.current)
     }
     markFetched(trimmedUrl)
     onValid1(trimmedUrl)
