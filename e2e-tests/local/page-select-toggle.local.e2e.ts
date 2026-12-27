@@ -135,6 +135,17 @@ async function clickPageToggle(): Promise<void> {
   await (await browser.$(S.PAGE_SELECT_TOGGLE)).click()
 }
 
+// Why: the WebDriver plugin's Ctrl/Meta+A emulation runs
+// document.execCommand('selectAll') after the keydown regardless of
+// preventDefault, so text is always selected when the app handles the
+// chord and its don't-toggle-while-text-selected guard (PR #1069)
+// swallowed the second press; clearing any selection first lets the
+// chord through as a real user's shortcut would.
+async function pressSelectAllChord(): Promise<void> {
+  await browser.execute(() => window.getSelection()?.removeAllRanges())
+  await browser.keys([SELECT_ALL_MODIFIER, 'a'])
+}
+
 function expectAll(states: boolean[], expected: boolean, what: string): void {
   expect(states, what).to.have.lengthOf(PARTS_PER_PAGE)
   expect(
@@ -205,11 +216,11 @@ describe('local real app: batch bar page-scoped select toggle', () => {
 
     // Not every part is selected (later pages are not), so the chord
     // selects all parts — visible page included.
-    await browser.keys([SELECT_ALL_MODIFIER, 'a'])
+    await pressSelectAllChord()
     expectAll(await pageCardStates(), true, 'select-all selects page 1')
     await saveScreenshot('local', '10c-select-all-chord')
 
-    await browser.keys([SELECT_ALL_MODIFIER, 'a'])
+    await pressSelectAllChord()
     expectAll(await pageCardStates(), false, 'select-all chord deselects all')
   })
 })
