@@ -118,6 +118,36 @@ function LoadedSkeleton() {
   )
 }
 
+function deepLinkTargetIndex(
+  browserP: string | null,
+  inputUrl: string,
+  video: Video,
+): number | null {
+  // `?p=N` first (router param or the pasted input URL) — an
+  // `av…?p=N` URL resolves to a bangumi whose top-level epId points at
+  // the DEFAULT episode (episode 1), so honoring epId first scrolled to
+  // the top no matter which p the URL named (same root cause as the
+  // selection priority fix in shouldSelectPart).
+  let pParam = browserP
+  if (pParam === null && inputUrl) {
+    try {
+      pParam = new URL(inputUrl).searchParams.get('p')
+    } catch {
+      pParam = null
+    }
+  }
+  if (pParam) {
+    const page = parseInt(pParam, 10)
+    return page >= 1 ? page - 1 : null
+  }
+  if (video.contentType === 'bangumi' && video.epId !== undefined) {
+    // Bangumi URL (no ?p): scroll to the requested episode
+    const idx = video.parts.findIndex((p) => p.epId === video.epId)
+    return idx >= 0 ? idx : null
+  }
+  return null
+}
+
 type VirtualizedPartListProps = {
   video: Video
   duplicateIndices: number[]
@@ -125,6 +155,7 @@ type VirtualizedPartListProps = {
   onPreview: (target: PreviewTarget) => void
   scrollToPartIndex: number | null
   scrollRequestId: number
+  initialPartIndex: number | null
 }
 
 function VirtualizedPartList({
@@ -134,9 +165,33 @@ function VirtualizedPartList({
   onPreview,
   scrollToPartIndex,
   scrollRequestId,
+  initialPartIndex,
 }: VirtualizedPartListProps) {
   const virtuosoRef = useRef<VirtuosoHandle>(null)
   const handledRequestIdRef = useRef(scrollRequestId)
+
+  // Why: Virtuoso only applies initialTopMostItemIndex on its first mount,
+  // so the sticky-stack offset must be measured before the list renders
+  // rather than corrected afterwards (issue #1095). The offset math mirrors
+  // the imperative scroll below (issue #1072).
+  const [initialOffset, setInitialOffset] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    if (!scrollParent || initialPartIndex === null) return
+    setInitialOffset(-(stickyTopCover(scrollParent) + 20))
+  }, [scrollParent, initialPartIndex])
+  const mountVirtuoso = initialPartIndex === null || initialOffset !== null
+  const initialLocation = useMemo(
+    () =>
+      initialPartIndex !== null && initialOffset !== null
+        ? {
+            index: initialPartIndex,
+            align: 'start' as const,
+            behavior: 'smooth' as const,
+            offset: initialOffset,
+          }
+        : undefined,
+    [initialPartIndex, initialOffset],
+  )
 
   const itemContent = useCallback<ItemContent<Video['parts'][number], unknown>>(
     (index, part) => (
@@ -189,16 +244,19 @@ function VirtualizedPartList({
     // (helpers/selectors.ts DATA_PART_LIST) and use its existence as the
     // parts-loaded signal.
     <div data-part-list>
-      <Virtuoso
-        ref={virtuosoRef}
-        customScrollParent={scrollParent ?? undefined}
-        style={scrollParent ? undefined : { height: '100%' }}
-        data={video.parts}
-        defaultItemHeight={90}
-        increaseViewportBy={200}
-        computeItemKey={computeItemKey}
-        itemContent={itemContent}
-      />
+      {mountVirtuoso && (
+        <Virtuoso
+          ref={virtuosoRef}
+          customScrollParent={scrollParent ?? undefined}
+          style={scrollParent ? undefined : { height: '100%' }}
+          data={video.parts}
+          defaultItemHeight={90}
+          increaseViewportBy={200}
+          computeItemKey={computeItemKey}
+          itemContent={itemContent}
+          initialTopMostItemIndex={initialLocation}
+        />
+      )}
     </div>
   )
 }
@@ -397,49 +455,27 @@ function SearchContentInner() {
   // Track scroll request timestamp to ensure each navigation triggers scroll
   const [scrollRequestId, setScrollRequestId] = useState(0)
 
+  const deepLinkIndex = deepLinkTargetIndex(browserP, input.url, video)
+  const initialPartIndex =
+    deepLinkIndex !== null && deepLinkIndex < video.parts.length
+      ? deepLinkIndex
+      : null
+
   // Track previous pendingDownload to detect when it's cleared
   const prevPendingDownloadRef = useRef<typeof input.pendingDownload>(null)
 
   useEffect(() => {
     if (video.parts.length === 0 || isFetching) return
 
-    let targetIndex: number | null = null
-
-    // `?p=N` first (router param or the pasted input URL) — an
-    // `av…?p=N` URL resolves to a bangumi whose top-level epId points at
-    // the DEFAULT episode (episode 1), so honoring epId first scrolled to
-    // the top no matter which p the URL named (same root cause as the
-    // selection priority fix in shouldSelectPart).
-    const pParam =
-      browserP ??
-      (() => {
-        try {
-          return input.url ? new URL(input.url).searchParams.get('p') : null
-        } catch {
-          return null
-        }
-      })()
-    if (pParam) {
-      const page = parseInt(pParam, 10)
-      targetIndex = page >= 1 ? page - 1 : null
-    } else if (video.contentType === 'bangumi' && video.epId !== undefined) {
-      // Bangumi URL (no ?p): scroll to the requested episode
-      const idx = video.parts.findIndex((p) => p.epId === video.epId)
-      targetIndex = idx >= 0 ? idx : null
-    }
+    // Note: already-mounted lists still scroll imperatively on deep-link
+    // changes; only a fresh mount takes initialPartIndex (issue #1095).
+    const targetIndex = deepLinkTargetIndex(browserP, input.url, video)
 
     setScrollToPartIndex(targetIndex)
     if (targetIndex !== null) {
       setScrollRequestId((prev) => prev + 1)
     }
-  }, [
-    browserP,
-    video.contentType,
-    video.epId,
-    video.parts,
-    input.url,
-    isFetching,
-  ])
+  }, [browserP, input.url, video, isFetching])
 
   // Trigger scroll after pendingDownload is cleared (video info fetch complete)
   useEffect(() => {
@@ -542,6 +578,7 @@ function SearchContentInner() {
                       onPreview={setPreview}
                       scrollToPartIndex={scrollToPartIndex}
                       scrollRequestId={scrollRequestId}
+                      initialPartIndex={initialPartIndex}
                     />
                   </>
                 )}
