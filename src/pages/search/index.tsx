@@ -28,7 +28,12 @@ import {
 } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
-import { Virtuoso, type ItemContent, type VirtuosoHandle } from 'react-virtuoso'
+import {
+  Virtuoso,
+  type ItemContent,
+  type ListItem,
+  type VirtuosoHandle,
+} from 'react-virtuoso'
 import BatchSettingsBar from './BatchSettingsBar'
 import CommandBar from './CommandBar'
 import DownloadDock from './DownloadDock'
@@ -118,6 +123,36 @@ function LoadedSkeleton() {
   )
 }
 
+function deepLinkTargetIndex(
+  browserP: string | null,
+  inputUrl: string,
+  video: Video,
+): number | null {
+  // `?p=N` first (router param or the pasted input URL) — an
+  // `av…?p=N` URL resolves to a bangumi whose top-level epId points at
+  // the DEFAULT episode (episode 1), so honoring epId first scrolled to
+  // the top no matter which p the URL named (same root cause as the
+  // selection priority fix in shouldSelectPart).
+  let pParam = browserP
+  if (pParam === null && inputUrl) {
+    try {
+      pParam = new URL(inputUrl).searchParams.get('p')
+    } catch {
+      pParam = null
+    }
+  }
+  if (pParam) {
+    const page = parseInt(pParam, 10)
+    return page >= 1 ? page - 1 : null
+  }
+  if (video.contentType === 'bangumi' && video.epId !== undefined) {
+    // Bangumi URL (no ?p): scroll to the requested episode
+    const idx = video.parts.findIndex((p) => p.epId === video.epId)
+    return idx >= 0 ? idx : null
+  }
+  return null
+}
+
 type VirtualizedPartListProps = {
   video: Video
   duplicateIndices: number[]
@@ -125,6 +160,7 @@ type VirtualizedPartListProps = {
   onPreview: (target: PreviewTarget) => void
   scrollToPartIndex: number | null
   scrollRequestId: number
+  initialPartIndex: number | null
 }
 
 function VirtualizedPartList({
@@ -134,9 +170,41 @@ function VirtualizedPartList({
   onPreview,
   scrollToPartIndex,
   scrollRequestId,
+  initialPartIndex,
 }: VirtualizedPartListProps) {
   const virtuosoRef = useRef<VirtuosoHandle>(null)
   const handledRequestIdRef = useRef(scrollRequestId)
+
+  // Why: Virtuoso only applies initialTopMostItemIndex on its first mount,
+  // so the sticky-stack offset must be measured before the list renders
+  // rather than corrected afterwards (issue #1095). The offset math mirrors
+  // the imperative scroll below (issue #1072).
+  const [initialResolved, setInitialResolved] = useState(
+    initialPartIndex === null,
+  )
+  const [initialLocation, setInitialLocation] = useState<
+    | {
+        index: number
+        align: 'start'
+        behavior: 'smooth'
+        offset: number
+      }
+    | undefined
+  >(undefined)
+  const [itemsRendered, setItemsRendered] = useState(false)
+  const markItemsRendered = useCallback((items: ListItem<unknown>[]) => {
+    if (items.length > 0) setItemsRendered(true)
+  }, [])
+  useLayoutEffect(() => {
+    if (initialResolved || initialPartIndex === null || !scrollParent) return
+    setInitialLocation({
+      index: initialPartIndex,
+      align: 'start',
+      behavior: 'smooth',
+      offset: -(stickyTopCover(scrollParent) + 20),
+    })
+    setInitialResolved(true)
+  }, [initialResolved, initialPartIndex, scrollParent])
 
   const itemContent = useCallback<ItemContent<Video['parts'][number], unknown>>(
     (index, part) => (
@@ -184,11 +252,11 @@ function VirtualizedPartList({
     })
   }, [scrollRequestId, scrollParent, scrollToPartIndex, video.parts.length])
 
-  return (
-    // data-part-list stays on the list container: E2E selectors scope to it
-    // (helpers/selectors.ts DATA_PART_LIST) and use its existence as the
-    // parts-loaded signal.
-    <div data-part-list>
+  // data-part-list stays on the list container: E2E selectors scope to it
+  // (helpers/selectors.ts DATA_PART_LIST) and use its existence as the
+  // parts-loaded signal.
+  return initialResolved ? (
+    <div data-part-list={itemsRendered ? '' : undefined}>
       <Virtuoso
         ref={virtuosoRef}
         customScrollParent={scrollParent ?? undefined}
@@ -198,9 +266,11 @@ function VirtualizedPartList({
         increaseViewportBy={200}
         computeItemKey={computeItemKey}
         itemContent={itemContent}
+        initialTopMostItemIndex={initialLocation}
+        itemsRendered={markItemsRendered}
       />
     </div>
-  )
+  ) : null
 }
 
 /**
@@ -302,6 +372,7 @@ function SearchContentInner() {
   // survive on the empty entry. The ref turns that into a detectable
   // "superseded push" state.
   const pendingPushRef = useRef<string | null>(null)
+  const closedRef = useRef(false)
 
   useLayoutEffect(() => {
     // Hidden-copy guard: the persistent layout keeps this page mounted
@@ -319,10 +390,24 @@ function SearchContentInner() {
     // fought over by an entry sync.
     if (isFetching || input.pendingDownload) return
 
-    const urlParamChanged = prevUrlParamRef.current !== urlParam
+    const prevUrlParam = prevUrlParamRef.current
+    const urlParamChanged = prevUrlParam !== urlParam
     prevUrlParamRef.current = urlParam
+    if (urlParamChanged && urlParam) closedRef.current = false
 
     if (!urlParam) {
+      const closeArrival = closedRef.current
+      closedRef.current = false
+      // A fetch that landed after the close's empty entry was pushed
+      // (× close → immediate refetch) owns the store: record its entry
+      // instead of wiping the just-landed video below. The close signal
+      // keeps history navigation (Back to an older empty entry) on the
+      // reset path.
+      if (hasLandedVideo && closeArrival) {
+        pendingPushRef.current = input.url
+        setSearchParams({ url: input.url })
+        return
+      }
       // Arrived at the empty entry (back/forward, or the × close): drop
       // the loaded view so the hero shows — the snapshot was mirrored
       // above, so forward restores the video. `pendingPushRef` catches
@@ -397,49 +482,27 @@ function SearchContentInner() {
   // Track scroll request timestamp to ensure each navigation triggers scroll
   const [scrollRequestId, setScrollRequestId] = useState(0)
 
+  const deepLinkIndex = deepLinkTargetIndex(browserP, input.url, video)
+  const initialPartIndex =
+    deepLinkIndex !== null && deepLinkIndex < video.parts.length
+      ? deepLinkIndex
+      : null
+
   // Track previous pendingDownload to detect when it's cleared
   const prevPendingDownloadRef = useRef<typeof input.pendingDownload>(null)
 
   useEffect(() => {
     if (video.parts.length === 0 || isFetching) return
 
-    let targetIndex: number | null = null
-
-    // `?p=N` first (router param or the pasted input URL) — an
-    // `av…?p=N` URL resolves to a bangumi whose top-level epId points at
-    // the DEFAULT episode (episode 1), so honoring epId first scrolled to
-    // the top no matter which p the URL named (same root cause as the
-    // selection priority fix in shouldSelectPart).
-    const pParam =
-      browserP ??
-      (() => {
-        try {
-          return input.url ? new URL(input.url).searchParams.get('p') : null
-        } catch {
-          return null
-        }
-      })()
-    if (pParam) {
-      const page = parseInt(pParam, 10)
-      targetIndex = page >= 1 ? page - 1 : null
-    } else if (video.contentType === 'bangumi' && video.epId !== undefined) {
-      // Bangumi URL (no ?p): scroll to the requested episode
-      const idx = video.parts.findIndex((p) => p.epId === video.epId)
-      targetIndex = idx >= 0 ? idx : null
-    }
+    // Note: already-mounted lists still scroll imperatively on deep-link
+    // changes; only a fresh mount takes initialPartIndex (issue #1095).
+    const targetIndex = deepLinkTargetIndex(browserP, input.url, video)
 
     setScrollToPartIndex(targetIndex)
     if (targetIndex !== null) {
       setScrollRequestId((prev) => prev + 1)
     }
-  }, [
-    browserP,
-    video.contentType,
-    video.epId,
-    video.parts,
-    input.url,
-    isFetching,
-  ])
+  }, [browserP, input.url, video, isFetching])
 
   // Trigger scroll after pendingDownload is cleared (video info fetch complete)
   useEffect(() => {
@@ -506,7 +569,12 @@ function SearchContentInner() {
 
           {hasContent ? (
             <>
-              <CommandBar variant="compact" />
+              <CommandBar
+                variant="compact"
+                onClose={() => {
+                  closedRef.current = true
+                }}
+              />
               <div className="px-3 pt-3 sm:px-6">
                 {video.parts.length === 0 || isSwitchingVideo ? (
                   <LoadedSkeleton />
@@ -542,6 +610,7 @@ function SearchContentInner() {
                       onPreview={setPreview}
                       scrollToPartIndex={scrollToPartIndex}
                       scrollRequestId={scrollRequestId}
+                      initialPartIndex={initialPartIndex}
                     />
                   </>
                 )}

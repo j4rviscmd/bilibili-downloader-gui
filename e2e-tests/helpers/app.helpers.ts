@@ -193,13 +193,23 @@ export async function navigateToUrlFetchPage(): Promise<void> {
 }
 
 /**
- * Fills the URL input (assumes the URL page is on screen) and
- * blur-submits (the form fetches on blur — WKWebView's WebDriver does
- * not propagate focus changes, hence the explicit blur via JS), then
- * waits for the part list to render. Shared by the CI fixture specs
- * and the local-real specs (different URLs).
+ * Closes an already loaded video (its part list stays mounted during a
+ * same-video refetch, so the existence wait below would pass on the
+ * previous video's parts), fills the URL input (assumes the URL page is
+ * on screen) and blur-submits (the form fetches on blur — WKWebView's
+ * WebDriver does not propagate focus changes, hence the explicit blur
+ * via JS), then waits for the part list to render. Shared by the CI
+ * fixture specs and the local-real specs (different URLs).
  */
 export async function submitVideoUrl(url: string): Promise<void> {
+  const partList = await browser.$(S.DATA_PART_LIST)
+  const closed = await browser.execute((selector: string) => {
+    const button = document.querySelector(selector)
+    if (!(button instanceof HTMLElement)) return false
+    button.click()
+    return true
+  }, S.CLEAR_URL)
+  if (closed) await partList.waitForExist({ reverse: true, timeout: 10_000 })
   const input = await browser.$(S.URL_INPUT)
   await input.click()
   await input.setValue(url)
@@ -207,7 +217,6 @@ export async function submitVideoUrl(url: string): Promise<void> {
     const el = document.activeElement
     if (el instanceof HTMLElement) el.blur()
   })
-  const partList = await browser.$(S.DATA_PART_LIST)
   await partList.waitForExist({ timeout: 30_000 })
 }
 
@@ -224,8 +233,9 @@ export async function loadFixtureVideo(): Promise<void> {
   await submitVideoUrl(FIXTURE_VIDEO_URL)
 }
 
-/** Platform-native select-all modifier for WebdriverIO `browser.keys`. */
-const SELECT_ALL_MODIFIER = process.platform === 'darwin' ? 'Meta' : 'Control'
+/** Platform-native primary modifier (⌘/Ctrl) for WebdriverIO `browser.keys`. */
+export const PRIMARY_MODIFIER =
+  process.platform === 'darwin' ? 'Meta' : 'Control'
 
 // Why: blur + clear-selection are part of the chord, not ceremony — the
 // app's select-all handlers bail on an editable target or an existing text
@@ -241,7 +251,7 @@ export async function pressSelectAllChord(): Promise<void> {
     if (el instanceof HTMLElement) el.blur()
     window.getSelection()?.removeAllRanges()
   })
-  await browser.keys([SELECT_ALL_MODIFIER, 'a'])
+  await browser.keys([PRIMARY_MODIFIER, 'a'])
 }
 
 /** Fixed, visible E2E download dir; wiped per run (see setupDownloadEnv)
