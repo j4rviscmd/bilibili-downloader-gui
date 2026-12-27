@@ -46,7 +46,7 @@ describe('PlaylistDownloadDock', () => {
     expect(screen.queryByTestId('batch-queue-bar')).not.toBeInTheDocument()
   })
 
-  it('shows the Ctrl+Enter hint under the label without polluting the name', () => {
+  it('shows the Ctrl+Enter hint next to the label without polluting the name', () => {
     renderDock()
     const button = screen.getByTestId('batch-queue-add')
     expect(button).toHaveTextContent('Ctrl')

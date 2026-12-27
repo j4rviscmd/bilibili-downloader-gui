@@ -1,7 +1,7 @@
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 
 // Kbd's muted default vanishes on the brand-strong button fill; chips stay
-// sub-label scale (h-3.5/9px) and faint (70% fg, 10% bg) under the label.
+// sub-label scale (h-3.5/9px) and faint (70% fg, 10% bg) after the label.
 const kbdClassName =
   'bg-brand-foreground/10 text-brand-foreground/70 h-3.5 px-1 text-[9px]'
 

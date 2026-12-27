@@ -47,6 +47,7 @@ export {
   BatchSettingsShell,
 } from './ui/BatchSettingsShell'
 export { DownloadCtaButton } from './ui/DownloadCtaButton'
+export { DownloadDockShell } from './ui/DownloadDockShell'
 
 // Selectors
 export {

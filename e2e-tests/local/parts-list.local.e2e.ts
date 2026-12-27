@@ -256,4 +256,46 @@ describe('local real app: virtualized parts list', () => {
       'cancelling queues nothing',
     ).to.be.false
   })
+
+  it('keeps the dock on the sidebar toggle line with a one-line CTA', async () => {
+    await loadRealVideo(MULTIPART_VIDEO_URL)
+    await waitForPart(0)
+
+    const geo = await browser.execute(
+      (sel: { cta: string; queue: string; toggle: string }) => {
+        const box = (el: Element | null) => {
+          if (!(el instanceof HTMLElement)) {
+            throw new Error('dock geometry: element not rendered')
+          }
+          const r = el.getBoundingClientRect()
+          return { height: r.height, center: r.top + r.height / 2 }
+        }
+        const queue = document.querySelector(sel.queue)
+        return {
+          dock: box(document.querySelector('[data-download-dock]')),
+          cta: box(document.querySelector(sel.cta)),
+          toggle: box(document.querySelector(sel.toggle)),
+          queueHeight: queue?.getBoundingClientRect().height ?? 0,
+        }
+      },
+      {
+        cta: S.DOWNLOAD_DOCK_BUTTON,
+        queue: S.QUEUE_BOTTOM_BAR,
+        toggle: '[data-testid="nav-sidebar-toggle"]',
+      },
+    )
+
+    expect(
+      Math.abs(geo.cta.height - geo.toggle.height),
+      'CTA height vs sidebar toggle',
+    ).to.be.lessThan(1)
+    expect(
+      Math.abs(geo.dock.center - (geo.toggle.center - geo.queueHeight)),
+      'dock center vs sidebar toggle line',
+    ).to.be.lessThan(1)
+    expect(
+      geo.dock.height,
+      'dock is no longer as tall as the old h-16 band',
+    ).to.be.lessThan(geo.toggle.height * 2 - 2)
+  })
 })

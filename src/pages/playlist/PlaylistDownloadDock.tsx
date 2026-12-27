@@ -1,4 +1,4 @@
-import { DownloadCtaButton } from '@/features/video'
+import { DownloadCtaButton, DownloadDockShell } from '@/features/video'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
@@ -35,11 +35,10 @@ export function PlaylistDownloadDock({
     ? 'playlist.selected_files_at_least'
     : 'playlist.selected_files'
   return (
-    <div
+    <DownloadDockShell
       data-testid="playlist-download-dock"
-      className="bg-card/90 grid h-16 flex-none grid-cols-[minmax(0,1fr)_auto] items-center gap-3.5 border-t px-4 backdrop-blur sm:px-6"
-    >
-      {hasSelection ? (
+      hasSelection={hasSelection}
+      summary={
         <span
           data-testid="batch-queue-bar"
           className="col-start-1 flex min-w-0 items-center gap-2 text-sm font-semibold"
@@ -48,21 +47,15 @@ export function PlaylistDownloadDock({
             {t(countKey, { videos: videoCount, files: fileCount })}
           </span>
         </span>
-      ) : (
-        <span className="text-muted-foreground col-start-1 flex min-w-0 items-center gap-2 text-xs font-normal">
-          {t('video.no_parts_selected')}
-        </span>
-      )}
-      {hasSelection && (
-        <div className="col-start-2 flex justify-end">
-          <DownloadCtaButton
-            data-testid="batch-queue-add"
-            onClick={onAdd}
-            label={t('actions.download')}
-          />
-        </div>
-      )}
-    </div>
+      }
+      action={
+        <DownloadCtaButton
+          data-testid="batch-queue-add"
+          onClick={onAdd}
+          label={t('actions.download')}
+        />
+      }
+    />
   )
 }
 
