@@ -1,4 +1,5 @@
 import App from '@/App'
+import { dropSameUrlPush } from '@/app/lib/dropSameUrlPush'
 import { ListenerProvider } from '@/app/providers/ListenerContext'
 import { UpdaterProvider } from '@/app/providers/UpdaterProvider'
 import { store } from '@/app/store'
@@ -13,7 +14,10 @@ import { ErrorBoundary } from '@/shared/ui/ErrorBoundary'
 import '@/styles/index.css'
 import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
-import { BrowserRouter } from 'react-router'
+import {
+  unstable_HistoryRouter as HistoryRouter,
+  UNSAFE_createBrowserHistory,
+} from 'react-router'
 
 // Initialize i18n once at startup
 setupI18n()
@@ -80,9 +84,21 @@ createRoot(document.getElementById('root')!).render(
       ) : (
         <ListenerProvider>
           <UpdaterProvider>
-            <BrowserRouter>
+            {/* Why: duplicate same-URL pushes must be dropped at the history
+                level; BrowserRouter owns and hides its history so it cannot be
+                wrapped, while unstable_HistoryRouter accepts this wrapped one
+                (src/app/lib/dropSameUrlPush.ts). */}
+            <HistoryRouter
+              history={dropSameUrlPush(
+                // Why: v5Compat=true is required — the history notifies the
+                // router on push/replace only when v5Compat (react-router v7
+                // default is false), so without it navigate() would never
+                // update the UI.
+                UNSAFE_createBrowserHistory({ window, v5Compat: true }),
+              )}
+            >
               <App />
-            </BrowserRouter>
+            </HistoryRouter>
           </UpdaterProvider>
         </ListenerProvider>
       )}

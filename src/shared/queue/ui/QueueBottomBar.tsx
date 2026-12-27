@@ -14,7 +14,7 @@ import {
 import { Button } from '@/shared/ui/button'
 import { Download, Gauge } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 
 import { selectQueueSummary } from '../selectors'
 import { ConcurrencyLink } from './ConcurrencyLink'
@@ -60,6 +60,7 @@ export function formatKbps(kbps: number): string {
 export function QueueBottomBar() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const summary = useSelector(selectQueueSummary)
   const settings = useSelector((state) => state.settings)
   const limitEnabled = settings.downloadSpeedLimitEnabled ?? false
@@ -69,7 +70,14 @@ export function QueueBottomBar() {
   const openDownloads = () => navigate('/downloads')
   // Same deep link the former standalone SpeedLimitLink used (issue #421).
   const openSpeedLimitSettings = () =>
-    navigate('/settings?category=download&anchor=speed-limit')
+    // Why: replace when already on /settings — the settings page consumes
+    // ?category=&anchor= with an immediate replace
+    // (src/pages/settings/index.tsx), so a push from /settings would leave
+    // two consecutive identical /settings entries that the same-URL drop in
+    // the app router cannot catch (the URLs differ at push time).
+    navigate('/settings?category=download&anchor=speed-limit', {
+      replace: pathname === '/settings',
+    })
 
   // AvatarGroup's children prop is typed as a single ReactElement[] (one
   // array child), so the avatar list is assembled as an expression instead

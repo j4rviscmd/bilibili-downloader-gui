@@ -6,9 +6,18 @@
  * store.
  */
 
+import { dropSameUrlPush } from '@/app/lib/dropSameUrlPush'
+import { store } from '@/app/store'
 import { renderWithProviders } from '@/test/test-utils'
-import { screen } from '@testing-library/react'
-import { Route, Routes } from 'react-router'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Provider } from 'react-redux'
+import {
+  unstable_HistoryRouter as HistoryRouter,
+  Route,
+  Routes,
+  UNSAFE_createMemoryHistory,
+} from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // AppBar chrome: GitHubStars fetches star counts (own suite in shared/ui)
@@ -70,6 +79,38 @@ describe('PageLayoutShell', () => {
         screen.getByRole('button', { name: 'nav.aria.openSidebar' }),
       ).toBeInTheDocument(),
     )
+  })
+
+  it('does not stack /settings entries when the settings nav is re-clicked on /settings', async () => {
+    // Why: renderWithProviders' MemoryRouter is internal to the helper and
+    // this test must observe history.location identity across re-clicks, so
+    // it mounts its own dropSameUrlPush-wrapped history instead.
+    const history = dropSameUrlPush(
+      UNSAFE_createMemoryHistory({
+        initialEntries: ['/settings'],
+        v5Compat: true,
+      }),
+    )
+    render(
+      <Provider store={store}>
+        <HistoryRouter history={history}>
+          <PageLayoutShell>page-body</PageLayoutShell>
+        </HistoryRouter>
+      </Provider>,
+    )
+    const user = userEvent.setup()
+    const initial = history.location
+
+    await user.click(screen.getByTestId('nav-settings'))
+    await user.click(screen.getByTestId('nav-settings'))
+
+    expect(history.location).toBe(initial)
+
+    await user.click(
+      screen.getByRole('button', { name: 'nav.aria.videoSearch' }),
+    )
+
+    expect(history.location.pathname).toBe('/popular')
   })
 
   it('marks the settings nav active only on /settings', () => {
