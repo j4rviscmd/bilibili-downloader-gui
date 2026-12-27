@@ -8,7 +8,7 @@ import {
 import { Button } from '@/shared/ui/button'
 import { Layers } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 
 import { clampConcurrency } from '../runner'
 
@@ -22,11 +22,19 @@ import { clampConcurrency } from '../runner'
 export function ConcurrencyLink() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const settings = useSelector((state) => state.settings)
   const cap = clampConcurrency(settings.maxConcurrentDownloads)
 
   const openSettings = () =>
-    navigate('/settings?category=download&anchor=max-concurrent-downloads')
+    // Why: replace when already on /settings — the settings page consumes
+    // ?category=&anchor= with an immediate replace
+    // (src/pages/settings/index.tsx), so a push from /settings would leave
+    // two consecutive identical /settings entries that the same-URL drop in
+    // the app router cannot catch (the URLs differ at push time).
+    navigate('/settings?category=download&anchor=max-concurrent-downloads', {
+      replace: pathname === '/settings',
+    })
 
   return (
     <TooltipProvider delayDuration={300}>

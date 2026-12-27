@@ -6,12 +6,22 @@
  * /downloads.
  */
 
+import { dropSameUrlPush } from '@/app/lib/dropSameUrlPush'
 import { store } from '@/app/store'
 import { setSettings } from '@/features/settings/settingsSlice'
 import { setProgress } from '@/shared/progress/progressSlice'
 import { renderWithProviders, resetQueue, seedSession } from '@/test/test-utils'
-import { screen } from '@testing-library/react'
-import { Route, Routes, useLocation } from 'react-router'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Provider } from 'react-redux'
+import {
+  unstable_HistoryRouter as HistoryRouter,
+  Route,
+  Routes,
+  UNSAFE_createMemoryHistory,
+  useLocation,
+  useNavigationType,
+} from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { formatKbps, QueueBottomBar } from './QueueBottomBar'
@@ -40,6 +50,10 @@ function renderBar(route = '/search') {
     </Routes>,
     { route },
   )
+}
+
+function NavigationTypeProbe() {
+  return <span data-testid="navigation-type">{useNavigationType()}</span>
 }
 
 describe('QueueBottomBar', () => {
@@ -159,6 +173,65 @@ describe('QueueBottomBar', () => {
     await user.click(screen.getByTestId('concurrency-link'))
 
     expect(await screen.findByTestId('location')).toHaveTextContent('/settings')
+  })
+
+  it('replaces instead of pushing when the speed-limit link is used on /settings', async () => {
+    seedSession('BVcap3', [{ partIndex: 1, cid: 1, status: 'running' }])
+    const { user } = renderWithProviders(
+      <>
+        <QueueBottomBar />
+        <NavigationTypeProbe />
+      </>,
+      { route: '/settings' },
+    )
+
+    await user.click(screen.getByTestId('speed-limit-link'))
+
+    expect(screen.getByTestId('navigation-type')).toHaveTextContent('REPLACE')
+  })
+
+  it('pushes when the speed-limit link is used off /settings', async () => {
+    seedSession('BVcap4', [{ partIndex: 1, cid: 1, status: 'running' }])
+    const { user } = renderWithProviders(
+      <>
+        <QueueBottomBar />
+        <NavigationTypeProbe />
+      </>,
+      { route: '/search' },
+    )
+
+    await user.click(screen.getByTestId('speed-limit-link'))
+
+    expect(screen.getByTestId('navigation-type')).toHaveTextContent('PUSH')
+  })
+
+  it('does not stack /downloads entries when the bar is re-clicked on /downloads', async () => {
+    // Why: the assertion is the stack depth (base.index) after re-clicks,
+    // and renderWithProviders' MemoryRouter is internal to the helper, so
+    // this test mounts its own dropSameUrlPush-wrapped history.
+    const base = UNSAFE_createMemoryHistory({
+      initialEntries: ['/search'],
+      v5Compat: true,
+    })
+    seedSession('BVcap5', [{ partIndex: 1, cid: 1, status: 'running' }])
+    render(
+      <Provider store={store}>
+        <HistoryRouter history={dropSameUrlPush(base)}>
+          <QueueBottomBar />
+        </HistoryRouter>
+      </Provider>,
+    )
+    const user = userEvent.setup()
+    const bar = screen.getByTestId('queue-bottom-bar')
+
+    await user.click(bar)
+    expect(base.location.pathname).toBe('/downloads')
+    expect(base.index).toBe(1)
+
+    await user.click(bar)
+    await user.click(bar)
+
+    expect(base.index).toBe(1)
   })
 
   it('shows the rate as the speed-limit entry while unlimited, deep-linking into Settings', async () => {
