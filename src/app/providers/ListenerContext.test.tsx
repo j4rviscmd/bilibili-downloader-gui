@@ -1,7 +1,7 @@
 /**
  * ListenerContext suite.
  *
- * The provider wires 7 Tauri events into the real singleton store. Tests
+ * The provider wires 8 Tauri events into the real singleton store. Tests
  * drive the globally mocked `@tauri-apps/api/event` through the in-memory
  * bus (emitTauriEvent) and assert Redux state; toast content is asserted
  * via a local toast spy.
@@ -9,6 +9,7 @@
 
 import { store } from '@/app/store'
 import { clearHistory } from '@/features/history/model/historySlice'
+import { setSettings } from '@/features/settings/settingsSlice'
 import {
   initPartInputs,
   resetInput,
@@ -411,9 +412,35 @@ describe('download-retrying', () => {
   })
 })
 
+describe('settings_updated', () => {
+  it('merges the patched settings into the settings slice', async () => {
+    store.dispatch(setSettings({ maxConcurrentDownloads: 4 }))
+    await mount()
+
+    act(() => {
+      emitTauriEvent('settings_updated', { maxConcurrentDownloads: 2 })
+    })
+
+    expect(store.getState().settings.maxConcurrentDownloads).toBe(2)
+  })
+
+  it('skips the dispatch when every patched value already matches', async () => {
+    store.dispatch(setSettings({ maxConcurrentDownloads: 2 }))
+    await mount()
+    const before = store.getState().settings
+
+    act(() => {
+      emitTauriEvent('settings_updated', { maxConcurrentDownloads: 2 })
+    })
+
+    expect(store.getState().settings).toBe(before)
+  })
+})
+
 describe('unmount', () => {
   it('detaches all listeners', async () => {
     const { unmount } = await mount()
+    const settingsBefore = store.getState().settings
     unmount()
 
     // Emit every wired event; none may touch state or toasts.
@@ -429,9 +456,11 @@ describe('unmount', () => {
       })
       emitTauriEvent('download_cancelled', { downloadId: d1 })
       emitTauriEvent('download-subtitle-warning', { failedLanguages: ['a'] })
+      emitTauriEvent('settings_updated', { maxConcurrentDownloads: 4 })
     })
 
     expect(store.getState().history.entries).toHaveLength(0)
+    expect(store.getState().settings).toBe(settingsBefore)
     expect(toast.info).not.toHaveBeenCalled()
     expect(toast.warning).not.toHaveBeenCalled()
   })
