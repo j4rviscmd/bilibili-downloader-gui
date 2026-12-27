@@ -51,8 +51,8 @@ import { expect } from 'chai'
 
 import {
   dismissThemeOnboardingIfPresent,
+  pressSelectAllChord,
   saveScreenshot,
-  SELECT_ALL_MODIFIER,
   setupDownloadEnv,
   teardownDownloadEnv,
   waitForMainUI,
@@ -424,14 +424,6 @@ async function clickPartIndex(bvid: string, index: number): Promise<void> {
     index,
   )
   if (!ok) throw new Error(`part ${index} not visible for ${bvid}`)
-}
-
-async function pressSelectAllChord(): Promise<void> {
-  await browser.execute(() => {
-    const el = document.activeElement
-    if (el instanceof HTMLElement) el.blur()
-  })
-  await browser.keys([SELECT_ALL_MODIFIER, 'a'])
 }
 
 async function openMenu(triggerSelector: string): Promise<WebdriverIO.Element> {
