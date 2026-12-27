@@ -298,15 +298,6 @@ export const APPBAR_BACK = '[data-testid="history-back"]'
  */
 export const PART_COMPLETE = '[data-testid="part-download-complete"]'
 
-// -- Search Page: Batch Bar --
-
-/**
- * Page-scoped select toggle in the batch settings bar (multi-page videos
- * only). Carries a testid because both toolbar toggles are otherwise
- * distinguishable only by localized text (local-e2e suite rule).
- */
-export const PAGE_SELECT_TOGGLE = '[data-testid="page-select-toggle"]'
-
 // -- AppBar: Login --
 
 /**

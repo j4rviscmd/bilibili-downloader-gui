@@ -18,6 +18,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Heavy leaves are stubbed; VideoForm1 stays REAL because this file drives
 // the actual URL input (the switch test needs real typing + submit).
+vi.mock('react-virtuoso', () => ({
+  Virtuoso: ({
+    data,
+    itemContent,
+  }: {
+    data: unknown[]
+    itemContent: (index: number, item: unknown) => React.ReactNode
+  }) => (
+    <div>
+      {data.map((item, index) => (
+        <div key={index}>{itemContent(index, item)}</div>
+      ))}
+    </div>
+  ),
+}))
 vi.mock('@/features/video/ui/VideoPartCard', () => ({
   default: ({ page }: { page: number }) => (
     <div data-testid="video-part-card">part {page}</div>

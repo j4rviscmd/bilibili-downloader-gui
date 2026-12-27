@@ -56,6 +56,71 @@ describe('DownloadButton', () => {
     expect(download).toHaveBeenCalledTimes(1)
   })
 
+  it('downloads 49 parts without asking', async () => {
+    const download = vi.fn()
+    vi.mocked(useVideoInfo).mockReturnValue(
+      createMockUseVideoInfo({ download, selectedCount: 49 }),
+    )
+    const { user: actor } = renderWithProviders(<DownloadButton />, {
+      route: '/search',
+    })
+
+    await actor.click(screen.getByRole('button', { name: 'actions.download' }))
+
+    expect(download).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('batch-queue-confirm')).toBeNull()
+  })
+
+  it('asks before downloading 50 or more parts, then downloads on confirm', async () => {
+    const download = vi.fn()
+    vi.mocked(useVideoInfo).mockReturnValue(
+      createMockUseVideoInfo({ download, selectedCount: 50 }),
+    )
+    const { user: actor } = renderWithProviders(<DownloadButton />, {
+      route: '/search',
+    })
+
+    await actor.click(screen.getByRole('button', { name: 'actions.download' }))
+
+    expect(download).not.toHaveBeenCalled()
+    expect(screen.getByTestId('batch-queue-confirm')).toHaveTextContent(
+      'video.confirm_download_title',
+    )
+
+    await actor.click(screen.getByTestId('batch-queue-confirm-add'))
+
+    expect(download).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not download when the confirmation is cancelled', async () => {
+    const download = vi.fn()
+    vi.mocked(useVideoInfo).mockReturnValue(
+      createMockUseVideoInfo({ download, selectedCount: 60 }),
+    )
+    const { user: actor } = renderWithProviders(<DownloadButton />, {
+      route: '/search',
+    })
+
+    await actor.click(screen.getByRole('button', { name: 'actions.download' }))
+    await actor.click(screen.getByTestId('batch-queue-confirm-cancel'))
+
+    expect(download).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('batch-queue-confirm')).toBeNull()
+  })
+
+  it('asks on Ctrl+Enter for 50 or more parts instead of downloading', () => {
+    const download = vi.fn()
+    vi.mocked(useVideoInfo).mockReturnValue(
+      createMockUseVideoInfo({ download, selectedCount: 50 }),
+    )
+    renderWithProviders(<DownloadButton />, { route: '/search' })
+
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })
+
+    expect(download).not.toHaveBeenCalled()
+    expect(screen.getByTestId('batch-queue-confirm')).toBeInTheDocument()
+  })
+
   it('exposes the E2E download-button test id as the button itself', () => {
     renderWithProviders(<DownloadButton />, { route: '/search' })
 

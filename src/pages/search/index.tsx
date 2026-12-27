@@ -4,7 +4,6 @@ import { useInit } from '@/features/init'
 import { QRCodeLoginDialog } from '@/features/login'
 import type { Video } from '@/features/video'
 import {
-  PARTS_PER_PAGE,
   resetVideo,
   resetVideoView,
   setInput,
@@ -16,7 +15,7 @@ import type { PreviewTarget } from '@/features/video-search'
 import { VideoPreviewDialog } from '@/features/video-search'
 import VideoPartCard from '@/features/video/ui/VideoPartCard'
 import { buildPlaylistUrl } from '@/shared/lib/playlistUrl'
-import { scrollElementWithinScroller } from '@/shared/lib/scroll'
+import { stickyTopCover } from '@/shared/lib/scroll'
 import { Skeleton } from '@/shared/ui/skeleton'
 import { Info } from 'lucide-react'
 import {
@@ -29,6 +28,7 @@ import {
 } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Virtuoso, type ItemContent, type VirtuosoHandle } from 'react-virtuoso'
 import BatchSettingsBar from './BatchSettingsBar'
 import CommandBar from './CommandBar'
 import DownloadDock from './DownloadDock'
@@ -118,100 +118,87 @@ function LoadedSkeleton() {
   )
 }
 
-/** Props for the PaginatedPartList component. @private */
-type PaginatedPartListProps = {
+type VirtualizedPartListProps = {
   video: Video
   duplicateIndices: number[]
-  /** Part index range (0-based, inclusive) for the visible page. */
-  pageRange: { startIndex: number; endIndex: number }
+  scrollParent: HTMLDivElement | null
   onPreview: (target: PreviewTarget) => void
   scrollToPartIndex: number | null
   scrollRequestId: number
 }
 
-/**
- * Part rows for the current page. Scroll-into-view on deep link, preview
- * dialog hookup, and the `data-part-list` E2E marker are preserved from the
- * previous implementation. Pagination lives in the bottom dock instead of
- * a footer here.
- *
- * @private
- */
-function PaginatedPartList({
+function VirtualizedPartList({
   video,
   duplicateIndices,
-  pageRange: { startIndex, endIndex },
+  scrollParent,
   onPreview,
   scrollToPartIndex,
   scrollRequestId,
-}: PaginatedPartListProps) {
-  // Unique per (video, part, scroll request): each navigation triggers a
-  // new scroll even back to a previously scrolled part.
-  const scrollKey = `${video.bvid}-${scrollToPartIndex}-${scrollRequestId}`
+}: VirtualizedPartListProps) {
+  const virtuosoRef = useRef<VirtuosoHandle>(null)
+  const handledRequestIdRef = useRef(scrollRequestId)
 
-  // Track which scrollKey has been scrolled
-  const scrolledKeysRef = useRef<Set<string>>(new Set())
-
-  // Scroll to specific part on initial load (when p=n is specified)
-  useEffect(() => {
-    if (
-      scrollToPartIndex !== null &&
-      scrollToPartIndex >= startIndex &&
-      scrollToPartIndex <= endIndex &&
-      !scrolledKeysRef.current.has(scrollKey)
-    ) {
-      scrolledKeysRef.current.add(scrollKey)
-      // Whole-page scroll: reveal the part by scrolling ONLY the page
-      // scroller (scrollIntoView would drag the overflow-hidden app shell
-      // along — see scrollElementWithinScroller's docstring).
-      setTimeout(() => {
-        const targetPart = document.querySelector<HTMLElement>(
-          `[data-part-index="${scrollToPartIndex}"]`,
-        )
-        if (targetPart) {
-          scrollElementWithinScroller(targetPart, 20)
-        }
-      }, 100)
-    }
-  }, [scrollToPartIndex, scrollKey, startIndex, endIndex])
-
-  // Clean up old scroll keys when video changes (keep only recent ones)
-  useEffect(() => {
-    if (scrolledKeysRef.current.size > 10) {
-      scrolledKeysRef.current = new Set()
-    }
-  }, [video.bvid])
-
-  const pageParts = useMemo(
-    () =>
-      video.parts.slice(startIndex, endIndex + 1).map((part, offset) => {
-        const index = startIndex + offset
-        return (
-          <div key={part.cid} data-part-index={index}>
-            <VideoPartCard
-              video={video}
-              page={index + 1}
-              isDuplicate={duplicateIndices.includes(index)}
-              onThumbnailClick={() =>
-                onPreview({
-                  bvid: video.bvid,
-                  title: part.part,
-                  page: index + 1,
-                })
-              }
-            />
-          </div>
-        )
-      }),
-    [video, duplicateIndices, startIndex, endIndex, onPreview],
+  const itemContent = useCallback<ItemContent<Video['parts'][number], unknown>>(
+    (index, part) => (
+      <div data-part-index={index}>
+        <VideoPartCard
+          video={video}
+          page={index + 1}
+          isDuplicate={duplicateIndices.includes(index)}
+          onThumbnailClick={() =>
+            onPreview({
+              bvid: video.bvid,
+              title: part.part,
+              page: index + 1,
+            })
+          }
+        />
+      </div>
+    ),
+    [video, duplicateIndices, onPreview],
   )
+
+  const computeItemKey = useCallback(
+    (_: number, part: Video['parts'][number]) => part.cid,
+    [],
+  )
+
+  useEffect(() => {
+    if (scrollRequestId === handledRequestIdRef.current) return
+    if (!scrollParent) return
+    handledRequestIdRef.current = scrollRequestId
+    if (scrollToPartIndex === null) return
+    if (scrollToPartIndex < 0 || scrollToPartIndex >= video.parts.length) {
+      return
+    }
+    // Why: Virtuoso anchors align:'start' to the scroller's top edge, where
+    // the sticky Step 1 / Step 2 bars overlay the list — the offset mirrors
+    // scrollElementWithinScroller's position math (sticky-stack cover +
+    // breathing room) so the deep-linked part lands below the stack, not
+    // behind it (issue #1072).
+    virtuosoRef.current?.scrollToIndex({
+      index: scrollToPartIndex,
+      align: 'start',
+      behavior: 'smooth',
+      offset: -(stickyTopCover(scrollParent) + 20),
+    })
+  }, [scrollRequestId, scrollParent, scrollToPartIndex, video.parts.length])
 
   return (
     // data-part-list stays on the list container: E2E selectors scope to it
     // (helpers/selectors.ts DATA_PART_LIST) and use its existence as the
     // parts-loaded signal.
-    <div data-part-list className="flex flex-col gap-2">
-      {pageParts}
+    <div data-part-list>
+      <Virtuoso
+        ref={virtuosoRef}
+        customScrollParent={scrollParent ?? undefined}
+        style={scrollParent ? undefined : { height: '100%' }}
+        data={video.parts}
+        defaultItemHeight={90}
+        increaseViewportBy={200}
+        computeItemKey={computeItemKey}
+        itemContent={itemContent}
+      />
     </div>
   )
 }
@@ -399,14 +386,6 @@ function SearchContentInner() {
     setSearchParams,
   ])
 
-  // Page state management:
-  // - `p` parameter: part number (for initial display and part selection)
-  // - `page` parameter: page number (for pagination navigation)
-  // Priority: page param > p param (calculate from part) > default page 1
-  const totalPages = Math.ceil(video.parts.length / PARTS_PER_PAGE)
-
-  // Check for explicit page parameter first
-  const browserPage = searchParams.get('page')
   // Check for p parameter (part number)
   const browserP = searchParams.get('p')
 
@@ -414,64 +393,6 @@ function SearchContentInner() {
   const [scrollToPartIndex, setScrollToPartIndex] = useState<number | null>(
     null,
   )
-
-  /**
-   * Current page number derived from URL search parameters and Redux state.
-   *
-   * Resolution priority (highest to lowest):
-   * 1. `?page=N` — explicit pagination parameter
-   * 2. `?p=N` — part number parameter (converted to page)
-   * 3. `pendingDownload.page` — pending download from history
-   * 4. `?p=N` embedded in the stored input URL
-   * 5. Default: page 1
-   *
-   * Result is clamped to `[1, totalPages]`.
-   */
-  const currentPage = useMemo(() => {
-    let page = 1
-
-    // An explicit `?p=N` (router param or the pasted input URL) outranks the
-    // bangumi epId: an `av…?p=N` URL resolves to a bangumi whose top-level
-    // epId points at the DEFAULT episode (episode 1), so honoring epId first
-    // pinned the page to 1 no matter which p the URL named — the same
-    // priority mistake the selection and scroll fixes already corrected.
-    const pParam =
-      browserP ??
-      (() => {
-        try {
-          return input.url ? new URL(input.url).searchParams.get('p') : null
-        } catch {
-          return null
-        }
-      })()
-
-    if (browserPage) {
-      page = parseInt(browserPage, 10)
-    } else if (pParam) {
-      page = Math.ceil(parseInt(pParam, 10) / PARTS_PER_PAGE)
-    } else if (video.contentType === 'bangumi' && video.epId !== undefined) {
-      // Why: A bangumi season spans many pages, so a deep-link to one episode
-      // (Video.epId, populated by the backend from the ep-id URL) must open on
-      // that episode's page. Otherwise the user lands on page 1 and the single
-      // auto-selected episode stays off-screen (selection logic lives in
-      // lib/partSelection shouldSelectPart).
-      const idx = video.parts.findIndex((p) => p.epId === video.epId)
-      if (idx >= 0) page = Math.floor(idx / PARTS_PER_PAGE) + 1
-    } else if (input.pendingDownload) {
-      page = Math.ceil(input.pendingDownload.page / PARTS_PER_PAGE)
-    }
-
-    return Math.max(1, Math.min(page, totalPages || 1))
-  }, [
-    browserPage,
-    browserP,
-    video.contentType,
-    video.epId,
-    video.parts,
-    input.pendingDownload,
-    input.url,
-    totalPages,
-  ])
 
   // Track scroll request timestamp to ensure each navigation triggers scroll
   const [scrollRequestId, setScrollRequestId] = useState(0)
@@ -499,7 +420,8 @@ function SearchContentInner() {
         }
       })()
     if (pParam) {
-      targetIndex = parseInt(pParam, 10) - 1
+      const page = parseInt(pParam, 10)
+      targetIndex = page >= 1 ? page - 1 : null
     } else if (video.contentType === 'bangumi' && video.epId !== undefined) {
       // Bangumi URL (no ?p): scroll to the requested episode
       const idx = video.parts.findIndex((p) => p.epId === video.epId)
@@ -533,89 +455,18 @@ function SearchContentInner() {
     }
   }, [input.pendingDownload, video.parts.length, isFetching])
 
-  /**
-   * Performs the actual page change without confirmation.
-   *
-   * @param page - The target page number (1-indexed)
-   */
-  const performPageChange = useCallback(
-    (page: number) => {
-      const newParams = new URLSearchParams(searchParams)
-      newParams.delete('p')
-      newParams.set('page', String(page))
-      setSearchParams(newParams, { replace: true })
-      // Reset to the new page's first part
-      if (scrollEl) scrollEl.scrollTop = 0
-    },
-    [searchParams, setSearchParams, scrollEl],
-  )
-
-  /**
-   * Handles pagination navigation.
-   *
-   * Navigates immediately even with parts selected (issue #691): selections
-   * live in `partInputs` independent of the visible page, and a later
-   * Download enqueues ALL selected parts — so paging with selections kept
-   * is now the intended multi-page batch flow.
-   *
-   * @param page - The target page number (1-indexed)
-   */
-  const handlePageChange = useCallback(
-    (page: number) => {
-      if (page === currentPage) return
-      performPageChange(page)
-    },
-    [currentPage, performPageChange],
-  )
-
-  /**
-   * Part index range (0-based, inclusive) for the currently visible page.
-   * Used to scope select/deselect operations to the current page only.
-   */
-  const pageRange = useMemo(() => {
-    const startIndex = (currentPage - 1) * PARTS_PER_PAGE
-    const endIndex = Math.min(
-      startIndex + PARTS_PER_PAGE - 1,
-      video.parts.length - 1,
-    )
-    return { startIndex, endIndex }
-  }, [currentPage, video.parts.length])
-
-  // Sync page when video parts change
+  // Why: nothing reads `page` anymore — pagination is gone (issue #1072) —
+  // but URLs written by the removed pager still carry it; strip the dead
+  // param instead of leaving a meaningless segment in the URL. The pathname
+  // guard scopes the rewrite to /search: PersistentPageLayout keeps this
+  // component mounted under other routes, whose searchParams must not be
+  // touched.
   useEffect(() => {
-    if (video.parts.length > 0 && currentPage > totalPages) {
-      handlePageChange(totalPages)
-    }
-  }, [video.parts.length, currentPage, totalPages, handlePageChange])
-
-  // Track previous input.url to detect when URL actually changes
-  const prevInputUrlRef = useRef(input.url)
-
-  // Clear browser 'page' param when input URL changes (and has 'p' param)
-  // This ensures correct page navigation when URL input changes
-  // IMPORTANT: Only runs when input.url CHANGES, not when searchParams changes
-  // to avoid interfering with pagination navigation
-  useEffect(() => {
-    const prevUrl = prevInputUrlRef.current
-    prevInputUrlRef.current = input.url
-
-    // Only run when input.url actually changes
-    if (prevUrl === input.url) return
-    if (!input.url) return
-
-    try {
-      const pParam = new URL(input.url).searchParams.get('p')
-      if (pParam && searchParams.has('page')) {
-        const newParams = new URLSearchParams(searchParams)
-        newParams.delete('page')
-        setSearchParams(newParams, { replace: true })
-      }
-    } catch {
-      // Invalid URL
-    }
-    // Note: searchParams is intentionally included in deps to read current state,
-    // but the early return on prevUrl === input.url prevents infinite loops
-  }, [input.url, setSearchParams, searchParams])
+    if (pathname !== '/search' || !searchParams.has('page')) return
+    const newParams = new URLSearchParams(searchParams)
+    newParams.delete('page')
+    setSearchParams(newParams, { replace: true })
+  }, [pathname, searchParams, setSearchParams])
 
   // Shared preview dialog (hero thumbnail + part thumbnails)
   const [preview, setPreview] = useState<PreviewTarget | null>(null)
@@ -642,8 +493,7 @@ function SearchContentInner() {
           page owns its wrappers (no PageTemplate header), so it repeats
           PageTemplate.tsx's max-w-[104rem] rail token and must stay in
           lockstep with it. The bottom dock is a flex sibling BELOW this
-          scroller so pagination and the download CTA stay reachable
-          without scrolling. */}
+          scroller so the download CTA stays reachable without scrolling. */}
       <div
         ref={setScrollEl}
         className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
@@ -674,23 +524,21 @@ function SearchContentInner() {
                         })
                       }
                     />
-                    <BatchSettingsBar currentPage={currentPage} />
+                    <BatchSettingsBar />
                     <div className="mt-5 mb-2 flex flex-wrap items-baseline gap-2.5 px-0.5">
                       <h3 className="text-sm font-bold">
                         {t('search.parts_title')}
                       </h3>
                       <span className="text-muted-foreground text-xs">
-                        {t('search.showing_range', {
-                          from: pageRange.startIndex + 1,
-                          to: pageRange.endIndex + 1,
-                          total: video.parts.length,
+                        {t('search.parts_count', {
+                          count: video.parts.length,
                         })}
                       </span>
                     </div>
-                    <PaginatedPartList
+                    <VirtualizedPartList
                       video={video}
                       duplicateIndices={duplicateIndices}
-                      pageRange={pageRange}
+                      scrollParent={scrollEl}
                       onPreview={setPreview}
                       scrollToPartIndex={scrollToPartIndex}
                       scrollRequestId={scrollRequestId}
@@ -710,15 +558,10 @@ function SearchContentInner() {
           )}
         </div>
       </div>
-      {/* Bottom dock: always visible once parts are loaded — pagination
-          must not require scrolling to the list end (the previous sticky
-          footer invariant), and the fixed height keeps the scroller
-          resize-stable across selection changes. */}
+      {/* Bottom dock: always visible once parts are loaded, and the fixed
+          height keeps the scroller resize-stable across selection changes. */}
       {isLoaded && (
         <DownloadDock
-          totalPages={totalPages}
-          currentPage={currentPage}
-          onPageChange={handlePageChange}
           selectedCount={selectedCount}
           totalSeconds={totalSelectedSeconds}
         />

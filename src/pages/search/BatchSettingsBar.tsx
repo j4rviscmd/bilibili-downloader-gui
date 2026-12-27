@@ -8,7 +8,6 @@ import {
   BatchSettingsShell,
   HARD_DEFAULT_LANS_UI,
   OutputDirPicker,
-  PARTS_PER_PAGE,
   QUALITY_AUTO,
   SubtitleTargetSelect,
   useVideoInfo,
@@ -20,10 +19,8 @@ import {
   selectAll,
   setBatchSettings,
   setOutputDirOverride,
-  updatePartSelected,
 } from '@/features/video/model/inputSlice'
 import type { SubtitleConfig } from '@/shared/queue'
-import { Button } from '@/shared/ui/button'
 import { useCallback, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
@@ -44,11 +41,8 @@ import { useLocation } from 'react-router'
  *   a fixed tier the selected videos may not have.
  * - Changing a value never writes to parts: batch targets apply at
  *   enqueue time (explicit per-part pick > batch > part default).
- *
- * @param currentPage Visible parts page (search page pager state) — the
- *   page-scoped select toggle only ever touches this slice.
  */
-export function BatchSettingsBar({ currentPage }: { currentPage: number }) {
+export function BatchSettingsBar() {
   const { t } = useTranslation()
   const dispatch = useAppDispatch()
   const { input } = useVideoInfo()
@@ -77,24 +71,6 @@ export function BatchSettingsBar({ currentPage }: { currentPage: number }) {
   const toggleAllParts = useCallback(() => {
     dispatch(allSelected ? deselectAll() : selectAll())
   }, [dispatch, allSelected])
-  // Page-scoped twin of the whole-video toggle: selecting just the parts
-  // of the visible page (a PARTS_PER_PAGE slice) without disturbing other
-  // pages' selections. Rendered only on multi-page videos — with a single
-  // page the whole-video button already covers the exact same range.
-  // Note: this slice math duplicates the pager's pageRange in
-  // src/pages/search/index.tsx — only currentPage crosses the prop
-  // boundary, so the two sites must stay in sync when paging changes.
-  const pageStart = (currentPage - 1) * PARTS_PER_PAGE
-  const pageEnd = Math.min(pageStart + PARTS_PER_PAGE, input.partInputs.length)
-  const pageAllSelected = input.partInputs
-    .slice(pageStart, pageEnd)
-    .every((pi) => pi.selected)
-  const togglePageParts = () => {
-    const selected = !pageAllSelected
-    for (let i = pageStart; i < pageEnd; i++) {
-      dispatch(updatePartSelected({ index: i, selected }))
-    }
-  }
   useEffect(() => {
     if (!isActive) return
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -179,34 +155,6 @@ export function BatchSettingsBar({ currentPage }: { currentPage: number }) {
       overrideBody={t('search.help_override_body')}
       actions={
         <>
-          {/* Page-scoped toggle (narrower range) before the whole-video
-              one. */}
-          {input.partInputs.length > PARTS_PER_PAGE && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={togglePageParts}
-              data-testid="page-select-toggle"
-            >
-              {/* Same width-pinning stacked labels as the whole-video
-                  toggle below. */}
-              <span className="grid">
-                <span aria-hidden="true" className="invisible [grid-area:1/1]">
-                  {pageAllSelected
-                    ? t('video.select_page')
-                    : t('video.deselect_page')}
-                </span>
-                <span className="[grid-area:1/1]">
-                  {pageAllSelected
-                    ? t('video.deselect_page')
-                    : t('video.select_page')}
-                </span>
-              </span>
-            </Button>
-          )}
-          {/* Whole-video range, regardless of the visible page: the batch
-              bar applies to every selected part, and paging through to
-              select each page's parts first would defeat the point. */}
           {/* One toggle control: at full selection the label swaps to
               Deselect and the next press clears every part. */}
           <BatchSelectAllButton
