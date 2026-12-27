@@ -95,7 +95,7 @@ export function GifForm() {
           </Button>
           {inputPath ? (
             <p
-              className="text-muted-foreground min-w-0 flex-1 truncate text-sm"
+              className="text-muted-foreground min-w-0 flex-1 truncate text-sm select-text"
               title={inputPath}
             >
               {inputPath}
@@ -160,7 +160,7 @@ export function GifForm() {
           </Button>
           {outputPath ? (
             <p
-              className="text-muted-foreground min-w-0 flex-1 truncate text-sm"
+              className="text-muted-foreground min-w-0 flex-1 truncate text-sm select-text"
               title={outputPath}
             >
               {outputPath}

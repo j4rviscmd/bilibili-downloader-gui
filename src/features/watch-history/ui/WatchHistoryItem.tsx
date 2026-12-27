@@ -87,7 +87,7 @@ export function WatchHistoryItem({
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <h3 className="truncate font-semibold">{entry.title}</h3>
+        <h3 className="truncate font-semibold select-text">{entry.title}</h3>
 
         <div className="flex items-center gap-2 text-xs">
           <Button
@@ -103,7 +103,7 @@ export function WatchHistoryItem({
             href={entry.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-muted-foreground hover:text-primary truncate"
+            className="text-muted-foreground hover:text-primary truncate select-text"
           >
             {entry.url}
           </a>

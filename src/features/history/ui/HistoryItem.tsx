@@ -190,7 +190,7 @@ function HistoryItem({
 
       <div className="flex min-w-0 flex-1 flex-col gap-1 overflow-hidden">
         <div className="flex items-center gap-2">
-          <h3 className="min-w-0 flex-1 truncate font-semibold">
+          <h3 className="min-w-0 flex-1 truncate font-semibold select-text">
             {entry.title}
           </h3>
         </div>
@@ -210,7 +210,7 @@ function HistoryItem({
             href={entry.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-muted-foreground hover:text-primary truncate"
+            className="text-muted-foreground hover:text-primary truncate select-text"
           >
             {entry.url}
           </a>
@@ -221,7 +221,9 @@ function HistoryItem({
           <div className="text-muted-foreground flex flex-wrap items-center gap-x-1">
             {entry.filename && (
               <>
-                <span className="max-w-[200px] truncate">{entry.filename}</span>
+                <span className="max-w-[200px] truncate select-text">
+                  {entry.filename}
+                </span>
                 <span aria-hidden="true">•</span>
               </>
             )}
@@ -274,7 +276,9 @@ function HistoryItem({
         </div>
 
         {errorText && (
-          <p className="text-destructive mt-1 text-xs">{errorText}</p>
+          <p className="text-destructive mt-1 text-xs select-text">
+            {errorText}
+          </p>
         )}
       </div>
 

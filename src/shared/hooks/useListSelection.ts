@@ -50,6 +50,7 @@ export function useListSelection<K>(keys: readonly K[], active = true) {
         target?.isContentEditable
       )
         return
+      if (window.getSelection()?.toString()) return
       event.preventDefault()
       toggleAll()
     }

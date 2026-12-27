@@ -91,14 +91,16 @@ export function PageTemplate({
 
   const headerNode = hasActions ? (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <h1 className="text-xl font-semibold">{title}</h1>
+      <h1 className="text-xl font-semibold select-text">{title}</h1>
       {actions}
     </div>
   ) : (
     <div>
-      <h1 className="text-xl font-semibold">{title}</h1>
+      <h1 className="text-xl font-semibold select-text">{title}</h1>
       {description !== undefined && (
-        <p className="text-muted-foreground mt-1 text-sm">{description}</p>
+        <p className="text-muted-foreground mt-1 text-sm select-text">
+          {description}
+        </p>
       )}
     </div>
   )

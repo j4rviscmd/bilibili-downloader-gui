@@ -170,7 +170,7 @@ export function UpdateCheckButton() {
 
     if (updater.updateAvailable) {
       return (
-        <Badge variant="default" className="shrink-0">
+        <Badge variant="default" className="shrink-0 select-text">
           {t('settings.update_check.available', {
             version: updater.latestVersion,
           })}
@@ -180,7 +180,7 @@ export function UpdateCheckButton() {
 
     if (status === 'done') {
       return (
-        <Badge variant="secondary" className="shrink-0">
+        <Badge variant="secondary" className="shrink-0 select-text">
           {t('settings.update_check.latest', { version: appVersion })}
         </Badge>
       )
@@ -192,7 +192,7 @@ export function UpdateCheckButton() {
   return (
     <div className="flex flex-col gap-2">
       {/* Current version display */}
-      <div className="text-muted-foreground text-sm">
+      <div className="text-muted-foreground text-sm select-text">
         {t('settings.current_version', { version: appVersion || '-' })}
       </div>
 

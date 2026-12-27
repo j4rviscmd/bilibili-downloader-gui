@@ -820,4 +820,29 @@ describe('local real API: URL fetch to download', () => {
     )
     await saveScreenshot('local', '12-popular-back')
   })
+
+  it('does not stack /downloads entries when the queue bar is re-clicked', async () => {
+    // The settled queue keeps the bar mounted; the queue page is the
+    // bar's own target, so a re-click must not add a history entry.
+    const bar = await browser.$(S.QUEUE_BOTTOM_BAR)
+    await bar.waitForExist({ timeout: 10_000 })
+    await bar.click()
+    await browser.waitUntil(
+      async () => (await browser.getUrl()).includes('/downloads'),
+      { timeout: 10_000, timeoutMsg: 'expected the bar to open /downloads' },
+    )
+    await bar.click()
+    await bar.click()
+
+    const back = await browser.$('[data-testid="history-back"]')
+    await back.click()
+    await browser.waitUntil(
+      async () => !(await browser.getUrl()).includes('/downloads'),
+      {
+        timeout: 10_000,
+        timeoutMsg: 'expected one back to leave /downloads',
+      },
+    )
+    await saveScreenshot('local', '13-queue-bar-back')
+  })
 })

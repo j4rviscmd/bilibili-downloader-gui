@@ -92,6 +92,28 @@ _why_, not just _what_.**
 - Render `TooltipContent` only when the reason applies (conditional), not
   always-on
 
+### Text Selection
+
+The root styles set `user-select: none` so app chrome behaves like native UI.
+Text that users may want to copy must opt back in with the Tailwind
+`select-text` utility (`-webkit-user-select: text` + `user-select: text`):
+
+- video/entry titles and URLs, IDs
+- page titles/descriptions and setting labels with their descriptions
+  (the shared `Label` carries `select-none`, so pass `className="select-text"`)
+- file paths (input/output, filenames)
+- error and diagnostic details (including raw backend messages)
+- release notes / changelog markdown
+- version, OS, architecture and similar diagnostic values
+
+Leave interactive chrome (buttons, menus, navigation, tooltips)
+non-selectable, and skip text inside a whole-card/row action button where
+drag-selection fights the click. Toasts stay `select-none` by design — each
+toast has a Copy button. When adding new UI with copyable text, add
+`select-text` to that element. When a tooltip is the only place showing
+text worth copying (the masked AppBar user name), put a Copy button inside
+the tooltip instead of making it selectable.
+
 ### Unit Tests
 
 **Every new or changed testable logic ships with unit tests** — keep the

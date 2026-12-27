@@ -31,6 +31,8 @@ const ERROR_STYLE: React.CSSProperties = {
   borderRadius: '4px',
   overflow: 'auto',
   maxWidth: '100%',
+  WebkitUserSelect: 'text',
+  userSelect: 'text',
 }
 
 /**

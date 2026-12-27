@@ -102,7 +102,7 @@ function FavoriteItem({
 
       <div className="flex min-w-0 flex-1 flex-col gap-1 overflow-hidden">
         <div className="flex items-center gap-2">
-          <h3 className="min-w-0 flex-1 truncate font-semibold">
+          <h3 className="min-w-0 flex-1 truncate font-semibold select-text">
             {video.title}
           </h3>
           {isDeleted && (
@@ -127,7 +127,7 @@ function FavoriteItem({
             href={videoUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-muted-foreground hover:text-primary truncate"
+            className="text-muted-foreground hover:text-primary truncate select-text"
           >
             {videoUrl}
           </a>

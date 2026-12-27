@@ -33,9 +33,13 @@ export function SettingRow({
   return (
     <div className="flex items-center justify-between">
       <div className="space-y-0.5">
-        <Label htmlFor={htmlFor}>{label}</Label>
+        <Label htmlFor={htmlFor} className="select-text">
+          {label}
+        </Label>
         {description !== undefined && (
-          <p className="text-muted-foreground text-sm">{description}</p>
+          <p className="text-muted-foreground text-sm select-text">
+            {description}
+          </p>
         )}
       </div>
       {children}
@@ -65,9 +69,13 @@ export function SettingField({
   return (
     <div className="space-y-2">
       <div className="space-y-0.5">
-        <Label htmlFor={htmlFor}>{label}</Label>
+        <Label htmlFor={htmlFor} className="select-text">
+          {label}
+        </Label>
         {description !== undefined && (
-          <p className="text-muted-foreground text-sm">{description}</p>
+          <p className="text-muted-foreground text-sm select-text">
+            {description}
+          </p>
         )}
       </div>
       {children}

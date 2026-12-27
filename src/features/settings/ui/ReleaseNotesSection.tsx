@@ -159,9 +159,9 @@ export function ReleaseNotesSection() {
           </DialogHeader>
           <div className="overflow-y-auto p-4">
             {error ? (
-              <p className="text-destructive text-sm">{error}</p>
+              <p className="text-destructive text-sm select-text">{error}</p>
             ) : (
-              <div className="markdown-body text-sm">
+              <div className="markdown-body text-sm select-text">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
                   components={markdownComponents}

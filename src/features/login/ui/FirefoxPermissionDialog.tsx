@@ -92,7 +92,7 @@ export function FirefoxPermissionDialog() {
           <li>{t('login.firefoxPermissionStepRetry')}</li>
         </ol>
         {error && (
-          <p role="alert" className="text-destructive text-sm">
+          <p role="alert" className="text-destructive text-sm select-text">
             {t(retryErrorKeys[error])}
           </p>
         )}

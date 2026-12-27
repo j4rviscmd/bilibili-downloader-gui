@@ -167,7 +167,9 @@ export function VideoSearchContent() {
             the viewport while scrolled deep). */}
         {errorText && entries.length === 0 && (
           <Alert variant="destructive" className="shrink-0">
-            <AlertDescription>{errorText}</AlertDescription>
+            <AlertDescription className="select-text">
+              {errorText}
+            </AlertDescription>
           </Alert>
         )}
         {/* Filter bar (bilibili-style order/duration/zone) rides above the

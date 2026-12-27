@@ -510,7 +510,7 @@ export function PartDownloadProgress({
       {hasError && (
         <div className={`flex ${MIN_HEIGHT} items-center`}>
           <div className="text-destructive flex items-center gap-2 text-sm">
-            <span>{errorText}</span>
+            <span className="select-text">{errorText}</span>
           </div>
         </div>
       )}
