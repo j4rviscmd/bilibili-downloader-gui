@@ -39,7 +39,7 @@ Tout ce qui suit suppose un enregistrement hors ligne strictement pour votre pro
 
 ## Méthode 1 : l'application gratuite « Bilibili Downloader GUI » (recommandée)
 
-Première méthode : **Bilibili Downloader GUI**, une application de bureau gratuite et open source développée par l'auteur de cet article. Elle fonctionne sous Windows et macOS, sans publicité ni inscription. Le code source est intégralement publié sur GitHub.
+Première méthode : **Bilibili Downloader GUI**, une application de bureau gratuite et open source développée par l'auteur de cet article. Elle fonctionne sous Windows, macOS et Linux (soutenue par la communauté), sans publicité ni inscription. Le code source est intégralement publié sur GitHub.
 
 Pourquoi la recommander :
 
@@ -89,18 +89,21 @@ Les sous-titres peuvent être enregistrés en soft (fichier séparé, activable 
 
 À noter : le téléchargement des sous-titres exige une connexion via Firefox.
 
-### Se connecter (cookie Firefox / code QR)
+### Se connecter (cookie Firefox / code QR / collage manuel du cookie)
 
-L'app prend en charge deux méthodes :
+L'app prend en charge trois méthodes :
 
 - **Détection automatique du cookie Firefox** : connectez-vous à Bilibili dans Firefox une fois, rien d'autre à faire
 - **Connexion par code QR** : scannez le code affiché dans l'app avec l'app mobile Bilibili
+- **Collage manuel du cookie** : copiez l'en-tête `Cookie` depuis les DevTools de votre navigateur et collez-le dans l'app ; il est vérifié et stocké comme une session QR
 
-Vous pouvez basculer entre les deux à tout moment.
+Vous pouvez basculer entre les méthodes à tout moment.
 
 ### Télécharger des animes en lot (bangumi)
 
 Pour le bangumi, choisissez précisément les épisodes voulus et téléchargez-les en lot. Les cours multi-parties fonctionnent pareil. Voir le [guide de téléchargement bangumi par lots](/bilibili-downloader-gui/fr/guides/download-bangumi-batch/).
+
+Les collections (合集) et les séries (系列) fonctionnent pareil : collez le lien et un écran par lot s'ouvre, où vous choisissez des vidéos entières ou de simples parties avec un seul réglage de qualité, de sous-titres et de dossier. Sur les pages Favoris et Historique de visionnage, sélectionnez plusieurs vidéos (Ctrl+A / Cmd+A pour tout sélectionner) et ajoutez-les à la file de téléchargement en une fois. Par défaut, les vidéos d'une collection ou d'une série sont enregistrées dans un sous-dossier à son nom.
 
 ## Méthode 2 : utiliser un outil en ligne (Outil A–B)
 
@@ -124,7 +127,7 @@ Avec un PC, télécharger sur le bureau puis transférer le fichier vers le tél
 La plupart des échecs viennent de l'une de ces causes :
 
 1. **Verrou régional** : contenu réservé à la Chine continentale, non récupérable
-2. **URL erronée** : vérifiez que c'est bien l'URL de la page vidéo, pas l'accueil ou une liste
+2. **URL erronée** : vérifiez que c'est bien l'URL d'une page vidéo, bangumi, collection ou série ; l'URL d'accueil ou d'un autre site ne peut pas être résolue
 3. **Connexion expirée** : si les hautes qualités manquent ou le bangumi échoue, reconnectez-vous
 4. **Erreurs réseau** : l'app réessaie automatiquement ; si ça persiste, réessayez plus tard
 
@@ -134,7 +137,7 @@ Si rien n'y fait, signalez le problème dans les Issues du dépôt GitHub.
 
 ### Ça marche sur iPhone/Android ?
 
-Non. Bilibili Downloader GUI est une app de bureau pour Windows et macOS. Les vidéos enregistrées peuvent être transférées du PC au téléphone.
+Non. Bilibili Downloader GUI est une app de bureau pour Windows, macOS et Linux (soutenue par la communauté). Les vidéos enregistrées peuvent être transférées du PC au téléphone.
 
 ### Est-ce sûr ? Pas de virus ?
 

@@ -35,7 +35,7 @@ bilibili创立于2009年,以"弹幕"文化著称,主推动画、番剧、游戏�
 
 ## 方法一:使用免费应用「Bilibili Downloader GUI」(推荐)
 
-首先介绍本文作者开发的免费开源桌面应用**Bilibili Downloader GUI**。支持Windows与macOS,无广告、无需注册,源代码全部在GitHub公开。
+首先介绍本文作者开发的免费开源桌面应用**Bilibili Downloader GUI**。支持Windows、macOS与Linux(社区支持),无广告、无需注册,源代码全部在GitHub公开。
 
 推荐理由:
 
@@ -85,18 +85,21 @@ bilibili创立于2009年,以"弹幕"文化著称,主推动画、番剧、游戏�
 
 注意:字幕下载需要通过Firefox登录。
 
-### 登录方法(Firefox Cookie / 二维码)
+### 登录方法(Firefox Cookie / 二维码 / 手动粘贴 Cookie)
 
-应用支持两种登录方式:
+应用支持三种登录方式:
 
 - **Firefox Cookie自动检测**:在Firefox中登录过bilibili即可,无需手动操作
 - **扫码登录**:用bilibili手机App扫描应用内显示的二维码
+- **手动粘贴Cookie**:把浏览器DevTools里复制的`Cookie`请求头粘贴到应用,应用会像QR会话一样验证并保存
 
-两种方式可随时切换。
+几种方式可随时切换。
 
 ### 动画(番剧)批量下载
 
 番剧可勾选需要的集数批量下载,多分P课程同样支持。详见[番剧批量下载指南](/bilibili-downloader-gui/zh/guides/download-bangumi-batch/)。
+
+合集与系列也是同样的流程:粘贴链接后会打开批量界面,可按视频或分P勾选,并一次性设定画质、字幕和保存位置。在收藏夹和观看历史页面,可以勾选多个视频(Ctrl+A / Cmd+A全选)后一次性加入下载队列。合集、系列的视频默认会保存到以名称命名的子文件夹。
 
 ## 方法二:使用在线工具(工具A〜B)
 
@@ -120,7 +123,7 @@ iPhone/Android上,bilibili官方App对部分内容提供缓存,但范围有限�
 失败原因多属以下几种:
 
 1. **地区限制**:仅限中国大陆的内容,应用无法获取
-2. **链接错误**:确认粘贴的是视频页链接,而非首页或播放列表链接
+2. **链接错误**:确认粘贴的是视频、番剧、合集或系列页面链接;首页或其他网站的链接无法解析
 3. **登录失效**:选不了高画质、番剧获取失败时,请重新登录
 4. **网络错误**:应用会自动重试;持续失败请稍后再试
 
@@ -130,7 +133,7 @@ iPhone/Android上,bilibili官方App对部分内容提供缓存,但范围有限�
 
 ### 手机(iPhone/Android)能用吗?
 
-不能。Bilibili Downloader GUI是Windows与macOS桌面应用。下载后的视频可传输到手机观看。
+不能。Bilibili Downloader GUI是Windows、macOS与Linux(社区支持)桌面应用。下载后的视频可传输到手机观看。
 
 ### 安全吗?有病毒吗?
 

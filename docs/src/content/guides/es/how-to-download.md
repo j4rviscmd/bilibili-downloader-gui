@@ -39,7 +39,7 @@ Todo lo que se explica aquí asume un guardado offline exclusivamente para tu pr
 
 ## Método 1: la app gratuita «Bilibili Downloader GUI» (recomendado)
 
-El primer método es **Bilibili Downloader GUI**, una app de escritorio gratuita y de código abierto desarrollada por el autor de este artículo. Funciona en Windows y macOS, sin anuncios y sin registro. El código fuente está íntegramente publicado en GitHub.
+El primer método es **Bilibili Downloader GUI**, una app de escritorio gratuita y de código abierto desarrollada por el autor de este artículo. Funciona en Windows, macOS y Linux (con soporte de la comunidad), sin anuncios y sin registro. El código fuente está íntegramente publicado en GitHub.
 
 Por qué la recomendamos:
 
@@ -89,18 +89,21 @@ Los subtítulos se pueden guardar como suaves (archivo aparte, activables en el 
 
 Nota: descargar subtítulos requiere iniciar sesión mediante Firefox.
 
-### Cómo iniciar sesión (cookie de Firefox / código QR)
+### Cómo iniciar sesión (cookie de Firefox / código QR / pegado manual de cookies)
 
-La app admite dos métodos:
+La app admite tres métodos:
 
 - **Detección automática de cookies de Firefox**: inicia sesión en Bilibili en Firefox una vez y no harás nada más
 - **Inicio de sesión por código QR**: escanea el código que muestra la app con la app móvil de Bilibili
+- **Pegado manual de cookies**: copia la cabecera `Cookie` desde las DevTools de tu navegador y pégala en la app; se verifica y se guarda como una sesión QR
 
-Puedes alternar entre ambos métodos en cualquier momento.
+Puedes alternar entre los métodos en cualquier momento.
 
 ### Descargar anime por lotes (bangumi)
 
 En el bangumi puedes elegir exactamente los episodios que quieres y descargarlos en lote. Los cursos multiparte funcionan igual. Ver la [guía de descarga por lotes de bangumi](/bilibili-downloader-gui/es/guides/download-bangumi-batch/).
+
+Las colecciones (合集) y las series (系列) funcionan igual: pega el enlace y se abre una pantalla por lotes donde eliges vídeos completos o partes sueltas con un único ajuste de calidad, subtítulos y carpeta. En las páginas de favoritos y de historial de visualización, selecciona varios vídeos (Ctrl+A / Cmd+A los selecciona todos) y añádelos a la cola de descarga de una vez. Por defecto, los vídeos de una colección o serie se guardan en una subcarpeta con su nombre.
 
 ## Método 2: usar una herramienta online (Herramienta A–B)
 
@@ -124,7 +127,7 @@ Si tienes PC, descargar en el escritorio y pasar el archivo al móvil es el cami
 La mayoría de fallos se debe a una de estas causas:
 
 1. **Bloqueo regional**: contenido exclusivo de China continental; no se puede obtener
-2. **URL incorrecta**: comprueba que pegaste la URL de la página del vídeo, no la de inicio o una lista
+2. **URL incorrecta**: comprueba que pegaste la URL de una página de vídeo, bangumi, colección o serie; la URL de inicio o de otro sitio no se puede resolver
 3. **Sesión caducada**: si faltan calidades altas o falla el bangumi, vuelve a iniciar sesión
 4. **Errores de red**: la app reintenta sola; si persiste, espera y prueba de nuevo
 
@@ -134,7 +137,7 @@ Si nada funciona, repórtalo en las Issues del repositorio de GitHub.
 
 ### ¿Funciona en iPhone/Android?
 
-No. Bilibili Downloader GUI es una app de escritorio para Windows y macOS. Puedes pasar los vídeos guardados del PC al móvil.
+No. Bilibili Downloader GUI es una app de escritorio para Windows, macOS y Linux (con soporte de la comunidad). Puedes pasar los vídeos guardados del PC al móvil.
 
 ### ¿Es segura? ¿Tiene virus?
 
