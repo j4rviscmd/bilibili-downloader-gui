@@ -55,7 +55,13 @@ function FormatChip({
  * <CommandBar variant={video.parts.length > 0 ? 'compact' : 'hero'} />
  * ```
  */
-export function CommandBar({ variant }: { variant: 'hero' | 'compact' }) {
+export function CommandBar({
+  variant,
+  onClose,
+}: {
+  variant: 'hero' | 'compact'
+  onClose?: () => void
+}) {
   const preset = useSelector(
     (state: RootState) => state.settings.themePreset ?? 'bilibili',
   )
@@ -85,6 +91,7 @@ export function CommandBar({ variant }: { variant: 'hero' | 'compact' }) {
           dispatch(resetVideoView())
           dispatch(resetVideo())
           setSearchParams({})
+          onClose?.()
         }
       : undefined
 
