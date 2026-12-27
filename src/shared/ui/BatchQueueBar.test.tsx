@@ -34,7 +34,7 @@ describe('BatchQueueBar', () => {
     expect(screen.getByTestId('batch-select-all')).toHaveTextContent('Ctrl')
     expect(screen.getByTestId('batch-select-all')).toHaveTextContent('A')
     expect(screen.getByTestId('batch-queue-add')).toHaveTextContent(
-      'batchQueue.add_to_queue',
+      'actions.download',
     )
   })
 
