@@ -82,7 +82,10 @@ pub fn show_main_window(app: &AppHandle) {
         return;
     };
     let _ = window.unminimize();
-    let _ = window.show();
+    match window.show() {
+        Ok(()) => log::info!("[BE] Main window shown from tray"),
+        Err(e) => log::warn!("[BE] Failed to show main window from tray: {e}"),
+    }
     let _ = window.set_focus();
 }
 
@@ -98,6 +101,14 @@ pub fn handle_close_requested(app: &AppHandle, api: &CloseRequestApi) -> bool {
     api.prevent_close();
     if let Some(window) = app.get_window("main") {
         let _ = window.hide();
+        // Why: Windows reveal_without_focus shows via raw
+        // SW_SHOWNOACTIVATE, bypassing tao's VISIBLE flag, so window.hide()
+        // can no-op while the OS window stays visible; is_visible() reads
+        // IsWindowVisible live (src-tauri/src/window.rs).
+        #[cfg(target_os = "windows")]
+        if window.is_visible().unwrap_or(false) {
+            crate::window::hide_raw(&window);
+        }
     }
     #[cfg(target_os = "macos")]
     crate::window::keep_webview_alive(app);
