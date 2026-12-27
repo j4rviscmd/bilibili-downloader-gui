@@ -14,7 +14,7 @@ import {
 import { Button } from '@/shared/ui/button'
 import { Download, Gauge } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 
 import { selectQueueSummary } from '../selectors'
 import { ConcurrencyLink } from './ConcurrencyLink'
@@ -60,7 +60,6 @@ export function formatKbps(kbps: number): string {
 export function QueueBottomBar() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
   const summary = useSelector(selectQueueSummary)
   const settings = useSelector((state) => state.settings)
   const limitEnabled = settings.downloadSpeedLimitEnabled ?? false
@@ -76,7 +75,13 @@ export function QueueBottomBar() {
     // two consecutive identical /settings entries that the same-URL drop in
     // the app router cannot catch (the URLs differ at push time).
     navigate('/settings?category=download&anchor=speed-limit', {
-      replace: pathname === '/settings',
+      // Why: read window.location, not useLocation — HistoryRouter applies
+      // location updates inside React.startTransition, so right after a
+      // navigation the router pathname can still show the previous page;
+      // deciding replace/push from that stale pathname pushed a duplicate
+      // /settings entry that the same-URL drop
+      // (src/app/lib/dropSameUrlPush.ts) cannot catch.
+      replace: window.location.pathname === '/settings',
     })
 
   // AvatarGroup's children prop is typed as a single ReactElement[] (one

@@ -3,7 +3,7 @@ import { setSettings } from '@/features/settings/settingsSlice'
 import { mockInvoke, renderWithProviders } from '@/test/test-utils'
 import { screen } from '@testing-library/react'
 import { useLocation, useNavigationType } from 'react-router'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { ConcurrencyLink } from './ConcurrencyLink'
 
@@ -28,14 +28,27 @@ describe('ConcurrencyLink', () => {
     store.dispatch(setSettings({ maxConcurrentDownloads: 2 }))
   })
 
+  afterEach(() => {
+    // Why: the mismatch tests below rewrite the real jsdom URL
+    // (window.history.replaceState) and the link reads window.location at
+    // click time — restore '/' after each test so a stale /settings or
+    // /downloads never leaks into the rest of this file.
+    window.history.replaceState({}, '', '/')
+  })
+
   it('renders the live cap and deep-links to the concurrency setting', async () => {
     store.dispatch(setSettings({ maxConcurrentDownloads: 3 }))
+    // Note: browser URL deliberately mismatches the MemoryRouter route
+    // (/settings) below — the PUSH expectation proves the replace/push
+    // decision reads window.location, not the router location.
+    window.history.replaceState({}, '', '/downloads')
     const { user } = renderWithProviders(
       <>
         <ConcurrencyLink />
         <LocationProbe />
         <NavigationTypeProbe />
       </>,
+      { route: '/settings' },
     )
 
     const link = screen.getByTestId('concurrency-link')
@@ -54,13 +67,19 @@ describe('ConcurrencyLink', () => {
     expect(screen.getByTestId('navigation-type')).toHaveTextContent('PUSH')
   })
 
-  it('replaces instead of pushing when settings is already open', async () => {
+  it('replaces when the browser URL is already /settings, even before the router location catches up', async () => {
+    // Why: simulates the lag window — HistoryRouter applies location
+    // updates inside React.startTransition, so right after arriving on
+    // /settings the router can still show the previous page (MemoryRouter
+    // route /downloads below) while window.location already says
+    // /settings; the click must replace, not push a duplicate.
+    window.history.replaceState({}, '', '/settings')
     const { user } = renderWithProviders(
       <>
         <ConcurrencyLink />
         <NavigationTypeProbe />
       </>,
-      { route: '/settings' },
+      { route: '/downloads' },
     )
 
     await user.click(screen.getByTestId('concurrency-link'))
