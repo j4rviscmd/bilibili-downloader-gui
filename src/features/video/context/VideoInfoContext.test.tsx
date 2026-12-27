@@ -692,6 +692,8 @@ describe('download', () => {
     })
     expect(parent?.downloadId).toMatch(/^BV1xx411c7XD-[0-9a-f-]+$/)
 
+    expect(toast.success).toHaveBeenCalledWith('batchQueue.added')
+
     const children = queue.filter((q) => q.parentId === parent?.downloadId)
     expect(children).toHaveLength(1)
     expect(children[0]).toMatchObject({

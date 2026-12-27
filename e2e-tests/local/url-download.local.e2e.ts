@@ -21,9 +21,11 @@ import { expect } from 'chai'
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import {
   ensureScreenshotDir,
+  readPersistedSettings,
   saveScreenshot,
   setupDownloadEnv,
   submitVideoUrl,
@@ -484,7 +486,39 @@ describe('local real API: URL fetch to download', () => {
   // -- Phase 2: real download pipeline (playurl → CDN → ffmpeg merge) --
 
   it('enqueues all three parts and navigates to the queue', async () => {
+    const settings = await readPersistedSettings()
+    const lang =
+      typeof settings.language === 'string' ? settings.language : 'en'
+    const locale = JSON.parse(
+      fs.readFileSync(
+        path.resolve(
+          path.dirname(fileURLToPath(import.meta.url)),
+          '../../src/i18n/locales',
+          `${lang}.json`,
+        ),
+        'utf8',
+      ),
+    ) as { batchQueue: { added: string } }
+    const expectedToast = locale.batchQueue.added.replaceAll('{{count}}', '3')
+
+    await browser.waitUntil(
+      async () => (await browser.$$(S.TOAST)).length === 0,
+      { timeout: 15_000, timeoutMsg: 'earlier toasts never auto-closed' },
+    )
     await clickDownloadDock()
+    await browser.waitUntil(
+      async () => {
+        const toasts = await browser.$$(S.TOAST)
+        for (const toast of toasts) {
+          if ((await toast.getText()).trim() === expectedToast) return true
+        }
+        return false
+      },
+      {
+        timeout: 10_000,
+        timeoutMsg: `expected a queue-added toast matching "${expectedToast}"`,
+      },
+    )
 
     const bar = await browser.$(S.QUEUE_BOTTOM_BAR)
     await bar.waitForExist({ timeout: 15_000 })
