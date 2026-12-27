@@ -103,7 +103,7 @@ Vous pouvez basculer entre les méthodes à tout moment.
 
 Pour le bangumi, choisissez précisément les épisodes voulus et téléchargez-les en lot. Les cours multi-parties fonctionnent pareil. Voir le [guide de téléchargement bangumi par lots](/bilibili-downloader-gui/fr/guides/download-bangumi-batch/).
 
-Les collections (合集) et les séries (系列) fonctionnent pareil : collez le lien et un écran par lot s'ouvre, où vous choisissez des vidéos entières ou de simples parties avec un seul réglage de qualité, de sous-titres et de dossier. Sur les pages Favoris et Historique de visionnage, sélectionnez plusieurs vidéos (Ctrl+A / Cmd+A pour tout sélectionner) et ajoutez-les à la file de téléchargement en une fois. Par défaut, les vidéos d'une collection ou d'une série sont enregistrées dans un sous-dossier à son nom.
+Les collections (合集) et les séries (系列) fonctionnent pareil : collez le lien et un écran par lot s'ouvre, où vous choisissez des vidéos entières ou de simples parties avec un seul réglage de qualité, de sous-titres et de dossier. Sur les pages Favoris et Historique de visionnage, sélectionnez plusieurs vidéos (Ctrl+A / Cmd+A ne sélectionne que les vidéos chargées ; faites défiler d'abord pour charger le reste) et ajoutez-les à la file de téléchargement en une fois. Par défaut, les vidéos d'une collection ou d'une série sont enregistrées dans un sous-dossier à son nom.
 
 ## Méthode 2 : utiliser un outil en ligne (Outil A–B)
 

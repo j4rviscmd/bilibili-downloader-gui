@@ -36,7 +36,7 @@ La alta calidad (1080p o más) requiere sesión mediante cookie de Firefox o có
 El mismo flujo por lotes sirve para las listas creadas por usuarios y para tu propia biblioteca:
 
 - **Colecciones (合集) y series (系列)**: pega el enlace y una pantalla por lotes enumera sus vídeos. Al principio todos están seleccionados; elige vídeos completos o partes sueltas, ajusta calidad, subtítulos y carpeta una sola vez y añádelos todos a la cola. Las listas de partes solo se cargan cuando las pides, así que las listas largas se abren rápido
-- **Favoritos e historial de visualización**: abre la página, selecciona varios vídeos (Ctrl+A / Cmd+A los selecciona todos) y añádelos a la cola de descarga de una sola vez
+- **Favoritos e historial de visualización**: abre la página, desplázate para cargar los vídeos que quieras, selecciona varios (Ctrl+A / Cmd+A selecciona solo los vídeos cargados) y añádelos a la cola de descarga de una sola vez
 
 ## Combinar con subtítulos
 

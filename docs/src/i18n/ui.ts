@@ -244,7 +244,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         hires:
           "Dolby Atmos and Hi-Res Lossless audio quality support for the best listening experience.\nRequires Bilibili Premium membership.",
         localTools:
-          "Trim — cut by start and end time\nConcat — merge multiple MP4 files into one\nAudio Extract — export to MP3/M4A\nGIF / WebM Generator — animated GIF or silent WebM clips\nRotate — 90/180/270° turns\nResolution Converter — downscale to any height\nLogo Watermark Removal — erase fixed-position logos",
+          "Trim — cut by start and end time\nConcat — merge multiple MP4 files into one\nAudio Extract — export to MP3/M4A\nGIF / WebM Generator — animated GIF or silent WebM clips\nRotate — 90/180/270° turns\nResolution Converter — downscale to a custom height\nLogo Watermark Removal — erase fixed-position logos",
         bilibili:
           "Browse your favorites and watch history and queue several videos at once, open collection and series links in a batch screen, and auto-expand b23.tv short links.",
         autoupdate:
@@ -397,7 +397,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         hires:
           "Dolby Atmos、Hi-Res Lossless対応。最高品質の音声で楽しめます。\n利用にはBilibiliプレミアム会員が必要です。",
         localTools:
-          "トリム — 好きな区間で切り抜き\n結合 — 複数のMP4を1つに統合\n音声抽出 — MP3/M4Aで書き出し\nGIF / WebM生成 — アニメーションGIFや無音WebMを作成\n回転 — 90/180/270度で回転\n解像度変換 — 好きな高さに縮小\nロゴ透かし削除 — 固定位置のロゴを消去",
+          "トリム — 好きな区間で切り抜き\n結合 — 複数のMP4を1つに統合\n音声抽出 — MP3/M4Aで書き出し\nGIF / WebM生成 — アニメーションGIFや無音WebMを作成\n回転 — 90/180/270度で回転\n解像度変換 — 指定した高さに縮小\nロゴ透かし削除 — 固定位置のロゴを消去",
         bilibili:
           "お気に入りや視聴履歴から複数選んでまとめてキューに追加。コレクション・シリーズのリンクは一括画面で開きます。b23.tv短縮URLも自動展開。",
         autoupdate: "署名検証付きのアップデーターとリリースノートを内蔵。",
@@ -546,7 +546,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         hires:
           "支持 Dolby Atmos 和 Hi-Res Lossless，享受最高品质音频。\n需要Bilibili大会员。",
         localTools:
-          "剪辑 — 按起止时间裁切\n合并 — 多个 MP4 合并为一个\n提取音频 — 导出为 MP3/M4A\nGIF / WebM 生成 — 生成动画 GIF 或无声 WebM\n旋转 — 90/180/270 度旋转\n分辨率转换 — 缩小到任意高度\n去除logo水印 — 擦除固定位置的 logo",
+          "剪辑 — 按起止时间裁切\n合并 — 多个 MP4 合并为一个\n提取音频 — 导出为 MP3/M4A\nGIF / WebM 生成 — 生成动画 GIF 或无声 WebM\n旋转 — 90/180/270 度旋转\n分辨率转换 — 缩小到自定义高度\n去除logo水印 — 擦除固定位置的 logo",
         bilibili:
           "浏览收藏夹和观看历史，可多选后一次性加入下载队列；粘贴合集或系列链接可打开批量界面；自动展开 b23.tv 短链接。",
         autoupdate: "内置带签名验证的更新器和发布说明。",
@@ -697,7 +697,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         hires:
           "Dolby Atmos, Hi-Res Lossless 지원으로 최고 품질의 음향을 경험하세요.\nBilibili 프리미엄 회원이 필요합니다.",
         localTools:
-          "자르기 — 시작·종료 시간으로 자르기\n병합 — 여러 MP4를 하나로 통합\n오디오 추출 — MP3/M4A로 내보내기\nGIF / WebM 생성 — 애니메이션 GIF나 무음 WebM 생성\n회전 — 90/180/270도 회전\n해상도 변환 — 원하는 높이로 축소\n로고 워터마크 제거 — 고정 위치 로고 지우기",
+          "자르기 — 시작·종료 시간으로 자르기\n병합 — 여러 MP4를 하나로 통합\n오디오 추출 — MP3/M4A로 내보내기\nGIF / WebM 생성 — 애니메이션 GIF나 무음 WebM 생성\n회전 — 90/180/270도 회전\n해상도 변환 — 사용자 지정 높이로 축소\n로고 워터마크 제거 — 고정 위치 로고 지우기",
         bilibili:
           "즐겨찾기와 시청 기록에서 여러 개를 골라 한 번에 대기열에 추가할 수 있고, 모음·시리즈 링크는 일괄 화면으로 열립니다. b23.tv 단축 URL도 자동으로 확장합니다.",
         autoupdate: "서명 검증 업데이터와 릴리스 노트를 내장했습니다.",
@@ -851,7 +851,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         hires:
           "Compatibilidad con Dolby Atmos y Hi-Res Lossless para la mejor experiencia de audio.\nRequiere membresía Premium de Bilibili.",
         localTools:
-          "Recortar — corta por tiempo de inicio y fin\nCombinar — une varios MP4 en uno\nExtracción de audio — exporta a MP3/M4A\nGenerador de GIF / WebM — GIF animado o WebM silencioso\nRotar — giros de 90/180/270°\nConversor de resolución — reduce a la altura que quieras\nEliminación de logotipos — borra logotipos de posición fija",
+          "Recortar — corta por tiempo de inicio y fin\nCombinar — une varios MP4 en uno\nExtracción de audio — exporta a MP3/M4A\nGenerador de GIF / WebM — GIF animado o WebM silencioso\nRotar — giros de 90/180/270°\nConversor de resolución — reduce a una altura personalizada\nEliminación de logotipos — borra logotipos de posición fija",
         bilibili:
           "Explora tus favoritos y tu historial de visualización y añade varios vídeos a la cola de una vez, abre enlaces de colecciones y series en una pantalla por lotes, y expande automáticamente los enlaces cortos de b23.tv.",
         autoupdate:
@@ -1005,7 +1005,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         hires:
           "Prise en charge Dolby Atmos et Hi-Res Lossless pour une expérience audio optimale.\nNécessite un abonnement Premium Bilibili.",
         localTools:
-          "Découpage — coupez par heure de début et de fin\nFusion — regroupe plusieurs MP4 en un seul\nExtraction audio — exportation en MP3/M4A\nGénérateur GIF / WebM — GIF animé ou WebM silencieux\nRotation — pivots de 90/180/270°\nConvertisseur de résolution — réduit à la hauteur voulue\nSuppression de logo — efface les logos à position fixe",
+          "Découpage — coupez par heure de début et de fin\nFusion — regroupe plusieurs MP4 en un seul\nExtraction audio — exportation en MP3/M4A\nGénérateur GIF / WebM — GIF animé ou WebM silencieux\nRotation — pivots de 90/180/270°\nConvertisseur de résolution — réduit à une hauteur personnalisée\nSuppression de logo — efface les logos à position fixe",
         bilibili:
           "Parcourez vos favoris et votre historique de visionnage et ajoutez plusieurs vidéos à la file en une fois, ouvrez les liens de collections et de séries dans un écran par lot, et développez automatiquement les liens courts b23.tv.",
         autoupdate:

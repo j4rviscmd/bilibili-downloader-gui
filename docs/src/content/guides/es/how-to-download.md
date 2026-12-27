@@ -103,7 +103,7 @@ Puedes alternar entre los métodos en cualquier momento.
 
 En el bangumi puedes elegir exactamente los episodios que quieres y descargarlos en lote. Los cursos multiparte funcionan igual. Ver la [guía de descarga por lotes de bangumi](/bilibili-downloader-gui/es/guides/download-bangumi-batch/).
 
-Las colecciones (合集) y las series (系列) funcionan igual: pega el enlace y se abre una pantalla por lotes donde eliges vídeos completos o partes sueltas con un único ajuste de calidad, subtítulos y carpeta. En las páginas de favoritos y de historial de visualización, selecciona varios vídeos (Ctrl+A / Cmd+A los selecciona todos) y añádelos a la cola de descarga de una vez. Por defecto, los vídeos de una colección o serie se guardan en una subcarpeta con su nombre.
+Las colecciones (合集) y las series (系列) funcionan igual: pega el enlace y se abre una pantalla por lotes donde eliges vídeos completos o partes sueltas con un único ajuste de calidad, subtítulos y carpeta. En las páginas de favoritos y de historial de visualización, selecciona varios vídeos (Ctrl+A / Cmd+A selecciona solo los vídeos cargados; desplázate antes para cargar el resto) y añádelos a la cola de descarga de una vez. Por defecto, los vídeos de una colección o serie se guardan en una subcarpeta con su nombre.
 
 ## Método 2: usar una herramienta online (Herramienta A–B)
 

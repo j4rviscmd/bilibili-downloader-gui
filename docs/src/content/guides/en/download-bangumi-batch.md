@@ -36,7 +36,7 @@ High quality (1080p and above) requires login via Firefox cookie or QR code. See
 The same batch flow covers user-made lists and your own library:
 
 - **Collections (合集) and series (系列)**: paste the link into the app and a batch screen lists its videos. Every video is selected at first; pick whole videos or single parts, set quality, subtitles, and folder once, and add them all to the queue. Part lists load only when you ask, so long lists open quickly
-- **Favorites and Watch History**: open the page, select several videos (Ctrl+A / Cmd+A selects all), and add them to the download queue in one go
+- **Favorites and Watch History**: open the page, scroll down to load the videos you want, select several videos (Ctrl+A / Cmd+A selects all loaded videos), and add them to the download queue in one go
 
 ## Combining with subtitles
 

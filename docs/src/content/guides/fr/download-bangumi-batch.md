@@ -36,7 +36,7 @@ La haute qualité (1080p et plus) exige une connexion par cookie Firefox ou code
 Le même flux par lot couvre les listes créées par les utilisateurs et votre propre bibliothèque :
 
 - **Collections (合集) et séries (系列)** : collez le lien et un écran par lot en liste les vidéos. Tout est sélectionné au départ ; choisissez des vidéos entières ou de simples parties, réglez qualité, sous-titres et dossier une seule fois, puis ajoutez le tout à la file. Les listes de parties ne se chargent qu'à la demande, donc les longues listes s'ouvrent vite
-- **Favoris et historique de visionnage** : ouvrez la page, sélectionnez plusieurs vidéos (Ctrl+A / Cmd+A pour tout sélectionner) et ajoutez-les à la file de téléchargement en une fois
+- **Favoris et historique de visionnage** : ouvrez la page, faites défiler pour charger les vidéos voulues, sélectionnez-en plusieurs (Ctrl+A / Cmd+A ne sélectionne que les vidéos chargées) et ajoutez-les à la file de téléchargement en une fois
 
 ## Combiner avec les sous-titres
 

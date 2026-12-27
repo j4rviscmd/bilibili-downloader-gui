@@ -104,7 +104,7 @@ You can switch between the methods at any time.
 
 For bangumi, you can pick exactly the episodes you want and download them in one batch. Multi-part courses work the same way. See the [bangumi batch download guide](/bilibili-downloader-gui/guides/download-bangumi-batch/) for the full walkthrough.
 
-Collections (合集) and series (系列) work the same way: paste the link and a batch screen opens where you pick whole videos or single parts with one quality, subtitle, and folder setting. On the Favorites and Watch History pages, select several videos (Ctrl+A / Cmd+A selects all) and add them to the download queue at once. By default, files from a collection or series are saved in a subfolder named after it.
+Collections (合集) and series (系列) work the same way: paste the link and a batch screen opens where you pick whole videos or single parts with one quality, subtitle, and folder setting. On the Favorites and Watch History pages, select several videos (Ctrl+A / Cmd+A selects all loaded videos — scroll down to load the rest first) and add them to the download queue at once. By default, files from a collection or series are saved in a subfolder named after it.
 
 ## Method 2: Use an online tool (Tool A–B)
 
