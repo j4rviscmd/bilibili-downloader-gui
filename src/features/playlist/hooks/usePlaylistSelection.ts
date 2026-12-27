@@ -95,8 +95,20 @@ export function usePlaylistSelection(
   )
 
   const togglePart = useCallback(
-    (bvid: string, page: number) => dispatch(togglePartAction({ bvid, page })),
-    [dispatch],
+    (bvid: string, page: number) => {
+      const video = playlist?.videos.find((v) => v.bvid === bvid)
+      dispatch(
+        togglePartAction({
+          bvid,
+          page,
+          materialize:
+            selection[bvid] === 'all' && video?.parts
+              ? video.parts.map((p) => p.page)
+              : undefined,
+        }),
+      )
+    },
+    [playlist, selection, dispatch],
   )
 
   const selectAll = useCallback(() => {

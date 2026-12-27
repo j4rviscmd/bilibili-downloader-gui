@@ -827,6 +827,29 @@ describe('enqueueBatch', () => {
     },
   )
 
+  it('skips a concrete page when a whole-video placeholder target is active', async () => {
+    await store.dispatch(enqueueBatch([{ ...batchItem('BVa', 1), page: null }]))
+    const part = queue().find((i) => i.kind === 'part')!
+    expect(part.target?.page).toBeNull()
+    const { added, skipped } = await store
+      .dispatch(enqueueBatch([batchItem('BVa', 1)]))
+      .unwrap()
+    expect({ added, skipped }).toEqual({ added: 0, skipped: 1 })
+    expect(queue().filter((i) => i.kind === 'parent')).toHaveLength(1)
+  })
+
+  it('requeues page 1 when the whole-video placeholder is settled', async () => {
+    await store.dispatch(enqueueBatch([{ ...batchItem('BVa', 1), page: null }]))
+    const part = queue().find((i) => i.kind === 'part')!
+    store.dispatch(
+      updateQueueStatus({ downloadId: part.downloadId, status: 'done' }),
+    )
+    const { added, skipped } = await store
+      .dispatch(enqueueBatch([batchItem('BVa', 1)]))
+      .unwrap()
+    expect({ added, skipped }).toEqual({ added: 1, skipped: 0 })
+  })
+
   it('dedups within the batch and reports counts', async () => {
     const { added, skipped } = await store
       .dispatch(

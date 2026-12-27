@@ -4,6 +4,7 @@ import {
   clearSelection,
   resetPlaylistUi,
   setBatch,
+  setVideoPages,
 } from '@/features/playlist/model/playlistSlice'
 import type { Playlist } from '@/features/playlist/types'
 import { videoApi } from '@/features/video/api/videoApi'
@@ -562,6 +563,55 @@ describe('PlaylistContent', () => {
     expect(store.getState().playlist.selection).toEqual({})
     expect(store.getState().playlist.batch.videoQuality).toBe('16')
     expect(screen.getByText('video.no_parts_selected')).toBeInTheDocument()
+  })
+
+  it('prunes selections for videos removed by a same-key refresh', async () => {
+    let calls = 0
+    let finishReload: (playlist: Playlist) => void = () => {}
+    mockInvoke.mockImplementation((command: string) => {
+      if (command !== 'fetch_playlist') {
+        return Promise.resolve(videoInfo(1))
+      }
+      calls += 1
+      return calls === 1
+        ? Promise.resolve(
+            playlistFixture([
+              { bvid: 'BV1', parts: 12 },
+              { bvid: 'BV2', parts: 12 },
+            ]),
+          )
+        : new Promise<Playlist>((resolve) => {
+            finishReload = resolve
+          })
+    })
+    const { user } = renderWithProviders(<PlaylistContent />, {
+      route: routeFor(PLAYLIST_URL),
+    })
+    await screen.findAllByTestId('playlist-video')
+    await waitFor(() =>
+      expect(store.getState().playlist.selection).toEqual({
+        BV1: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+        BV2: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      }),
+    )
+    act(() => {
+      store.dispatch(clearSelection())
+      store.dispatch(setVideoPages({ bvid: 'BV1', pages: [1, 2] }))
+    })
+
+    await user.click(screen.getByTestId('playlist-url-submit'))
+    await waitFor(() => expect(calls).toBe(2))
+    await act(async () => {
+      finishReload(
+        playlistFixture([
+          { bvid: 'BV1', parts: 12 },
+          { bvid: 'BV3', parts: 12 },
+        ]),
+      )
+    })
+    await screen.findByText('video BV3')
+
+    expect(store.getState().playlist.selection).toEqual({ BV1: [1, 2] })
   })
 
   it('retries a failed load when the same url is submitted again', async () => {

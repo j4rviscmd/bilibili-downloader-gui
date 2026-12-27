@@ -195,8 +195,9 @@ export function createQueueRunner(
       const resolved = item.payload ? null : await resolveTarget(item)
       const payload = resolved ? resolved[0] : item.payload
       if (!payload) return
-      const outputPath = await executor(payload, ids)
+      const exec = executor(payload, ids)
       if (resolved?.[1]) kick()
+      const outputPath = await exec
       dispatch(updateQueueItem({ downloadId: ids.downloadId, outputPath }))
       // Mark done on invoke resolve rather than waiting for the 'complete'
       // progress event, which can race the invoke response.
@@ -204,7 +205,10 @@ export function createQueueRunner(
         updateQueueStatus({ downloadId: ids.downloadId, status: 'done' }),
       )
     } catch (error) {
-      handlePartError(item, error)
+      const current = getStore()
+        .getState()
+        .queue.find((q) => q.downloadId === item.downloadId)
+      handlePartError(current ?? item, error)
     }
   }
 

@@ -12,6 +12,67 @@ import {
 import type { QueueTargetSettings } from '@/shared/queue'
 import { useTranslation } from 'react-i18next'
 
+const RESERVED_WINDOWS_STEMS: Record<string, true> = {
+  CON: true,
+  PRN: true,
+  AUX: true,
+  NUL: true,
+  COM1: true,
+  COM2: true,
+  COM3: true,
+  COM4: true,
+  COM5: true,
+  COM6: true,
+  COM7: true,
+  COM8: true,
+  COM9: true,
+  LPT1: true,
+  LPT2: true,
+  LPT3: true,
+  LPT4: true,
+  LPT5: true,
+  LPT6: true,
+  LPT7: true,
+  LPT8: true,
+  LPT9: true,
+}
+
+const FORBIDDEN_CHARS = /[\\/:*?"<>|]/
+const CONTROL_CHARS = /\p{Cc}/u
+const WHITESPACE_CHARS = /\p{White_Space}/u
+const TRIM_WHITESPACE = /^\p{White_Space}+|\p{White_Space}+$/gu
+
+export function sanitizeFolderName(name: string): string {
+  let collapsed = ''
+  let inSpace = false
+  for (const char of name) {
+    const replaced =
+      FORBIDDEN_CHARS.test(char) || CONTROL_CHARS.test(char) ? '-' : char
+    if (WHITESPACE_CHARS.test(replaced)) {
+      if (!inSpace) {
+        collapsed += ' '
+        inSpace = true
+      }
+    } else {
+      collapsed += replaced
+      inSpace = false
+    }
+  }
+  let out = [...collapsed.replace(TRIM_WHITESPACE, '')].slice(0, 100).join('')
+  while (out.endsWith('.') || out.endsWith(' ')) out = out.slice(0, -1)
+  if (out === '') return '_playlist'
+  const stem = out.split('.')[0].replace(/[a-z]/g, (ch) => ch.toUpperCase())
+  if (RESERVED_WINDOWS_STEMS[stem]) out = `_${out}`
+  return out
+}
+
+export function shownOutputPath(base: string, subdir: string | null): string {
+  if (!subdir) return base
+  const separator = base.includes('\\') ? '\\' : '/'
+  const needsSeparator = base !== '' && !/[\\/]$/.test(base)
+  return `${base}${needsSeparator ? separator : ''}${sanitizeFolderName(subdir)}`
+}
+
 export function PlaylistBatchSettings({
   fileCount,
   allSelected,
@@ -35,11 +96,7 @@ export function PlaylistBatchSettings({
 }) {
   const { t } = useTranslation()
   const base = value.outputDir ?? baseDir
-  const separator = base.includes('\\') ? '\\' : '/'
-  const needsSeparator = base !== '' && !/[\\/]$/.test(base)
-  const shownPath = value.outputSubdir
-    ? `${base}${needsSeparator ? separator : ''}${value.outputSubdir}`
-    : base
+  const shownPath = shownOutputPath(base, value.outputSubdir)
 
   return (
     <BatchSettingsShell

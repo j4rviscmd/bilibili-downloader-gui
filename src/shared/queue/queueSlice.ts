@@ -381,9 +381,13 @@ export const enqueueBatch = createAsyncThunk<
 
   const fresh: BatchQueueItem[] = []
   for (const item of items) {
-    const key = `${item.videoId}\u0000${item.page}`
-    if (active.has(key)) continue
-    active.add(key)
+    if (
+      item.page === null
+        ? active.has(`${item.videoId}\u0000*`)
+        : isPartActive(active, item.videoId, item.page)
+    )
+      continue
+    active.add(`${item.videoId}\u0000${item.page}`)
     fresh.push(item)
   }
   if (fresh.length > 0) dispatch(targetsEnqueued(fresh))

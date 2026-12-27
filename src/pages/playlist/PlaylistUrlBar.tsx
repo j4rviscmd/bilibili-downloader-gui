@@ -3,7 +3,7 @@ import { buildVideoFormSchema1 } from '@/features/video/lib/formSchema'
 import { extractContentId } from '@/features/video/lib/utils'
 import { extractPlaylistRef } from '@/shared/lib/playlistUrl'
 import { Link2, Loader2, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 const isShortUrl = (url: string) => {
@@ -16,10 +16,12 @@ const isShortUrl = (url: string) => {
 
 export function PlaylistUrlBar({
   initialUrl,
+  active,
   onOpenPlaylist,
   onOpenVideo,
 }: {
   initialUrl: string | null
+  active: boolean
   onOpenPlaylist: (url: string) => void
   onOpenVideo: (url: string) => void
 }) {
@@ -27,6 +29,8 @@ export function PlaylistUrlBar({
   const [value, setValue] = useState(initialUrl ?? '')
   const [error, setError] = useState<string | null>(null)
   const [expanding, setExpanding] = useState(false)
+  const activeRef = useRef(active)
+  activeRef.current = active
 
   useEffect(() => {
     setValue(initialUrl ?? '')
@@ -54,6 +58,7 @@ export function PlaylistUrlBar({
         setExpanding(false)
       }
     }
+    if (!activeRef.current) return
     if (extractPlaylistRef(resolved)) onOpenPlaylist(resolved)
     else if (extractContentId(resolved)) onOpenVideo(resolved)
     else setError(t('validation.video.url.format'))

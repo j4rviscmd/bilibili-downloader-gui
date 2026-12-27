@@ -1,6 +1,7 @@
 import { useAppDispatch } from '@/app/store'
 import {
   ensurePlaylistParts,
+  pruneSelection,
   resetPlaylistUi,
   setBatch,
   toggleExpanded,
@@ -90,6 +91,11 @@ export function PlaylistContent() {
       }),
     )
   }, [dispatch, playlistKey, playlistTitle, playlist?.videos])
+
+  useEffect(() => {
+    if (!playlist || lastResetKeyRef.current !== playlistKey) return
+    dispatch(pruneSelection(playlist.videos.map((v) => v.bvid)))
+  }, [dispatch, playlist, playlistKey])
 
   const openPlaylist = useCallback(
     (url: string) => {
@@ -249,6 +255,7 @@ export function PlaylistContent() {
     >
       <PlaylistUrlBar
         initialUrl={urlParam}
+        active={active}
         onOpenPlaylist={openPlaylist}
         onOpenVideo={openVideo}
       />

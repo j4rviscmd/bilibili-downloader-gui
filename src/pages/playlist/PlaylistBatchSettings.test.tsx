@@ -4,7 +4,10 @@ import { platform } from '@tauri-apps/plugin-os'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-import PlaylistBatchSettings from './PlaylistBatchSettings'
+import PlaylistBatchSettings, {
+  sanitizeFolderName,
+  shownOutputPath,
+} from './PlaylistBatchSettings'
 
 const defaults = (): QueueTargetSettings => ({
   videoQuality: null,
@@ -156,5 +159,41 @@ describe('PlaylistBatchSettings', () => {
     ).toHaveTextContent('720p')
     fireEvent.click(screen.getByText('search.output_dir_reset'))
     expect(onChange).toHaveBeenCalledWith({ outputDir: null })
+  })
+})
+
+describe('sanitizeFolderName', () => {
+  it('replaces forbidden and control characters and collapses whitespace', () => {
+    expect(sanitizeFolderName('a/b:c*d?e"f<g>h|i')).toBe('a-b-c-d-e-f-g-h-i')
+    expect(sanitizeFolderName('a\tb\nc')).toBe('a-b-c')
+    expect(sanitizeFolderName('a   b')).toBe('a b')
+    expect(sanitizeFolderName('合集·拾枝杂谈')).toBe('合集·拾枝杂谈')
+  })
+
+  it('trims, strips trailing dots, and prefixes reserved device names', () => {
+    expect(sanitizeFolderName('  name..  ')).toBe('name')
+    expect(sanitizeFolderName(' lpt1. ')).toBe('_lpt1')
+    expect(sanitizeFolderName('CON')).toBe('_CON')
+    expect(sanitizeFolderName('CON.txt')).toBe('_CON.txt')
+    expect(sanitizeFolderName('com1')).toBe('_com1')
+    expect(sanitizeFolderName('COM10')).toBe('COM10')
+    expect(sanitizeFolderName('console')).toBe('console')
+  })
+
+  it('falls back to _playlist and caps the length at 100', () => {
+    expect(sanitizeFolderName('')).toBe('_playlist')
+    expect(sanitizeFolderName('   ')).toBe('_playlist')
+    expect(sanitizeFolderName('...')).toBe('_playlist')
+    expect(sanitizeFolderName('あ'.repeat(120))).toHaveLength(100)
+    expect(sanitizeFolderName(`${'a'.repeat(99)}.x`)).toBe('a'.repeat(99))
+  })
+})
+
+describe('shownOutputPath', () => {
+  it('appends the sanitized subfolder and keeps the base when disabled', () => {
+    expect(shownOutputPath('D:/downloads', 'A/B')).toBe('D:/downloads/A-B')
+    expect(shownOutputPath('D:\\downloads', 'A/B')).toBe('D:\\downloads\\A-B')
+    expect(shownOutputPath('D:/downloads/', 'A/B')).toBe('D:/downloads/A-B')
+    expect(shownOutputPath('D:/downloads', null)).toBe('D:/downloads')
   })
 })

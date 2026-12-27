@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import {
   clearSelection,
+  pruneSelection,
   resetPlaylistUi,
   setBatch,
   setPartsStatus,
@@ -80,6 +81,27 @@ describe('playlistSlice', () => {
       BV1: [1, 2],
       BV2: 'all',
     })
+  })
+
+  it('resetPlaylistUi bumps the generation counter', () => {
+    const before = store.getState().playlist.generation
+    store.dispatch(resetPlaylistUi({ outputSubdir: null }))
+    expect(store.getState().playlist.generation).toBe(before + 1)
+  })
+
+  it('togglePart materializes an all selection from known parts before toggling', () => {
+    store.dispatch(setVideoPages({ bvid: 'BV1', pages: 'all' }))
+    store.dispatch(togglePart({ bvid: 'BV1', page: 2, materialize: [3, 1, 2] }))
+    expect(store.getState().playlist.selection.BV1).toEqual([1, 3])
+  })
+
+  it('pruneSelection drops videos absent from the refreshed playlist', () => {
+    store.dispatch(setBatch({ videoQuality: '16' }))
+    store.dispatch(setVideoPages({ bvid: 'BV1', pages: [1] }))
+    store.dispatch(setVideoPages({ bvid: 'BV2', pages: 'all' }))
+    store.dispatch(pruneSelection(['BV2', 'BV3']))
+    expect(store.getState().playlist.selection).toEqual({ BV2: 'all' })
+    expect(store.getState().playlist.batch.videoQuality).toBe('16')
   })
 
   it('resetPlaylistUi clears UI state and seeds the batch subfolder', () => {

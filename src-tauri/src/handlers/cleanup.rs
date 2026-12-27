@@ -160,8 +160,10 @@ fn cleanup_part_in_dir(dir: &Path) -> CleanupResult {
             dirs.extend(
                 entries
                     .flatten()
-                    .map(|entry| entry.path())
-                    .filter(|p| p.is_dir()),
+                    // DirEntry::file_type() does not follow symlinks, so
+                    // link targets outside the output dir are not swept.
+                    .filter(|entry| entry.file_type().is_ok_and(|t| t.is_dir()))
+                    .map(|entry| entry.path()),
             );
         }
         Err(e) => {
@@ -317,15 +319,7 @@ fn is_media_temp(path: &Path) -> bool {
 /// Output staging files written next to the final download
 /// (`video.part.mp4`).
 fn is_part_file(path: &Path) -> bool {
-    match path.file_name().and_then(|n| n.to_str()) {
-        Some(name) => {
-            // Pattern: "{stem}.part.{ext}" — require the real extension
-            // so arbitrary user files containing ".part" in the middle
-            // of a stem-less name are not swept.
-            name.contains(".part.") && path.extension().is_some()
-        }
-        None => false,
-    }
+    final_from_part(path).is_some()
 }
 
 /// Checks if a file is a temp download file.
@@ -407,6 +401,11 @@ mod tests {
         assert!(is_part_file(Path::new("a (1).part.mp4")));
         assert!(!is_part_file(Path::new("video.mp4")));
         assert!(!is_part_file(Path::new("just part")));
+        // Finished multi-part files share the ".part." substring but are
+        // not the exact staging shape part_path writes.
+        assert!(!is_part_file(Path::new("movie.part.1.mp4")));
+        assert!(!is_part_file(Path::new("archive.part.2.rar")));
+        assert!(!is_part_file(Path::new("my.part.notes.txt")));
     }
 
     // ---- flock-based orphan rules (fs, tempfile) ----
@@ -666,6 +665,52 @@ mod tests {
         assert!(!staging.exists());
         assert!(!sidecar.exists());
         assert!(finished.exists());
+    }
+    #[test]
+    fn sweep_keeps_finished_multi_part_files_in_subfolders() {
+        let dir = tempfile::tempdir().unwrap();
+        let sub = dir.path().join("Clips");
+        fs::create_dir_all(&sub).unwrap();
+        let finished = sub.join("movie.part.1.mp4");
+        fs::write(&finished, b"done").unwrap();
+        let staging = sub.join("video.part.mp4");
+        fs::write(&staging, b"partial").unwrap();
+
+        let result = cleanup_part_in_dir(dir.path());
+
+        assert_eq!(result.deleted_count, 1, "only the staging file goes");
+        assert!(finished.exists(), "finished file must survive the sweep");
+        assert!(!staging.exists());
+    }
+
+    #[test]
+    fn symlinked_subdirectories_are_not_traversed() {
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("video.part.mp4");
+        fs::write(&staging, b"partial").unwrap();
+        let external = tempfile::tempdir().unwrap();
+        fs::write(external.path().join("outside.part.mp4"), b"partial").unwrap();
+
+        let link = dir.path().join("link");
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(external.path(), &link).is_ok();
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_dir(external.path(), &link).is_ok();
+        if !linked {
+            return;
+        }
+
+        let result = cleanup_part_in_dir(dir.path());
+
+        assert_eq!(
+            result.deleted_count, 1,
+            "only the staging in the output dir itself goes"
+        );
+        assert!(
+            external.path().join("outside.part.mp4").exists(),
+            "files behind the link must survive"
+        );
+        assert!(!staging.exists());
     }
 
     #[test]

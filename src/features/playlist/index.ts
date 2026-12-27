@@ -9,6 +9,7 @@ export {
   clearSelection,
   ensurePlaylistParts,
   default as playlistReducer,
+  pruneSelection,
   resetPlaylistUi,
   setBatch,
   setPartsStatus,

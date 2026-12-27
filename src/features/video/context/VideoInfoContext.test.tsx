@@ -207,6 +207,28 @@ describe('onValid1', () => {
     expect(store.getState().input.url).toBe(urlBefore)
     expect(mockInvoke).toHaveBeenCalledTimes(1)
   })
+  it('does not navigate when search is inactive at resolution time', async () => {
+    renderWithProviders(
+      <>
+        <VideoInfoProvider>
+          <Probe />
+        </VideoInfoProvider>
+        <LocationProbe />
+      </>,
+      { route: '/settings' },
+    )
+
+    let ok = true
+    await act(async () => {
+      ok = await ctx.onValid1(
+        'https://space.bilibili.com/37737161/lists?sid=587216',
+      )
+    })
+
+    expect(ok).toBe(false)
+    expect(screen.getByTestId('location')).toHaveTextContent('/settings')
+    expect(mockInvoke).not.toHaveBeenCalled()
+  })
 
   it('fetches a video URL and initializes part inputs with only page 1 selected', async () => {
     renderProvider()

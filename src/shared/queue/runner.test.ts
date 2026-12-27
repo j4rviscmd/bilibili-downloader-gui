@@ -757,6 +757,56 @@ describe('createQueueRunner', () => {
     expect(second.status).toBe('done')
   })
 
+  it('reports the expanded row (not the placeholder) when an expanded part fails', async () => {
+    store.dispatch(
+      enqueueBatch([
+        { videoId: 'BVa', page: 1, cid: null, title: 'B', thumbnailUrl: null },
+      ]) as never,
+    )
+    await enqueueWholeVideo()
+    const resolver = vi.fn<PartResolver>(async (target) =>
+      target.page === null
+        ? { parts: [1, 2].map(resolvedPart) }
+        : { cid: 1, title: 'B', thumbnailUrl: null, payload: payload(1) },
+    )
+    createQueueRunner(
+      async () => {
+        throw new Error('boom')
+      },
+      asRunnerStore,
+      resolver,
+    ).start()
+    await settle()
+
+    const descriptions = vi
+      .mocked(toast.error)
+      .mock.calls.map((call) => String(call[1]?.description))
+    // Page 1 was already active elsewhere, so expansion made page 2 the
+    // first payload — the toast must not show the placeholder's null page.
+    expect(descriptions.some((d) => d.includes('"page":2'))).toBe(true)
+    expect(descriptions.some((d) => d.includes('"page":0'))).toBe(false)
+  })
+
+  it('kicks immediately after expansion so the second slot fills before the first part completes', async () => {
+    await enqueueWholeVideo()
+    const started: number[] = []
+    const gates = new Map<number, Gate>()
+    const resolver = vi.fn<PartResolver>(async () => ({
+      parts: [1, 2, 3].map(resolvedPart),
+    }))
+    setCap(2)
+    createQueueRunner(
+      gatedExecutor(started, gates),
+      asRunnerStore,
+      resolver,
+    ).start()
+    await settle()
+
+    expect(started).toEqual([1, 2])
+    gates.get(1)?.resolve()
+    await vi.waitFor(() => expect(started).toEqual([1, 2, 3]))
+  })
+
   it('does not execute a part cancelled while resolving', async () => {
     store.dispatch(
       enqueueBatch([

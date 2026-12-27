@@ -38,7 +38,7 @@ import {
   useState,
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import type { Input, Video } from '../types'
 
 /**
@@ -150,6 +150,7 @@ type VideoInfoProviderProps = {
 export function VideoInfoProvider({ children }: VideoInfoProviderProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const progress = useSelector((state) => state.progress)
   const video = useSelector((state) => state.video)
   const input = useSelector((state) => state.input)
@@ -245,10 +246,12 @@ export function VideoInfoProvider({ children }: VideoInfoProviderProps) {
       // dedicated /playlist page instead, leaving the video store untouched
       // (issue #1065).
       if (extractPlaylistRef(url)) {
-        navigate({
-          pathname: '/playlist',
-          search: `?url=${encodeURIComponent(url)}`,
-        })
+        if (pathname === '/search') {
+          navigate({
+            pathname: '/playlist',
+            search: `?url=${encodeURIComponent(url)}`,
+          })
+        }
         return false
       }
 
@@ -324,7 +327,7 @@ export function VideoInfoProvider({ children }: VideoInfoProviderProps) {
       }
       return false
     },
-    [t, initInputsForVideo, triggerFetch, triggerFetchBangumi],
+    [t, initInputsForVideo, triggerFetch, triggerFetchBangumi, pathname],
   )
 
   /**

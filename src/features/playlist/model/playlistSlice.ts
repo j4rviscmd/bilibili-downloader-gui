@@ -20,6 +20,7 @@ export type PlaylistUiState = {
   selection: Record<string, PlaylistPages>
   partsStatus: Record<string, PlaylistPartsStatus>
   batch: QueueTargetSettings
+  generation: number
 }
 
 const initialState: PlaylistUiState = {
@@ -27,6 +28,7 @@ const initialState: PlaylistUiState = {
   showAll: [],
   selection: {},
   partsStatus: {},
+  generation: 0,
   batch: {
     videoQuality: null,
     audioQuality: null,
@@ -47,6 +49,7 @@ export const ensurePlaylistParts = createAsyncThunk<
 >(
   'playlist/ensurePlaylistParts',
   async ({ ref, bvid }, { getState, dispatch }) => {
+    const generation = getState().playlist.generation
     const cached =
       playlistApi.endpoints.fetchPlaylist.select(ref)(getState()).data
     const video = cached?.videos.find((v) => v.bvid === bvid)
@@ -71,6 +74,7 @@ export const ensurePlaylistParts = createAsyncThunk<
           target.partCount = info.parts.length
         }),
       )
+      if (getState().playlist.generation !== generation) return null
       dispatch(playlistSlice.actions.setPartsStatus({ bvid, status: 'idle' }))
       const pages = info.parts.map((p) => p.page)
       if (getState().playlist.selection[bvid] === 'all') {
@@ -78,6 +82,7 @@ export const ensurePlaylistParts = createAsyncThunk<
       }
       return pages
     } catch {
+      if (getState().playlist.generation !== generation) return null
       dispatch(playlistSlice.actions.setPartsStatus({ bvid, status: 'error' }))
       return null
     }
@@ -100,11 +105,22 @@ export const playlistSlice = createSlice({
         ? state.showAll.filter((b) => b !== bvid)
         : [...state.showAll, bvid]
     },
-    togglePart(state, action: PayloadAction<{ bvid: string; page: number }>) {
-      const { bvid, page } = action.payload
+    togglePart(
+      state,
+      action: PayloadAction<{
+        bvid: string
+        page: number
+        materialize?: number[]
+      }>,
+    ) {
+      const { bvid, page, materialize } = action.payload
       const current = state.selection[bvid]
-      if (current === 'all') return
-      const pages = current ?? []
+      if (current === 'all') {
+        if (!materialize) return
+        state.selection[bvid] = [...materialize].sort((a, b) => a - b)
+      }
+      const pages =
+        state.selection[bvid] === 'all' ? [] : (state.selection[bvid] ?? [])
       state.selection[bvid] = pages.includes(page)
         ? pages.filter((p) => p !== page)
         : [...pages, page].sort((a, b) => a - b)
@@ -135,8 +151,14 @@ export const playlistSlice = createSlice({
     setBatch(state, action: PayloadAction<Partial<QueueTargetSettings>>) {
       state.batch = { ...state.batch, ...action.payload }
     },
+    pruneSelection(state, action: PayloadAction<readonly string[]>) {
+      const keep = new Set(action.payload)
+      for (const bvid of Object.keys(state.selection)) {
+        if (!keep.has(bvid)) delete state.selection[bvid]
+      }
+    },
     resetPlaylistUi(
-      _state,
+      state,
       action: PayloadAction<{
         outputSubdir: string | null
         videos?: readonly {
@@ -147,6 +169,7 @@ export const playlistSlice = createSlice({
     ) {
       return {
         ...initialState,
+        generation: state.generation + 1,
         selection: Object.fromEntries(
           (action.payload.videos ?? []).map(
             (video) =>
@@ -170,6 +193,7 @@ export const {
   clearSelection,
   setPartsStatus,
   setBatch,
+  pruneSelection,
   resetPlaylistUi,
 } = playlistSlice.actions
 

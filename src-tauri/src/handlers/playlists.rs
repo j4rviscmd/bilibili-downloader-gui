@@ -27,14 +27,12 @@ pub async fn fetch_playlist(app: &AppHandle, playlist: PlaylistRef) -> Result<Pl
     fetch_playlist_via(&api, &playlist).await
 }
 
-async fn video_in_season(api: &BiliApi, bvid: &str, season_id: i64) -> bool {
-    match fetch_wbi_view(api, bvid).await {
-        Ok(body) => body
-            .data
-            .and_then(|data| data.ugc_season)
-            .is_some_and(|season| season.id == season_id),
-        Err(_) => false,
-    }
+async fn video_in_season(api: &BiliApi, bvid: &str, season_id: i64) -> Result<bool, String> {
+    let body = fetch_wbi_view(api, bvid).await?;
+    Ok(body
+        .data
+        .and_then(|data| data.ugc_season)
+        .is_some_and(|season| season.id == season_id))
 }
 
 async fn fetch_playlist_via(api: &BiliApi, playlist: &PlaylistRef) -> Result<Playlist, String> {
@@ -46,20 +44,32 @@ async fn fetch_playlist_via(api: &BiliApi, playlist: &PlaylistRef) -> Result<Pla
     let series_meta = match playlist.kind.as_str() {
         "season" => None,
         "series" => Some(fetch_series_meta(api, playlist.id).await?),
-        _ => match (playlist.mid, playlist.bvid.as_deref()) {
-            (Some(mid), _) => match fetch_series_meta(api, playlist.id).await {
-                Ok(meta) if mid == meta.mid => Some(meta),
-                Ok(_) => None,
-                Err(err) if err.contains("ERR::PLAYLIST_NOT_FOUND") => None,
-                Err(err) => return Err(err),
-            },
-            (None, Some(bvid)) if video_in_season(api, bvid, playlist.id).await => None,
-            _ => match fetch_series_meta(api, playlist.id).await {
-                Ok(meta) => Some(meta),
-                Err(err) if err.contains("ERR::PLAYLIST_NOT_FOUND") => None,
-                Err(err) => return Err(err),
-            },
-        },
+        _ => {
+            let season_member = match (playlist.mid, playlist.bvid.as_deref()) {
+                (None, Some(bvid)) => match video_in_season(api, bvid, playlist.id).await {
+                    Ok(member) => member,
+                    // Deleted/unavailable anchor video (-404) is a
+                    // non-member; transient lookup failures propagate.
+                    Err(err) if err.contains("ERR::VIDEO_NOT_FOUND") => false,
+                    Err(err) => return Err(err),
+                },
+                _ => false,
+            };
+            match (playlist.mid, playlist.bvid.as_deref(), season_member) {
+                (Some(mid), _, _) => match fetch_series_meta(api, playlist.id).await {
+                    Ok(meta) if mid == meta.mid => Some(meta),
+                    Ok(_) => None,
+                    Err(err) if err.contains("ERR::PLAYLIST_NOT_FOUND") => None,
+                    Err(err) => return Err(err),
+                },
+                (_, _, true) => None,
+                (_, _, false) => match fetch_series_meta(api, playlist.id).await {
+                    Ok(meta) => Some(meta),
+                    Err(err) if err.contains("ERR::PLAYLIST_NOT_FOUND") => None,
+                    Err(err) => return Err(err),
+                },
+            }
+        }
     };
 
     match series_meta {
@@ -639,7 +649,7 @@ mod tests {
             .and(path("/x/web-interface/wbi/view"))
             .and(query_param("bvid", "BVs1"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "code": 0, "message": "0", "data": { "bvid": "BVs1", "title": "s1" }
+                "code": 0, "message": "0", "data": { "bvid": "BVs1", "title": "s1", "pic": "p", "cid": 21 }
             })))
             .mount(&server)
             .await;
@@ -659,6 +669,83 @@ mod tests {
         assert_eq!(p.videos.len(), 1);
     }
 
+    #[tokio::test]
+    async fn auto_propagates_transient_anchor_video_lookup_failures() {
+        let server = MockServer::start().await;
+        mount_common(&server).await;
+        Mock::given(method("GET"))
+            .and(path("/x/series/series"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(series_body(0)))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/x/web-interface/wbi/view"))
+            .and(query_param("bvid", "BVs1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": -352, "message": "risk control", "data": null
+            })))
+            .mount(&server)
+            .await;
+
+        let err = fetch_playlist_via(
+            &api_at(&server.uri(), "SESSDATA=x"),
+            &PlaylistRef {
+                kind: "auto".into(),
+                id: 534501,
+                mid: None,
+                bvid: Some("BVs1".into()),
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err, "ERR::API_ERROR");
+    }
+
+    #[tokio::test]
+    async fn auto_falls_back_to_series_when_anchor_video_is_gone() {
+        let server = MockServer::start().await;
+        mount_common(&server).await;
+        Mock::given(method("GET"))
+            .and(path("/x/series/series"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(series_body(0)))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/x/series/archives"))
+            .and(query_param("series_id", "534501"))
+            .and(query_param("mid", "39665558"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "message": "0",
+                "data": {
+                    "archives": [archive("BVs1", "s1")],
+                    "page": { "num": 1, "size": 100, "total": 1 }
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/x/web-interface/wbi/view"))
+            .and(query_param("bvid", "BVs1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": -404, "message": "gone", "data": null
+            })))
+            .mount(&server)
+            .await;
+
+        let p = fetch_playlist_via(
+            &api_at(&server.uri(), "SESSDATA=x"),
+            &PlaylistRef {
+                kind: "auto".into(),
+                id: 534501,
+                mid: None,
+                bvid: Some("BVs1".into()),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(p.kind, "series");
+        assert_eq!(p.videos.len(), 1);
+    }
     #[tokio::test]
     async fn fetch_playlist_works_logged_out() {
         let server = MockServer::start().await;

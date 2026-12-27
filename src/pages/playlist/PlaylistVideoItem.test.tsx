@@ -72,6 +72,15 @@ describe('PlaylistVideoItem', () => {
     expect(handlers.onTogglePart).toHaveBeenCalledWith('BV1', 2)
   })
 
+  it('keeps the part checkbox focusable and toggles through one click path', () => {
+    const handlers = renderItem({}, { expanded: true })
+    const checkbox = screen.getByRole('checkbox', { name: 'P2 Part 2' })
+    expect(checkbox).not.toHaveAttribute('tabindex', '-1')
+    fireEvent.click(checkbox)
+    expect(handlers.onTogglePart).toHaveBeenCalledTimes(1)
+    expect(handlers.onTogglePart).toHaveBeenCalledWith('BV1', 2)
+  })
+
   it('marks a partially selected video as indeterminate', () => {
     renderItem({}, { selectedPages: new Set([1]) })
     expect(screen.getByTestId('batch-select')).toHaveAttribute(

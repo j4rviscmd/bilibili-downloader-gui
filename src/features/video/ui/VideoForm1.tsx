@@ -4,6 +4,7 @@ import {
   buildVideoFormSchema1,
   formSchema1,
 } from '@/features/video/lib/formSchema'
+import { extractPlaylistRef } from '@/shared/lib/playlistUrl'
 import {
   Form,
   FormControl,
@@ -74,6 +75,7 @@ function VideoForm1({
 
   /** Records a fetched URL in both the state (render) and the ref (guards). */
   const markFetched = useCallback((url: string) => {
+    if (extractPlaylistRef(url)) return
     lastFetchedUrlRef.current = url
     setLastFetchedUrl(url)
   }, [])
@@ -94,19 +96,29 @@ function VideoForm1({
   }, [form, input.url])
 
   // Why: submitting a playlist link routes to /playlist without committing
-  // it to the input store (VideoInfoContext.onValid1), so the typed text can
-  // diverge from input.url; on re-activation the field snaps back to the
-  // stored URL — unless the user is mid-edit (focus on the url field)
-  // (issue #1065).
+  // it to the input store (VideoInfoContext.onValid1), leaving that URL in
+  // the field as the only legitimate divergence from input.url; on
+  // re-activation the field snaps back to the stored URL — unless the user
+  // is mid-edit (focus on the url field). Any other divergence is
+  // unfinished input and survives navigation (issue #1065).
   const { pathname } = useLocation()
   useEffect(() => {
     if (pathname !== '/search' || document.activeElement?.id === 'url') return
     const current = form.getValues('url').trim()
     const stored = input.url.trim()
-    if (current !== stored) {
+    if (current !== stored && extractPlaylistRef(current)) {
       form.setValue('url', stored, { shouldValidate: false })
     }
   }, [pathname, form, input.url])
+
+  const isSearchActiveRef = useRef(pathname === '/search')
+  useEffect(() => {
+    isSearchActiveRef.current = pathname === '/search'
+    if (pathname !== '/search') {
+      clearTimeout(debounceRef.current ?? undefined)
+      debounceRef.current = null
+    }
+  }, [pathname])
 
   /** Returns true if the URL is a b23.tv short URL. */
   const isShortUrl = useCallback((url: string): boolean => {
@@ -130,6 +142,7 @@ function VideoForm1({
 
       try {
         const expandedUrl = await expandShortUrl(url)
+        if (!isSearchActiveRef.current) return
         // Update form value with expanded URL
         form.setValue('url', expandedUrl, { shouldValidate: true })
         // Trigger video info fetch with expanded URL
@@ -297,6 +310,7 @@ function VideoForm1({
       }
 
       debounceRef.current = setTimeout(() => {
+        if (!isSearchActiveRef.current) return
         if (isShortUrl(value)) {
           void handleExpandShortUrl(value)
         } else {

@@ -169,7 +169,6 @@ export function PlaylistVideoItem({
               >
                 <Checkbox
                   checked={on}
-                  tabIndex={-1}
                   aria-label={`P${part.page} ${part.title}`}
                 />
                 <span className="text-muted-foreground w-9 text-xs font-semibold tabular-nums">

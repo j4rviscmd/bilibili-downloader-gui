@@ -1,25 +1,36 @@
+import { store } from '@/app/store'
 import { expandShortUrl } from '@/features/video/api/expandShortUrl'
 import { renderWithProviders } from '@/test/test-utils'
 import { act, fireEvent, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { Provider } from 'react-redux'
+import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { PlaylistUrlBar } from './PlaylistUrlBar'
+
+const wrap = (ui: ReactNode) => (
+  <Provider store={store}>
+    <MemoryRouter>{ui}</MemoryRouter>
+  </Provider>
+)
 
 vi.mock('@/features/video/api/expandShortUrl', () => ({
   expandShortUrl: vi.fn(),
 }))
 
-function renderBar(initialUrl: string | null = null) {
+function renderBar(initialUrl: string | null = null, active = true) {
   const onOpenPlaylist = vi.fn()
   const onOpenVideo = vi.fn()
-  renderWithProviders(
+  const rendered = renderWithProviders(
     <PlaylistUrlBar
       initialUrl={initialUrl}
+      active={active}
       onOpenPlaylist={onOpenPlaylist}
       onOpenVideo={onOpenVideo}
     />,
   )
-  return { onOpenPlaylist, onOpenVideo }
+  return { onOpenPlaylist, onOpenVideo, rerender: rendered.rerender }
 }
 
 const submit = (value: string) => {
@@ -96,5 +107,32 @@ describe('PlaylistUrlBar', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument()
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'x' } })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('drops a resolved short link once the playlist page is inactive', async () => {
+    let resolve!: (url: string) => void
+    vi.mocked(expandShortUrl).mockImplementation(
+      () =>
+        new Promise<string>((res) => {
+          resolve = res
+        }),
+    )
+    const { onOpenPlaylist, onOpenVideo, rerender } = renderBar()
+    submit('https://b23.tv/abc123')
+    rerender(
+      wrap(
+        <PlaylistUrlBar
+          initialUrl={null}
+          active={false}
+          onOpenPlaylist={onOpenPlaylist}
+          onOpenVideo={onOpenVideo}
+        />,
+      ),
+    )
+    await act(async () => {
+      resolve('https://www.bilibili.com/video/BV11V4y1s7zi')
+    })
+    expect(onOpenPlaylist).not.toHaveBeenCalled()
+    expect(onOpenVideo).not.toHaveBeenCalled()
   })
 })

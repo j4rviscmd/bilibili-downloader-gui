@@ -7,8 +7,22 @@ import { mockInvoke, renderHookWithStore } from '@/test/test-utils'
 import { act, fireEvent } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ensurePlaylistParts, resetPlaylistUi } from '../model/playlistSlice'
+import {
+  ensurePlaylistParts,
+  resetPlaylistUi,
+  setVideoPages,
+} from '../model/playlistSlice'
 import { usePlaylistSelection } from './usePlaylistSelection'
+// Manual deferred: tsconfig lib < es2024 has no Promise.withResolvers.
+function deferredVideo() {
+  let resolve!: (v: Video) => void
+  let reject!: (e: unknown) => void
+  const promise = new Promise<Video>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
 
 const ref = { kind: 'auto' as const, id: 587216, mid: 37737161 }
 
@@ -211,6 +225,76 @@ describe('usePlaylistSelection', () => {
     expect(mockInvoke).toHaveBeenCalledTimes(2)
     expect(store.getState().playlist.partsStatus).toEqual({})
     expect(storedSelection()).toEqual({})
+  })
+
+  it('togglePart materializes a whole-video selection once parts are known', async () => {
+    await seed(playlistFixture(1, [1, 2]))
+    const { result } = renderSelection()
+    act(() => {
+      store.dispatch(setVideoPages({ bvid: 'BV1', pages: 'all' }))
+    })
+
+    act(() => result.current.togglePart('BV1', 1))
+
+    expect(storedSelection()).toEqual({ BV1: [2] })
+    expect(result.current.selectedFileCount).toBe(1)
+  })
+
+  it('togglePart leaves a whole-video selection alone while parts are unknown', async () => {
+    await seed(playlistFixture(1))
+    const { result } = renderSelection()
+    act(() => {
+      store.dispatch(setVideoPages({ bvid: 'BV1', pages: 'all' }))
+    })
+
+    act(() => result.current.togglePart('BV1', 1))
+
+    expect(storedSelection()).toEqual({ BV1: 'all' })
+  })
+
+  it('ignores a stale parts fetch that succeeds after the playlist changed', async () => {
+    await seed(playlistFixture(1))
+    const { promise, resolve } = deferredVideo()
+    mockInvoke.mockImplementation(() => promise)
+    const thunk = store.dispatch(ensurePlaylistParts({ ref, bvid: 'BV1' }))
+    store.dispatch(
+      resetPlaylistUi({
+        outputSubdir: null,
+        videos: [{ bvid: 'BV1', parts: null }],
+      }),
+    )
+
+    await act(async () => {
+      resolve(videoFixture(3))
+      await thunk.unwrap()
+    })
+
+    expect(store.getState().playlist.partsStatus).toEqual({})
+    expect(storedSelection()).toEqual({ BV1: 'all' })
+    const cached = playlistApi.endpoints.fetchPlaylist.select(ref)(
+      store.getState(),
+    ).data
+    expect(cached?.videos[0]?.parts).toHaveLength(3)
+  })
+
+  it('ignores a stale parts fetch that fails after the playlist changed', async () => {
+    await seed(playlistFixture(1))
+    const { promise, reject } = deferredVideo()
+    mockInvoke.mockImplementation(() => promise)
+    const thunk = store.dispatch(ensurePlaylistParts({ ref, bvid: 'BV1' }))
+    store.dispatch(
+      resetPlaylistUi({
+        outputSubdir: null,
+        videos: [{ bvid: 'BV1', parts: null }],
+      }),
+    )
+
+    await act(async () => {
+      reject('ERR::RATE_LIMITED')
+      await thunk.unwrap().catch(() => {})
+    })
+
+    expect(store.getState().playlist.partsStatus).toEqual({})
   })
 
   it('ignores Ctrl+A while the playlist route is inactive', async () => {
