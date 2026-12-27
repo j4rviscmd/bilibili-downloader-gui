@@ -52,7 +52,7 @@ describe('PlaylistDownloadDock', () => {
     expect(button).toHaveTextContent('Ctrl')
     expect(button).toHaveTextContent('Enter')
     expect(
-      screen.getByRole('button', { name: 'batchQueue.add_to_queue' }),
+      screen.getByRole('button', { name: 'actions.download' }),
     ).toBeEnabled()
   })
 

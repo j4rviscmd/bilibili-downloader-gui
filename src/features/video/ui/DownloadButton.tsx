@@ -1,5 +1,4 @@
 import { useVideoInfo } from '@/features/video'
-import { RippleButton } from '@/shared/animate-ui/buttons/ripple'
 import {
   Tooltip,
   TooltipContent,
@@ -10,7 +9,10 @@ import { logger } from '@/shared/lib/logger'
 import { useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
-import DownloadShortcutHint from './DownloadShortcutHint'
+// Why: relative import bypasses the '@/features/video' barrel, which
+// DownloadButton.test mocks — a barrel import would mock the component
+// itself (src/features/video/ui/DownloadButton.test.tsx).
+import { DownloadCtaButton } from './DownloadCtaButton'
 
 /**
  * Download button component.
@@ -94,18 +96,12 @@ function DownloadButton() {
       <Tooltip>
         <TooltipTrigger asChild>
           <span>
-            <RippleButton
+            <DownloadCtaButton
               onClick={handleClick}
               disabled={disabled}
-              className="bg-brand-strong text-brand-foreground hover:bg-brand-strong/90 h-auto flex-col gap-1"
-              rippleClassName="bg-brand-foreground"
-            >
-              {t('actions.download')}
-              {/* Decorative shortcut hint: aria-hidden keeps the button's
-                  accessible name at the label alone (screen readers,
-                  getByRole name matching). */}
-              <DownloadShortcutHint />
-            </RippleButton>
+              data-testid="download-button"
+              label={t('actions.download')}
+            />
           </span>
         </TooltipTrigger>
         {disabled && reason && (

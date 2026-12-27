@@ -16,5 +16,3 @@ export function DownloadShortcutHint() {
     </KbdGroup>
   )
 }
-
-export default DownloadShortcutHint
