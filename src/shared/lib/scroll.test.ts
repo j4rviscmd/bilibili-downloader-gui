@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { scrollElementWithinScroller } from './scroll'
+import { scrollElementWithinScroller, stickyTopCover } from './scroll'
 
 function build() {
   document.body.innerHTML = ''
@@ -75,5 +75,27 @@ describe('scrollElementWithinScroller', () => {
     document.body.appendChild(target)
 
     expect(() => scrollElementWithinScroller(target, 20)).not.toThrow()
+  })
+})
+
+describe('stickyTopCover', () => {
+  it('sums top-anchored sticky heights and ignores bottom-0 stickies', () => {
+    const { scroller } = build()
+    stickyWithHeight(scroller, 89, { top: '0px' })
+    stickyWithHeight(scroller, 60, { top: '89px' })
+    const footer = stickyWithHeight(scroller, 50, { bottom: '0px' })
+    footer.classList.add('bottom-0')
+
+    expect(stickyTopCover(scroller)).toBe(149)
+  })
+
+  it('excludes the given element and stickies that contain it', () => {
+    const { scroller } = build()
+    const outerSticky = stickyWithHeight(scroller, 40, { top: '0px' })
+    const inner = document.createElement('div')
+    outerSticky.appendChild(inner)
+    stickyWithHeight(scroller, 10, { top: '40px' })
+
+    expect(stickyTopCover(scroller, inner)).toBe(10)
   })
 })

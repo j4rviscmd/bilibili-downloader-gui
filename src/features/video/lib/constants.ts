@@ -74,12 +74,3 @@ export function audioOptionIds(
     .sort((a, b) => b - a)
   return [...extra, ...AUDIO_QUALITIES_ORDER]
 }
-
-/**
- * Number of parts displayed per page in the paginated part list.
- *
- * Also bounds the default selection when a URL does not identify a
- * specific part/episode: only the first page is selected by default
- * to avoid silently queuing every part of a large series.
- */
-export const PARTS_PER_PAGE: number = 10

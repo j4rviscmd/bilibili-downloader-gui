@@ -28,19 +28,7 @@ export function scrollElementWithinScroller(
 ): void {
   const scroller = el.closest<HTMLElement>('.overflow-y-auto')
   if (!scroller) return
-  // Only sticky elements anchored from the TOP can cover the target;
-  // bottom-anchored ones (the parts-list footer) carry Tailwind's
-  // bottom-0 class and are excluded by class because happy-dom reports
-  // non-auto computed `top` for every element, defeating a computed-
-  // style check. Heights are measured live so multi-level stacks
-  // subtract their real total at any scroll state.
-  const stickyCover = Array.from(
-    scroller.querySelectorAll<HTMLElement>('div.sticky'),
-  )
-    .filter(
-      (s) => s !== el && !s.contains(el) && !s.classList.contains('bottom-0'),
-    )
-    .reduce((sum, s) => sum + s.offsetHeight, 0)
+  const stickyCover = stickyTopCover(scroller, el)
   const top =
     el.getBoundingClientRect().top -
     scroller.getBoundingClientRect().top +
@@ -48,4 +36,24 @@ export function scrollElementWithinScroller(
     stickyCover -
     topOffset
   scroller.scrollTo({ top, behavior })
+}
+
+export function stickyTopCover(
+  scroller: HTMLElement,
+  exclude?: HTMLElement | null,
+): number {
+  // Only sticky elements anchored from the TOP can cover the target;
+  // bottom-anchored ones (the parts-list footer) carry Tailwind's
+  // bottom-0 class and are excluded by class because happy-dom reports
+  // non-auto computed `top` for every element, defeating a computed-
+  // style check. Heights are measured live so multi-level stacks
+  // subtract their real total at any scroll state.
+  return Array.from(scroller.querySelectorAll<HTMLElement>('div.sticky'))
+    .filter(
+      (s) =>
+        s !== exclude &&
+        !(exclude && s.contains(exclude)) &&
+        !s.classList.contains('bottom-0'),
+    )
+    .reduce((sum, s) => sum + s.offsetHeight, 0)
 }

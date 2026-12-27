@@ -1,5 +1,4 @@
 import type { ContentType, VideoPart } from '../types'
-import { PARTS_PER_PAGE } from './constants'
 
 /**
  * Context used to decide the initial selection state of a part.
@@ -38,18 +37,15 @@ export type SelectionContext = {
  * 2. Bangumi with a requested `videoEpId` → only the matching episode.
  *    A bangumi URL always targets one episode (via epId), so selecting
  *    only that episode prevents silently queuing an entire season.
- * 3. Otherwise → only the first page (`index < PARTS_PER_PAGE`). This
- *    avoids queuing every part of a large multi-part video when the URL
- *    does not name a specific part.
+ * 3. Otherwise → every part. Downloading a large selection asks for
+ *    confirmation first (DownloadButton), so nothing is queued silently.
  *
  * @param part - The video part to evaluate.
- * @param index - Zero-based index of the part within `video.parts`.
  * @param ctx - Selection context describing how the fetch was initiated.
  * @returns True if the part should be selected by default.
  */
 export const shouldSelectPart = (
   part: VideoPart,
-  index: number,
   ctx: SelectionContext,
 ): boolean => {
   if (ctx.pending) {
@@ -60,5 +56,5 @@ export const shouldSelectPart = (
   if (ctx.contentType === 'bangumi' && ctx.videoEpId !== undefined) {
     return part.epId === ctx.videoEpId
   }
-  return index < PARTS_PER_PAGE
+  return true
 }

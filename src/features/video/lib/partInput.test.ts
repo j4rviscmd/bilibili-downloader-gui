@@ -1,6 +1,5 @@
 import type { SubtitleConfig, Video, VideoPart } from '@/features/video/types'
 import { describe, expect, it } from 'vitest'
-import { PARTS_PER_PAGE } from './constants'
 import { partInputFor } from './partInput'
 
 const makePart = (o: Partial<VideoPart> = {}): VideoPart => ({
@@ -35,7 +34,7 @@ const selectedPages = (
   } | null,
 ) =>
   parts
-    .map((p, i) => partInputFor(video, p, i, { pending, defaultSubtitle }))
+    .map((p) => partInputFor(video, p, { pending, defaultSubtitle }))
     .filter((pi) => pi.selected)
     .map((pi) => pi.page)
 
@@ -48,24 +47,24 @@ describe('partInputFor', () => {
     expect(selectedPages({ bvid: 'BV1', cid: null, page: 2 })).toEqual([2])
   })
 
-  it('selects only the first part without a pending download', () => {
-    const many = Array.from({ length: PARTS_PER_PAGE + 1 }, (_, i) =>
+  it('selects every part without a pending download', () => {
+    const many = Array.from({ length: 11 }, (_, i) =>
       makePart({ page: i + 1, cid: i + 1 }),
     )
     expect(
       many.map(
-        (p, i) =>
-          partInputFor({ ...video, parts: many }, p, i, {
+        (p) =>
+          partInputFor({ ...video, parts: many }, p, {
             pending: null,
             defaultSubtitle,
           }).selected,
       ),
-    ).toEqual([...Array(PARTS_PER_PAGE).fill(true), false])
+    ).toEqual(many.map(() => true))
   })
 
   it('maps part fields with empty quality and the default subtitle', () => {
-    const [pi] = parts.map((p, i) =>
-      partInputFor(video, p, i, { pending: null, defaultSubtitle }),
+    const [pi] = parts.map((p) =>
+      partInputFor(video, p, { pending: null, defaultSubtitle }),
     )
     expect(pi).toEqual({
       cid: 100,
