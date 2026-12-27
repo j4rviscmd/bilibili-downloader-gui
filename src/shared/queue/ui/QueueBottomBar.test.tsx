@@ -22,7 +22,7 @@ import {
   useLocation,
   useNavigationType,
 } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { formatKbps, QueueBottomBar } from './QueueBottomBar'
 
@@ -69,6 +69,14 @@ describe('QueueBottomBar', () => {
         downloadSpeedLimitKbps: 1000,
       }),
     )
+  })
+
+  afterEach(() => {
+    // Why: the mismatch tests below rewrite the real jsdom URL
+    // (window.history.replaceState) and the bar's links read
+    // window.location at click time — restore '/' after each test so a
+    // stale /settings or /downloads never leaks into the rest of this file.
+    window.history.replaceState({}, '', '/')
   })
 
   it('stays unmounted while the queue is idle', () => {
@@ -175,14 +183,20 @@ describe('QueueBottomBar', () => {
     expect(await screen.findByTestId('location')).toHaveTextContent('/settings')
   })
 
-  it('replaces instead of pushing when the speed-limit link is used on /settings', async () => {
+  it('replaces when the browser URL is already /settings, even before the router location catches up', async () => {
+    // Why: simulates the lag window — HistoryRouter applies location
+    // updates inside React.startTransition, so right after arriving on
+    // /settings the router can still show the previous page (MemoryRouter
+    // route /downloads below) while window.location already says
+    // /settings; the click must replace, not push a duplicate.
+    window.history.replaceState({}, '', '/settings')
     seedSession('BVcap3', [{ partIndex: 1, cid: 1, status: 'running' }])
     const { user } = renderWithProviders(
       <>
         <QueueBottomBar />
         <NavigationTypeProbe />
       </>,
-      { route: '/settings' },
+      { route: '/downloads' },
     )
 
     await user.click(screen.getByTestId('speed-limit-link'))
@@ -191,13 +205,17 @@ describe('QueueBottomBar', () => {
   })
 
   it('pushes when the speed-limit link is used off /settings', async () => {
+    // Note: router location deliberately /settings while the browser URL is
+    // /downloads — the PUSH expectation proves "off /settings" is decided
+    // from window.location, not the router location.
+    window.history.replaceState({}, '', '/downloads')
     seedSession('BVcap4', [{ partIndex: 1, cid: 1, status: 'running' }])
     const { user } = renderWithProviders(
       <>
         <QueueBottomBar />
         <NavigationTypeProbe />
       </>,
-      { route: '/search' },
+      { route: '/settings' },
     )
 
     await user.click(screen.getByTestId('speed-limit-link'))
