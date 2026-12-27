@@ -800,7 +800,7 @@ describe('SearchContent', () => {
     expect(dock).not.toBeNull()
     // Fixed-height box: the scroller above must not resize when the
     // selection (and thus the dock's right-hand content) changes.
-    expect(dock.className).toContain('h-16')
+    expect(dock.className).toContain('h-12')
     expect(screen.getByText('video.no_parts_selected')).toBeInTheDocument()
     expect(screen.queryByTestId('download-button')).toBeNull()
 
@@ -811,7 +811,7 @@ describe('SearchContent', () => {
     expect(within(dock).queryByText('video.no_parts_selected')).toBeNull()
     expect(screen.getByTestId('download-button')).toBeInTheDocument()
     // Same fixed box with the CTA visible.
-    expect(dock.className).toContain('h-16')
+    expect(dock.className).toContain('h-12')
   })
 
   it('lays out the dock as two columns: summary left, download CTA right', async () => {

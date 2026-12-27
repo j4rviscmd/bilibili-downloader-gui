@@ -54,6 +54,11 @@ function SidebarToggleButton() {
       onClick={toggleSidebar}
       tooltip={label}
       aria-label={label}
+      // Why: structural hook for the local E2E that pins the dock-bar
+      // geometry against this toggle; the suite must not depend on the
+      // toggle's position among the sidebar footer buttons
+      // (e2e-tests/local/parts-list.local.e2e.ts).
+      data-testid="nav-sidebar-toggle"
     >
       <Icon className="size-4" />
       <span>{label}</span>
