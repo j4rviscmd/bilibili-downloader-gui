@@ -484,7 +484,24 @@ describe('local real API: URL fetch to download', () => {
   // -- Phase 2: real download pipeline (playurl → CDN → ffmpeg merge) --
 
   it('enqueues all three parts and navigates to the queue', async () => {
+    await browser.waitUntil(
+      async () => (await browser.$$(S.TOAST)).length === 0,
+      { timeout: 15_000, timeoutMsg: 'earlier toasts never auto-closed' },
+    )
     await clickDownloadDock()
+    await browser.waitUntil(
+      async () => {
+        const toasts = await browser.$$(S.TOAST)
+        for (const toast of toasts) {
+          if ((await toast.getText()).includes('3')) return true
+        }
+        return false
+      },
+      {
+        timeout: 10_000,
+        timeoutMsg: 'expected a queue-added toast naming 3 parts',
+      },
+    )
 
     const bar = await browser.$(S.QUEUE_BOTTOM_BAR)
     await bar.waitForExist({ timeout: 15_000 })
