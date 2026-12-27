@@ -658,8 +658,21 @@ describe('local real API: URL fetch to download', () => {
     await (await browser.$(S.NAV_SEARCH)).click()
     const input = await browser.$(S.URL_INPUT)
     await input.waitForExist({ timeout: 10_000 })
-    await input.setValue(shortCmUrl)
-    await (await browser.$('[data-testid="nav-downloads"]')).click()
+    await browser.execute(
+      (inputSel: string, navSel: string, url: string) => {
+        const field = document.querySelector<HTMLInputElement>(inputSel)
+        const nativeSetter = Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          'value',
+        )?.set
+        nativeSetter?.call(field, url)
+        field?.dispatchEvent(new Event('input', { bubbles: true }))
+        document.querySelector<HTMLElement>(navSel)?.click()
+      },
+      S.URL_INPUT,
+      '[data-testid="nav-downloads"]',
+      shortCmUrl,
+    )
     await browser.waitUntil(
       async () => {
         const nav = await browser.$('[data-testid="nav-downloads"]')

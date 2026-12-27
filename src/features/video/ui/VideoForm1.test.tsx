@@ -417,6 +417,30 @@ describe('VideoForm1', () => {
       await waitFor(() => expect(onValid1).toHaveBeenCalledWith(VALID_URL))
     })
 
+    it('reuses an in-flight expansion instead of starting a second one on reactivation', async () => {
+      let resolveExpand: (url: string) => void = () => {}
+      vi.mocked(expandShortUrl).mockImplementation(
+        () =>
+          new Promise<string>((resolve) => {
+            resolveExpand = resolve
+          }),
+      )
+      const { onValid1 } = setupAt('/search', ['/settings', '/search'])
+
+      fireEvent.change(screen.getByRole('textbox'), {
+        target: { value: SHORT },
+      })
+      await debounce()
+      expect(expandShortUrl).toHaveBeenCalledTimes(1)
+      fireEvent.click(screen.getByText('/settings'))
+      fireEvent.click(screen.getByText('/search'))
+      expect(expandShortUrl).toHaveBeenCalledTimes(1)
+      await act(async () => {
+        resolveExpand(VALID_URL)
+      })
+      expect(onValid1).toHaveBeenCalledTimes(1)
+    })
+
     it('does not re-expand a failed short URL while the search page stays active', async () => {
       vi.mocked(expandShortUrl).mockRejectedValue(new Error('no redirect'))
       const { onValid1 } = setupAt('/search', ['/settings', '/search'])

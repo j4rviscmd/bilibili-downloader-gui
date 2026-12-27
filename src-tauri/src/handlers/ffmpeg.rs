@@ -1108,10 +1108,14 @@ pub(crate) async fn merge_avs_with_ffmpeg<R: Runtime>(
     // Post-download integrity check for the video m4s: separates a corrupted
     // download from a bad merge when triaging user-reported broken files,
     // and keeps the corrupt copy for offline inspection. Runs concurrently
-    // with the merge (demux-only, -c copy -f null) and is awaited before
-    // this function returns: the caller deletes the temp m4s right after
-    // the merge, and a check that outlives its input logs a false failure
-    // and cannot save the corrupt copy.
+    // with the merge (demux-only, -c copy -f null) and is reaped before
+    // this function returns: awaited on success/failure paths — the caller
+    // deletes the temp m4s right after the merge, and a check that
+    // outlives its input logs a false failure and cannot save the corrupt
+    // copy — but aborted when the merge is cancelled (kill_on_drop kills
+    // the child), since a cancelled download discards its temp inputs and
+    // a hung probe must not delay the cancellation or hold the download
+    // permit.
     let integrity_check = {
         let ffmpeg_path_chk = ffmpeg_path.to_path_buf();
         let video_str_chk = video_str.to_string();
@@ -1119,45 +1123,36 @@ pub(crate) async fn merge_avs_with_ffmpeg<R: Runtime>(
         let download_id_chk = download_id.clone();
 
         tokio::spawn(async move {
-            // Constraint: std::process::Command::output() blocks its thread,
-            //   so it must go through spawn_blocking — calling it directly on
-            //   the async worker would stall other tasks (progress events,
-            //   concurrent segment downloads) for the whole check.
-            let out = tokio::task::spawn_blocking(move || {
-                let mut cmd = std::process::Command::new(&ffmpeg_path_chk);
-                cmd.args([
-                    "-v",
-                    "error",
-                    "-i",
-                    &video_str_chk,
-                    "-map",
-                    "0:v",
-                    "-c",
-                    "copy",
-                    "-f",
-                    "null",
-                    "-",
-                ]);
-                // Why: without CREATE_NO_WINDOW this integrity probe pops
-                // up a console window on every DASH download's merge start
-                // in release builds (the GUI parent has no console, so
-                // Windows allocates a new conhost for the console-subsystem
-                // ffmpeg.exe).
-                #[cfg(target_os = "windows")]
-                {
-                    use std::os::windows::process::CommandExt;
-                    // Note: 0x0800_0000 is the Win32 CREATE_NO_WINDOW value
-                    // from CreateProcess's dwCreationFlags (Microsoft Learn,
-                    // Process Creation Flags). CommandExt::creation_flags
-                    // takes a raw u32 and std exports no constant for it, so
-                    // the value is defined locally here.
-                    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-                    cmd.creation_flags(CREATE_NO_WINDOW);
-                }
-                cmd.output()
-            })
-            .await;
-            if let Ok(Ok(out)) = out {
+            let mut cmd = AsyncCommand::new(&ffmpeg_path_chk);
+            cmd.args([
+                "-v",
+                "error",
+                "-i",
+                &video_str_chk,
+                "-map",
+                "0:v",
+                "-c",
+                "copy",
+                "-f",
+                "null",
+                "-",
+            ]);
+            // Why: without CREATE_NO_WINDOW this integrity probe pops
+            // up a console window on every DASH download's merge start
+            // in release builds (the GUI parent has no console, so
+            // Windows allocates a new conhost for the console-subsystem
+            // ffmpeg.exe).
+            #[cfg(target_os = "windows")]
+            {
+                // Note: 0x0800_0000 is the Win32 CREATE_NO_WINDOW value
+                // from CreateProcess's dwCreationFlags (Microsoft Learn,
+                // Process Creation Flags).
+                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                cmd.creation_flags(CREATE_NO_WINDOW);
+            }
+            cmd.kill_on_drop(true);
+            let out = cmd.output().await;
+            if let Ok(out) = out {
                 let stderr = String::from_utf8_lossy(&out.stderr);
                 log::info!(
                     "[BE] video integrity check: download_id={:?} success={}",
@@ -1206,8 +1201,6 @@ pub(crate) async fn merge_avs_with_ffmpeg<R: Runtime>(
 
         if copy_result.is_ok() {
             log::info!("[BE] merge_avs: audio copy succeeded");
-            let _ = emits.set_stage("complete").await;
-            emits.complete().await;
             return Ok(());
         }
 
@@ -1252,15 +1245,21 @@ pub(crate) async fn merge_avs_with_ffmpeg<R: Runtime>(
         {
             Ok(()) => {
                 log::info!("[BE] merge_avs: AAC re-encoding succeeded");
-                let _ = emits.set_stage("complete").await;
-                emits.complete().await;
                 Ok(())
             }
             Err(e) => Err(e),
         }
     }
     .await;
-    let _ = integrity_check.await;
+    if result.as_ref().err().map(String::as_str) == Some("ERR::CANCELLED") {
+        integrity_check.abort();
+    } else {
+        let _ = integrity_check.await;
+    }
+    if result.is_ok() {
+        let _ = emits.set_stage("complete").await;
+        emits.complete().await;
+    }
     result
 }
 
@@ -2485,13 +2484,11 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         // Prints one stdout line (so the progress loop observes the cancel)
         // then sleeps: the kill happens on the line-read cancel check.
-        // Why: the integrity probe (its invocation carries -f null) is
-        // awaited before merge_avs returns now, so without this early
-        // exit a cancelled merge would still block on the probe's full
-        // `sleep 5` before the test can assert.
+        // The integrity probe runs the same script; cancellation aborts it
+        // (kill_on_drop), so its `sleep 5` never delays this test.
         let ffmpeg = write_ffmpeg_script(
             &tmp.path().join("ff"),
-            "#!/bin/sh\nfor a in \"$@\"; do\n  if [ \"$a\" = null ]; then exit 0; fi\ndone\necho running\nsleep 5\nexit 1\n",
+            "#!/bin/sh\necho running\nsleep 5\nexit 1\n",
         );
         let token = CancellationToken::new();
         token.cancel();

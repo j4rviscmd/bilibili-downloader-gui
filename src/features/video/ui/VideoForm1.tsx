@@ -59,6 +59,7 @@ function VideoForm1({
   // URL of an in-flight silent fetch, so blur/Enter during the flight does
   // not fire a duplicate request.
   const silentInFlightRef = useRef<string | null>(null)
+  const expandingUrlRef = useRef<string | null>(null)
   // Last URL the user actually typed (trimmed). Blur auto-submit must only
   // commit typed input: a value synced from the store (RecentUrls re-fetch,
   // fetch CTA, ?url= effect) already ran its own onValid1, and re-submitting
@@ -140,6 +141,7 @@ function VideoForm1({
     async (url: string) => {
       setIsExpanding(true)
       setExpandError(null)
+      expandingUrlRef.current = url
 
       try {
         const expandedUrl = await expandShortUrl(url)
@@ -154,6 +156,7 @@ function VideoForm1({
       } catch {
         setExpandError(t('validation.video.url.short_url_expand_failed'))
       } finally {
+        if (expandingUrlRef.current === url) expandingUrlRef.current = null
         setIsExpanding(false)
       }
     },
@@ -176,6 +179,7 @@ function VideoForm1({
     if (pathname !== '/search') return
     const current = form.getValues('url').trim()
     if (!current || !isShortUrl(current)) return
+    if (expandingUrlRef.current) return
     void resumeExpandRef.current(current)
   }, [pathname, form, isShortUrl])
 
