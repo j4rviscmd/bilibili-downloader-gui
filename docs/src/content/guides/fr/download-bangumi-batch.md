@@ -31,6 +31,13 @@ Le bangumi désigne chez Bilibili les animes, séries et films distribués offic
 
 La haute qualité (1080p et plus) exige une connexion par cookie Firefox ou code QR. Voir le [guide principal](/bilibili-downloader-gui/fr/guides/how-to-download/).
 
+## Collections, séries, favoris et historique
+
+Le même flux par lot couvre les listes créées par les utilisateurs et votre propre bibliothèque :
+
+- **Collections (合集) et séries (系列)** : collez le lien et un écran par lot en liste les vidéos. Tout est sélectionné au départ ; choisissez des vidéos entières ou de simples parties, réglez qualité, sous-titres et dossier une seule fois, puis ajoutez le tout à la file. Les listes de parties ne se chargent qu'à la demande, donc les longues listes s'ouvrent vite
+- **Favoris et historique de visionnage** : ouvrez la page, faites défiler pour charger les vidéos voulues, sélectionnez-en plusieurs (Ctrl+A / Cmd+A ne sélectionne que les vidéos chargées) et ajoutez-les à la file de téléchargement en une fois
+
 ## Combiner avec les sous-titres
 
 Les téléchargements en lot acceptent l'incrustation de sous-titres en même temps :
@@ -44,6 +51,7 @@ Détails dans le [guide sous-titres](/bilibili-downloader-gui/fr/guides/download
 
 - Le dossier de sortie se règle dans les paramètres (Téléchargements par défaut)
 - Une série longue produit beaucoup de fichiers : un dossier par série est recommandé
+- Par défaut, les vidéos d'une collection ou d'une série vont dans un sous-dossier à son nom, toute la liste reste ainsi réunie
 - Les erreurs réseau sont retentées automatiquement — les lots longs peuvent tourner sans surveillance
 
 ## Note de droits d'auteur
