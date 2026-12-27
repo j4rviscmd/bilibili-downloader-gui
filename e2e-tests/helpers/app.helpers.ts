@@ -125,6 +125,40 @@ export async function dismissThemeOnboardingIfPresent(): Promise<void> {
   )
 }
 
+// Why: an element reference taken before the history push goes stale: the URL
+// changes synchronously with the push, but the AppBar Back button enables only
+// when HistoryRouter applies the location update inside React.startTransition,
+// and HistoryNavButton swaps its DOM node at that commit. tauri-plugin-webdriver
+// then clicks the stale node via el.click(), which throws, but WebView2
+// ExecuteScript surfaces the exception as null on Windows, so the command
+// reports success — a silent no-op. Waiting for the enabled element and
+// searching + clicking inside one browser.execute avoids both problems
+// (issue #1088).
+// Note: prefer this over browser.$(...).click() for controls that appear or
+// enable only after a router transition (e.g. S.APPBAR_BACK).
+/**
+ * Clicks the first visible, enabled element matching `selector`, retrying
+ * until the click lands (the element may not exist or be disabled yet).
+ */
+export async function clickVisible(selector: string): Promise<void> {
+  await browser.waitUntil(
+    async () =>
+      browser.execute((sel) => {
+        const el = Array.from(document.querySelectorAll(sel)).find(
+          (node) => node.getClientRects().length > 0,
+        )
+        if (!el) return false
+        if (el instanceof HTMLButtonElement && el.disabled) return false
+        ;(el as HTMLElement).click()
+        return true
+      }, selector),
+    {
+      timeout: 15_000,
+      timeoutMsg: `no visible, enabled ${selector}`,
+    },
+  )
+}
+
 /**
  * Wait for the URL input field to be visible and
  * interactable.
