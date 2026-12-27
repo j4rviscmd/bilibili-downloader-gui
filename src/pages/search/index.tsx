@@ -372,6 +372,7 @@ function SearchContentInner() {
   // survive on the empty entry. The ref turns that into a detectable
   // "superseded push" state.
   const pendingPushRef = useRef<string | null>(null)
+  const closedRef = useRef(false)
 
   useLayoutEffect(() => {
     // Hidden-copy guard: the persistent layout keeps this page mounted
@@ -392,12 +393,17 @@ function SearchContentInner() {
     const prevUrlParam = prevUrlParamRef.current
     const urlParamChanged = prevUrlParam !== urlParam
     prevUrlParamRef.current = urlParam
+    if (urlParamChanged && urlParam) closedRef.current = false
 
     if (!urlParam) {
+      const closeArrival = closedRef.current
+      closedRef.current = false
       // A fetch that landed after the close's empty entry was pushed
       // (× close → immediate refetch) owns the store: record its entry
-      // instead of wiping the just-landed video below.
-      if (hasLandedVideo && input.url !== prevUrlParam) {
+      // instead of wiping the just-landed video below. The close signal
+      // keeps history navigation (Back to an older empty entry) on the
+      // reset path.
+      if (hasLandedVideo && closeArrival) {
         pendingPushRef.current = input.url
         setSearchParams({ url: input.url })
         return
@@ -563,7 +569,12 @@ function SearchContentInner() {
 
           {hasContent ? (
             <>
-              <CommandBar variant="compact" />
+              <CommandBar
+                variant="compact"
+                onClose={() => {
+                  closedRef.current = true
+                }}
+              />
               <div className="px-3 pt-3 sm:px-6">
                 {video.parts.length === 0 || isSwitchingVideo ? (
                   <LoadedSkeleton />
