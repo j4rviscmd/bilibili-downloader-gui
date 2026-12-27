@@ -389,10 +389,19 @@ function SearchContentInner() {
     // fought over by an entry sync.
     if (isFetching || input.pendingDownload) return
 
-    const urlParamChanged = prevUrlParamRef.current !== urlParam
+    const prevUrlParam = prevUrlParamRef.current
+    const urlParamChanged = prevUrlParam !== urlParam
     prevUrlParamRef.current = urlParam
 
     if (!urlParam) {
+      // A fetch that landed after the close's empty entry was pushed
+      // (× close → immediate refetch) owns the store: record its entry
+      // instead of wiping the just-landed video below.
+      if (hasLandedVideo && input.url !== prevUrlParam) {
+        pendingPushRef.current = input.url
+        setSearchParams({ url: input.url })
+        return
+      }
       // Arrived at the empty entry (back/forward, or the × close): drop
       // the loaded view so the hero shows — the snapshot was mirrored
       // above, so forward restores the video. `pendingPushRef` catches

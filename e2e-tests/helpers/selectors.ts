@@ -119,6 +119,9 @@ export const URL_INPUT = 'input[name="url"]'
 /** URL field on the /search page (the playlist bar has its own input). */
 export const VIDEO_URL_INPUT = '#url'
 
+/** × button in the URL field: closes the loaded video (compact bar) or clears the draft (hero). */
+export const CLEAR_URL = '[data-testid="clear-url"]'
+
 /** Headline of the empty-state URL hero. */
 export const URL_HERO_TITLE = '[data-hero-title]'
 
