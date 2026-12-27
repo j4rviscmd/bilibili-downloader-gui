@@ -87,7 +87,7 @@ function ToastBody({
   return (
     <div>
       <div className="flex items-center justify-between gap-2">
-        <div className="font-medium">{title}</div>
+        <div className="text-sm font-medium">{title}</div>
         {copyText && (
           <button
             type="button"
@@ -104,13 +104,13 @@ function ToastBody({
         )}
       </div>
       {description != null && description !== '' && (
-        <div className="text-sm opacity-80">{description}</div>
+        <div className="text-xs opacity-80">{description}</div>
       )}
       {action && (
         <button
           type="button"
           onClick={action.onClick}
-          className="mt-1 text-sm font-medium underline-offset-2 hover:underline"
+          className="mt-1 text-xs font-medium underline-offset-2 hover:underline"
         >
           {action.label}
         </button>

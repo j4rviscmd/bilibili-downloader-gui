@@ -26,8 +26,10 @@ type ToasterProps = {
  *
  * @why: --toastify-toast-width: fit-content lets short messages render
  *   on a single line (sonner-like) instead of wrapping at 320px; the
- *   max-w-[480px] on toastClassName caps long errors from stretching
- *   too wide.
+ *   max-w-[34rem] on toastClassName caps long errors from stretching
+ *   too wide. The cap is rem-based so the number of characters per line
+ *   stays the same across fontSize settings (a fixed px cap wrapped more
+ *   messages the larger the setting).
  *
  * @why: --toastify-toast-padding (rem) and --toastify-toast-min-height
  *   (auto) override react-toastify's defaults (14px / 64px) so the toast
@@ -63,10 +65,17 @@ const Toaster = ({ theme, richColors }: ToasterProps) => {
       pauseOnFocusLoss={false}
       pauseOnHover
       draggable
-      toastClassName="select-none max-w-[480px]"
+      toastClassName="select-none max-w-[34rem]"
       style={
         {
           '--toastify-toast-width': 'fit-content',
+          // Why: react-toastify's stylesheet declares
+          // --toastify-font-family: sans-serif and applies it on
+          // .Toastify__toast, so toasts would render in bare sans-serif
+          // instead of the app's inherited font. Re-point the variable
+          // at --app-font so toasts follow the per-language font stacks
+          // (html:lang(...) overrides in src/styles/index.css).
+          '--toastify-font-family': 'var(--app-font)',
           '--toastify-toast-padding': '0.5rem',
           '--toastify-toast-min-height': 'auto',
           zIndex: 9999,
