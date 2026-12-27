@@ -18,6 +18,7 @@
 import { expect } from 'chai'
 
 import {
+  clickVisible,
   pressSelectAllChord,
   saveScreenshot,
   setupDownloadEnv,
@@ -36,29 +37,6 @@ async function visibleCount(selector: string): Promise<number> {
         (el) => el.getClientRects().length > 0,
       ).length,
     selector,
-  )
-}
-
-/**
- * Clicks the first visible, enabled element matching `selector`, retrying
- * until the click lands (the element may not exist or be disabled yet).
- */
-async function clickVisible(selector: string): Promise<void> {
-  await browser.waitUntil(
-    async () =>
-      browser.execute((sel) => {
-        const el = Array.from(document.querySelectorAll(sel)).find(
-          (node) => node.getClientRects().length > 0,
-        )
-        if (!el) return false
-        if (el instanceof HTMLButtonElement && el.disabled) return false
-        ;(el as HTMLElement).click()
-        return true
-      }, selector),
-    {
-      timeout: 15_000,
-      timeoutMsg: `no visible, enabled ${selector}`,
-    },
   )
 }
 

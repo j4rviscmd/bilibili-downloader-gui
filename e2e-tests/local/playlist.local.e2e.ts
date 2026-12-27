@@ -50,6 +50,7 @@ import path from 'node:path'
 import { expect } from 'chai'
 
 import {
+  clickVisible,
   dismissThemeOnboardingIfPresent,
   pressSelectAllChord,
   saveScreenshot,
@@ -150,25 +151,6 @@ async function visibleText(selector: string): Promise<string> {
     )
     return el?.textContent ?? ''
   }, selector)
-}
-
-async function clickVisible(selector: string): Promise<void> {
-  await browser.waitUntil(
-    async () =>
-      browser.execute((sel) => {
-        const el = Array.from(document.querySelectorAll(sel)).find(
-          (node) => node.getClientRects().length > 0,
-        )
-        if (!el) return false
-        if (el instanceof HTMLButtonElement && el.disabled) return false
-        ;(el as HTMLElement).click()
-        return true
-      }, selector),
-    {
-      timeout: 15_000,
-      timeoutMsg: `no visible, enabled ${selector}`,
-    },
-  )
 }
 
 async function clickIfEnabled(selector: string): Promise<void> {

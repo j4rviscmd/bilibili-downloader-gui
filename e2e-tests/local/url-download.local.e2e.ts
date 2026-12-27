@@ -24,6 +24,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import {
+  clickVisible,
   ensureScreenshotDir,
   readPersistedSettings,
   saveScreenshot,
@@ -925,9 +926,7 @@ describe('local real API: URL fetch to download', () => {
     await list.waitForExist({ timeout: 30_000 })
     expect(await browser.getUrl()).to.include('/search?url=')
 
-    const back = await browser.$('[data-testid="history-back"]')
-    await back.waitForExist({ timeout: 10_000 })
-    await back.click()
+    await clickVisible(S.APPBAR_BACK)
     await browser.waitUntil(
       async () => (await browser.getUrl()).includes('/popular'),
       { timeout: 10_000, timeoutMsg: 'expected back to return to /popular' },
@@ -948,8 +947,7 @@ describe('local real API: URL fetch to download', () => {
     await bar.click()
     await bar.click()
 
-    const back = await browser.$('[data-testid="history-back"]')
-    await back.click()
+    await clickVisible(S.APPBAR_BACK)
     await browser.waitUntil(
       async () => !(await browser.getUrl()).includes('/downloads'),
       {
