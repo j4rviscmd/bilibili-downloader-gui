@@ -28,8 +28,8 @@ import { DownloadCtaButton } from './DownloadCtaButton'
  * shows the shortcut as decorative Kbd chips.
  *
  * Downloads no longer disable this button while a session runs (issue
- * #691): clicking enqueues another session at the queue's tail. Parts
- * already active in the queue are auto-excluded at enqueue time.
+ * #691): clicking enqueues another session at the queue's tail. A part
+ * already pending in the queue is replaced in place.
  */
 function DownloadButton() {
   const { download, isForm1Valid, isForm2ValidAll, selectedCount, input } =
