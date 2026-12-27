@@ -46,7 +46,7 @@ export {
   BatchSelectAllButton,
   BatchSettingsShell,
 } from './ui/BatchSettingsShell'
-export { DownloadShortcutHint } from './ui/DownloadShortcutHint'
+export { DownloadCtaButton } from './ui/DownloadCtaButton'
 
 // Selectors
 export {

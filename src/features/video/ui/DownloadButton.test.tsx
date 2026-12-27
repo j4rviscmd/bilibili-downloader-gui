@@ -56,6 +56,13 @@ describe('DownloadButton', () => {
     expect(download).toHaveBeenCalledTimes(1)
   })
 
+  it('exposes the E2E download-button test id as the button itself', () => {
+    renderWithProviders(<DownloadButton />, { route: '/search' })
+
+    const button = screen.getByRole('button', { name: 'actions.download' })
+    expect(screen.getByTestId('download-button')).toBe(button)
+  })
+
   // The shortcut contract is a window-level keydown chord; dispatching
   // directly on window (fireEvent) keeps the test independent of focus
   // state, which the listener deliberately ignores.

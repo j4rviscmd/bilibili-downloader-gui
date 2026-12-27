@@ -1,6 +1,4 @@
-import { DownloadShortcutHint } from '@/features/video'
-import { Button } from '@/shared/ui/button'
-import { Download } from 'lucide-react'
+import { DownloadCtaButton } from '@/features/video'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
@@ -57,20 +55,11 @@ export function PlaylistDownloadDock({
       )}
       {hasSelection && (
         <div className="col-start-2 flex justify-end">
-          <Button
-            size="sm"
+          <DownloadCtaButton
             data-testid="batch-queue-add"
             onClick={onAdd}
-            className="bg-brand-strong text-brand-foreground hover:bg-brand-strong/90 h-auto gap-2 py-2"
-          >
-            <Download size={20} aria-hidden className="size-5 shrink-0" />
-            <span className="flex flex-col items-center gap-1">
-              <span className="leading-none">
-                {t('batchQueue.add_to_queue')}
-              </span>
-              <DownloadShortcutHint />
-            </span>
-          </Button>
+            label={t('actions.download')}
+          />
         </div>
       )}
     </div>

@@ -65,7 +65,7 @@ export function BatchQueueBar({
       </TooltipProvider>
       <Button size="sm" data-testid="batch-queue-add" onClick={onAdd}>
         <Download size={16} />
-        {t('batchQueue.add_to_queue')}
+        {t('actions.download')}
       </Button>
     </div>
   )

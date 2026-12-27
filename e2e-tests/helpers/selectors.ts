@@ -151,8 +151,8 @@ export const LOGIN_NOTICE_LINK = `${LOGIN_NOTICE_TEXT} button`
 
 // -- Download Button --
 
-/** Ripple-effect download button (enabled after video parts are loaded and selected). */
-export const DOWNLOAD_BUTTON = '[data-slot="ripple-button"]'
+/** Download button of the /search bottom dock (enabled after video parts are loaded and selected). */
+export const DOWNLOAD_BUTTON = '[data-testid="download-button"]'
 
 /**
  * The DownloadButton instance in the bottom dock. Exactly one
@@ -160,8 +160,7 @@ export const DOWNLOAD_BUTTON = '[data-slot="ripple-button"]'
  * buttons were consolidated into the dock); scoping to the dock keeps
  * the selector unambiguous.
  */
-export const DOWNLOAD_DOCK_BUTTON =
-  '[data-download-dock] [data-slot="ripple-button"]'
+export const DOWNLOAD_DOCK_BUTTON = `[data-download-dock] ${DOWNLOAD_BUTTON}`
 
 // -- Download Session UI --
 
@@ -206,7 +205,7 @@ export const BATCH_SELECT = '[data-testid="batch-select"]'
 /** Header bar shown while at least one row is selected. */
 export const BATCH_BAR = '[data-testid="batch-queue-bar"]'
 
-/** "Add to download queue" button of the batch bar. */
+/** "Download" button of the batch bar. */
 export const BATCH_ADD = '[data-testid="batch-queue-add"]'
 /** "Select all" toggle of the batch bar. */
 export const BATCH_SELECT_ALL = '[data-testid="batch-select-all"]'
