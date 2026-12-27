@@ -1,3 +1,4 @@
+import { extractPlaylistRef, stripLocalePrefix } from '@/shared/lib/playlistUrl'
 import { platform } from '@tauri-apps/plugin-os'
 import type { TFunction } from 'i18next'
 import z from 'zod'
@@ -96,10 +97,12 @@ export const buildVideoFormSchema1 = (t: TFunction) =>
           // /ja/video/BV…; 2-letter language, optional region or
           // script subtag: zh-CN, zh-Hans).
           // Strip it so every rule below sees the canonical path.
-          const pathname = rawPathname.replace(
-            /^\/[a-z]{2}(?:-[a-zA-Z]{2,4})?(?=\/)/,
-            '',
-          )
+          const pathname = stripLocalePrefix(rawPathname)
+
+          // Why: playlist links are valid input (#1065); bail before the
+          // unsupported-pattern checks, which would reject space.bilibili.com
+          // collection/series URLs.
+          if (extractPlaylistRef(value)) return
 
           // Check for known unsupported patterns first (better UX)
           const unsupportedError = getUnsupportedUrlError(hostname, pathname, t)

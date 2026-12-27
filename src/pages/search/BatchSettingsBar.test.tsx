@@ -200,10 +200,30 @@ describe('BatchSettingsBar', () => {
     // The single control's label only swaps to Deselect at full selection
     // Note: role queries, not text queries: the stacked-label button keeps
     // both labels in the DOM (inactive twin aria-hidden — see
-    // BatchSettingsBar.tsx), so queryByText would still match the hidden one
+    // BatchSettingsShell.tsx), so queryByText would still match the hidden one
     expect(
       screen.queryByRole('button', { name: 'video.deselect_all' }),
     ).not.toBeInTheDocument()
+  })
+
+  it('explains quality, subtitles, per-part overrides and the save location in the help popover', async () => {
+    seed([false, false])
+    const { user } = renderBar()
+
+    await user.click(screen.getByRole('button', { name: 'search.help_label' }))
+
+    for (const key of [
+      'search.help_quality_title',
+      'search.help_quality_body',
+      'search.help_subtitle_title',
+      'search.help_subtitle_body',
+      'search.help_override_title',
+      'search.help_override_body',
+      'search.help_output_title',
+      'search.help_output_body',
+    ]) {
+      expect(await screen.findByText(key)).toBeInTheDocument()
+    }
   })
 
   it('swaps the select-all button to Deselect at full selection', () => {

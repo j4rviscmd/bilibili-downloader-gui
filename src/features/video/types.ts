@@ -108,6 +108,14 @@ export type Input = {
    */
   outputDirOverride?: string | null
 }
+
+export type VideoCollection = {
+  id: number
+  title: string
+  mid?: number | null
+  count: number
+}
+
 /**
  * Video metadata fetched from Bilibili.
  */
@@ -138,6 +146,7 @@ export type Video = {
   replyCount?: number | null
   /** Favorite count. */
   favoriteCount?: number | null
+  collection?: VideoCollection | null
 }
 
 /**

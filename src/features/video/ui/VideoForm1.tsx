@@ -17,6 +17,7 @@ import { Loader2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 import { z } from 'zod'
 
 /**
@@ -91,6 +92,21 @@ function VideoForm1({
     // Skip validation for empty strings (prevent errors on initial render)
     form.setValue('url', trimmedUrl, { shouldValidate: trimmedUrl.length > 0 })
   }, [form, input.url])
+
+  // Why: submitting a playlist link routes to /playlist without committing
+  // it to the input store (VideoInfoContext.onValid1), so the typed text can
+  // diverge from input.url; on re-activation the field snaps back to the
+  // stored URL — unless the user is mid-edit (focus on the url field)
+  // (issue #1065).
+  const { pathname } = useLocation()
+  useEffect(() => {
+    if (pathname !== '/search' || document.activeElement?.id === 'url') return
+    const current = form.getValues('url').trim()
+    const stored = input.url.trim()
+    if (current !== stored) {
+      form.setValue('url', stored, { shouldValidate: false })
+    }
+  }, [pathname, form, input.url])
 
   /** Returns true if the URL is a b23.tv short URL. */
   const isShortUrl = useCallback((url: string): boolean => {

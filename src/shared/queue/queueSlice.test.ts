@@ -19,11 +19,14 @@ import {
   cancelParentDownloads,
   clearFinishedQueueItems,
   enqueueBatch,
+  enqueuePlaylistSelection,
   enqueueSession,
+  expandQueueParts,
   removeQueueItems,
   updateQueueItem,
   updateQueueStatus,
 } from './queueSlice'
+import type { ResolvedPart } from './runner'
 import {
   selectHasActiveDownloads,
   selectHasCancellingDownloads,
@@ -110,6 +113,14 @@ function batchItem(videoId: string, page: number) {
     title: `title-${videoId}`,
     thumbnailUrl: null,
   }
+}
+
+const settings = {
+  videoQuality: '64',
+  audioQuality: null,
+  subtitle: null,
+  outputDir: null,
+  outputSubdir: '合集',
 }
 
 beforeEach(() => {
@@ -387,6 +398,348 @@ describe('enqueueSession accumulation', () => {
     expect(
       store.getState().queue.filter((i) => i.kind === 'parent'),
     ).toHaveLength(2)
+  })
+})
+
+describe('enqueuePlaylistSelection', () => {
+  it('groups parts under one parent per video in list order', async () => {
+    const result = await store
+      .dispatch(
+        enqueuePlaylistSelection({
+          videos: [
+            {
+              videoId: 'BV1',
+              title: 'v1',
+              thumbnailUrl: null,
+              parts: [
+                { page: 2, title: 'P2' },
+                { page: 1, title: 'P1' },
+              ],
+            },
+            {
+              videoId: 'BV2',
+              title: 'v2',
+              thumbnailUrl: null,
+              parts: [{ page: 1 }],
+            },
+          ],
+          settings,
+        }),
+      )
+      .unwrap()
+    expect(result).toEqual({
+      addedVideos: 2,
+      addedFiles: 3,
+      skipped: 0,
+      wholeVideos: 0,
+    })
+    const parents = queue().filter((i) => i.kind === 'parent')
+    expect(parents.map((p) => p.videoId)).toEqual(['BV1', 'BV2'])
+    const bv1Parts = queue().filter((i) => i.parentId === parents[0].downloadId)
+    expect(bv1Parts.map((p) => p.partIndex)).toEqual([1, 2])
+    expect(bv1Parts.map((p) => p.title)).toEqual(['P1', 'P2'])
+    expect(bv1Parts[1].title).toBe('P2')
+    expect(bv1Parts[0].target).toEqual({
+      videoId: 'BV1',
+      page: 1,
+      cid: null,
+      settings,
+    })
+    expect(
+      queue().filter((i) => i.parentId === parents[1].downloadId)[0].title,
+    ).toBe('v2')
+  })
+
+  it('skips parts already pending or running', async () => {
+    await store.dispatch(
+      enqueuePlaylistSelection({
+        videos: [
+          {
+            videoId: 'BV1',
+            title: 'v1',
+            thumbnailUrl: null,
+            parts: [{ page: 1 }],
+          },
+        ],
+        settings,
+      }),
+    )
+    const second = await store
+      .dispatch(
+        enqueuePlaylistSelection({
+          videos: [
+            {
+              videoId: 'BV1',
+              title: 'v1',
+              thumbnailUrl: null,
+              parts: [{ page: 1 }, { page: 2 }],
+            },
+          ],
+          settings,
+        }),
+      )
+      .unwrap()
+    expect(second).toEqual({
+      addedVideos: 1,
+      addedFiles: 1,
+      skipped: 1,
+      wholeVideos: 0,
+    })
+    expect(
+      queue().filter((i) => i.kind === 'part' && i.videoId === 'BV1'),
+    ).toHaveLength(2)
+  })
+
+  it('dedups duplicate parts inside a single selection payload', async () => {
+    const result = await store
+      .dispatch(
+        enqueuePlaylistSelection({
+          videos: [
+            {
+              videoId: 'BV1',
+              title: 'v1',
+              thumbnailUrl: null,
+              parts: [
+                { page: 1, title: 'P1' },
+                { page: 1, title: 'P1 again' },
+              ],
+            },
+          ],
+          settings,
+        }),
+      )
+      .unwrap()
+    expect(result).toEqual({
+      addedVideos: 1,
+      addedFiles: 1,
+      skipped: 1,
+      wholeVideos: 0,
+    })
+    const parts = queue().filter(
+      (i) => i.kind === 'part' && i.videoId === 'BV1',
+    )
+    expect(parts).toHaveLength(1)
+    expect(parts[0].title).toBe('P1')
+  })
+
+  it('skips parts already active in a seeded session', async () => {
+    seedSession('BV1', [11])
+    const result = await store
+      .dispatch(
+        enqueuePlaylistSelection({
+          videos: [
+            {
+              videoId: 'BV1',
+              title: 'v1',
+              thumbnailUrl: null,
+              parts: [{ page: 1 }, { page: 2 }],
+            },
+          ],
+          settings,
+        }),
+      )
+      .unwrap()
+    expect(result).toEqual({
+      addedVideos: 1,
+      addedFiles: 1,
+      skipped: 1,
+      wholeVideos: 0,
+    })
+    expect(
+      queue().filter((i) => i.kind === 'part' && i.videoId === 'BV1'),
+    ).toHaveLength(2)
+  })
+
+  it('creates no parent when every picked part is already active', async () => {
+    await store.dispatch(
+      enqueuePlaylistSelection({
+        videos: [
+          {
+            videoId: 'BV1',
+            title: 'v1',
+            thumbnailUrl: null,
+            parts: [{ page: 1 }],
+          },
+        ],
+        settings,
+      }),
+    )
+    const parentsBefore = queue().filter((i) => i.kind === 'parent').length
+    const again = await store
+      .dispatch(
+        enqueuePlaylistSelection({
+          videos: [
+            {
+              videoId: 'BV1',
+              title: 'v1',
+              thumbnailUrl: null,
+              parts: [{ page: 1 }],
+            },
+          ],
+          settings,
+        }),
+      )
+      .unwrap()
+    expect(again).toEqual({
+      addedVideos: 0,
+      addedFiles: 0,
+      skipped: 1,
+      wholeVideos: 0,
+    })
+    expect(queue().filter((i) => i.kind === 'parent')).toHaveLength(
+      parentsBefore,
+    )
+  })
+
+  it('queues a whole video as one placeholder and skips a duplicate', async () => {
+    const whole = {
+      videoId: 'BV3',
+      title: 'v3',
+      thumbnailUrl: null,
+      parts: null,
+    }
+    const first = await store
+      .dispatch(enqueuePlaylistSelection({ videos: [whole], settings }))
+      .unwrap()
+    expect(first).toEqual({
+      addedVideos: 1,
+      addedFiles: 1,
+      skipped: 0,
+      wholeVideos: 1,
+    })
+    const parent = queue().find(
+      (i) => i.kind === 'parent' && i.videoId === 'BV3',
+    )
+    if (!parent) throw new Error('no parent')
+    const placeholder = queue().find((i) => i.parentId === parent.downloadId)
+    if (!placeholder) throw new Error('no placeholder')
+    expect(placeholder.downloadId).toBe(`${parent.downloadId}-p1`)
+    expect(placeholder.title).toBe('v3')
+    expect(placeholder.target).toEqual({
+      videoId: 'BV3',
+      page: null,
+      cid: null,
+      settings,
+    })
+
+    const second = await store
+      .dispatch(enqueuePlaylistSelection({ videos: [whole], settings }))
+      .unwrap()
+    expect(second).toEqual({
+      addedVideos: 0,
+      addedFiles: 0,
+      skipped: 1,
+      wholeVideos: 0,
+    })
+    expect(queue().filter((i) => i.videoId === 'BV3')).toHaveLength(2)
+  })
+
+  it('skips pages that an active whole-video target already covers', async () => {
+    await store.dispatch(
+      enqueuePlaylistSelection({
+        videos: [
+          { videoId: 'BV4', title: 'v4', thumbnailUrl: null, parts: null },
+        ],
+        settings,
+      }),
+    )
+    const result = await store
+      .dispatch(
+        enqueuePlaylistSelection({
+          videos: [
+            {
+              videoId: 'BV4',
+              title: 'v4',
+              thumbnailUrl: null,
+              parts: [{ page: 1 }, { page: 2 }],
+            },
+          ],
+          settings,
+        }),
+      )
+      .unwrap()
+    expect(result).toEqual({
+      addedVideos: 0,
+      addedFiles: 0,
+      skipped: 2,
+      wholeVideos: 0,
+    })
+  })
+})
+
+describe('expandQueueParts', () => {
+  const resolved = (page: number): ResolvedPart => ({
+    cid: page * 100,
+    title: `P${page}`,
+    thumbnailUrl: null,
+    payload: {
+      videoId: 'BV5',
+      cid: page * 100,
+      filename: `P${page}`,
+      quality: null,
+      audioQuality: null,
+      durationSeconds: 60,
+      thumbnailUrl: null,
+      page,
+      epId: null,
+      subtitle: null,
+      outputSubdir: '合集',
+    },
+  })
+
+  it('turns the placeholder into the first part and inserts the rest as pending siblings', async () => {
+    await store.dispatch(
+      enqueuePlaylistSelection({
+        videos: [
+          { videoId: 'BV5', title: 'v5', thumbnailUrl: null, parts: null },
+        ],
+        settings,
+      }),
+    )
+    const placeholder = queue().find((i) => i.kind === 'part')
+    if (!placeholder) throw new Error('no placeholder')
+    const parentId = placeholder.parentId
+
+    store.dispatch(
+      expandQueueParts({
+        downloadId: placeholder.downloadId,
+        parts: [resolved(1), resolved(2), resolved(3)],
+      }),
+    )
+
+    const parts = queue().filter((i) => i.kind === 'part')
+    expect(parts.map((p) => p.downloadId)).toEqual([
+      `${parentId}-p1`,
+      `${parentId}-p2`,
+      `${parentId}-p3`,
+    ])
+    expect(parts.map((p) => p.partIndex)).toEqual([1, 2, 3])
+    expect(parts.map((p) => p.title)).toEqual(['P1', 'P2', 'P3'])
+    expect(parts.map((p) => p.status)).toEqual([
+      'pending',
+      'pending',
+      'pending',
+    ])
+    expect(parts.every((p) => p.target === undefined)).toBe(true)
+    expect(parts[2].payload?.outputSubdir).toBe('合集')
+  })
+
+  it('ignores an unknown download id', async () => {
+    await store.dispatch(
+      enqueuePlaylistSelection({
+        videos: [
+          { videoId: 'BV5', title: 'v5', thumbnailUrl: null, parts: null },
+        ],
+        settings,
+      }),
+    )
+    const before = queue().length
+
+    store.dispatch(
+      expandQueueParts({ downloadId: 'missing', parts: [resolved(1)] }),
+    )
+
+    expect(queue().length).toBe(before)
   })
 })
 

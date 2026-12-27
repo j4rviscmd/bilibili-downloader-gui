@@ -150,7 +150,8 @@ export function NavigationSidebarHeader({
      * The active item is a no-op: clicking it neither navigates away from
      * the current view (e.g. the 動画検索 item is active on both /popular
      * and the /video-search results page) nor pushes a duplicate history
-     * entry for the same path.
+     * entry for the same path. Exception: the URL取得 item on the shared
+     * /playlist route navigates back to the last /search entry.
      *
      * For the URL取得 item, navigates back to the last /search entry
      * (video with its ?url=…&page=… query, or the empty hero), mirroring
@@ -161,7 +162,13 @@ export function NavigationSidebarHeader({
      * Disabled items (auth required but not logged in) are no-ops.
      */
     const handleClick = () => {
-      if (isDisabled || isActive) return
+      if (isDisabled) return
+      if (isActive) {
+        if (isSearch && location.pathname === '/playlist') {
+          navigate(lastSearchPath.current)
+        }
+        return
+      }
       if (isSearch) {
         // Why: a bare /search navigation would hit the page's empty-entry
         // reset (src/pages/search/index.tsx) and wipe the loaded video; the

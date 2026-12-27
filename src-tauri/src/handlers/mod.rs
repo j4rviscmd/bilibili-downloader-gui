@@ -11,6 +11,7 @@
 //! - **ffmpeg**: Binary validation and installation, A/V merging
 //! - **gif**: Local MP4 to GIF/WebM animation generation
 //! - **github**: GitHub API integration (repository info)
+//! - **playlists**: 合集 / 系列 (collection and series) list retrieval
 //! - **preview_embed**: Official-player in-window preview overlay webview + session cookie injection
 //! - **settings**: Application settings persistence
 //! - **trim**: Local MP4 file trimming via ffmpeg stream copy
@@ -30,6 +31,7 @@ pub mod github;
 pub mod history_session;
 pub mod init;
 pub mod manual_login;
+pub mod playlists;
 pub mod preview_embed;
 pub mod qr_login;
 pub mod resolution;

@@ -150,6 +150,37 @@ fn cleanup_part_in_dir(dir: &Path) -> CleanupResult {
         return result;
     }
 
+    // Why: playlist batch downloads stage inside a sanitized subfolder of
+    // the output dir (DownloadOptions::output_subdir, issue #1065), so the
+    // sweep must also scan one nesting level — orphaned .part/.lock files
+    // there would otherwise leak forever.
+    let mut dirs = vec![dir.to_path_buf()];
+    match fs::read_dir(dir) {
+        Ok(entries) => {
+            dirs.extend(
+                entries
+                    .flatten()
+                    .map(|entry| entry.path())
+                    .filter(|p| p.is_dir()),
+            );
+        }
+        Err(e) => {
+            log::error!(
+                "[BE] cleanup_part_files: failed to read dir {}: {}",
+                dir.display(),
+                e
+            );
+            return result;
+        }
+    }
+    for scan_dir in &dirs {
+        scan_part_dir(scan_dir, &mut result);
+    }
+
+    result
+}
+
+fn scan_part_dir(dir: &Path, result: &mut CleanupResult) {
     match fs::read_dir(dir) {
         Ok(entries) => {
             for entry in entries.flatten() {
@@ -160,10 +191,10 @@ fn cleanup_part_in_dir(dir: &Path) -> CleanupResult {
                     // which may be a finished download (or a user file that
                     // happens to share the name shape).
                     if is_unlocked_orphan(&path) {
-                        delete_file(&path, &mut result);
+                        delete_file(&path, result);
                     }
                 } else if is_part_file(&path) && staging_is_orphan(&path) {
-                    delete_file(&path, &mut result);
+                    delete_file(&path, result);
                 }
             }
         }
@@ -175,8 +206,6 @@ fn cleanup_part_in_dir(dir: &Path) -> CleanupResult {
             );
         }
     }
-
-    result
 }
 
 /// Deletes one file, tallying success/failure into `result`.
@@ -617,6 +646,26 @@ mod tests {
         assert_eq!(result.deleted_count, 0, "sidecar-locked staging is live");
         assert!(staging.exists());
         assert!(sidecar.exists());
+    }
+
+    #[test]
+    fn sweeps_staging_inside_playlist_subfolders() {
+        let dir = tempfile::tempdir().unwrap();
+        let sub = dir.path().join("合集·拾枝杂谈");
+        fs::create_dir_all(&sub).unwrap();
+        let staging = sub.join("video.part.mp4");
+        fs::write(&staging, b"partial").unwrap();
+        let sidecar = sub.join("video.mp4.lock");
+        fs::write(&sidecar, b"").unwrap();
+        let finished = sub.join("final.mp4");
+        fs::write(&finished, b"done").unwrap();
+
+        let result = cleanup_part_in_dir(dir.path());
+
+        assert_eq!(result.deleted_count, 2);
+        assert!(!staging.exists());
+        assert!(!sidecar.exists());
+        assert!(finished.exists());
     }
 
     #[test]

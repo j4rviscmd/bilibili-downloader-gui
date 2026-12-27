@@ -116,6 +116,9 @@ export const THEME_ONBOARDING_CTA = '[data-testid="theme-onboarding-cta"]'
 /** Text input field for entering a Bilibili video URL. */
 export const URL_INPUT = 'input[name="url"]'
 
+/** URL field on the /search page (the playlist bar has its own input). */
+export const VIDEO_URL_INPUT = '#url'
+
 /** Headline of the empty-state URL hero. */
 export const URL_HERO_TITLE = '[data-hero-title]'
 
@@ -192,6 +195,9 @@ export const QUEUE_CANCEL_ALL = '[data-testid="queue-cancel-all"]'
 /** /downloads toolbar: remove settled parts (enabled once any settled). */
 export const QUEUE_CLEAR_FINISHED = '[data-testid="queue-clear-finished"]'
 
+/** A displayed react-toastify toast (any variant). */
+export const TOAST = '.Toastify__toast'
+
 // -- List-page batch queueing (issue #1064) --
 
 /** Row checkbox on favorites / download history / watch history rows. */
@@ -211,8 +217,81 @@ export const BATCH_CONFIRM = '[data-testid="batch-queue-confirm"]'
 /** Confirm button of that dialog. */
 export const BATCH_CONFIRM_ADD = '[data-testid="batch-queue-confirm-add"]'
 
+/** Cancel button of that dialog. */
+export const BATCH_CONFIRM_CANCEL = '[data-testid="batch-queue-confirm-cancel"]'
+
 /** Bounded scroll box of a /downloads section with more than 50 rows. */
 export const QUEUE_SECTION_SCROLL = '[data-testid="queue-section-scroll"]'
+
+// -- Playlist screen (issue #1065) --
+
+/** Root of the /playlist screen (always present once the route is active). */
+export const PLAYLIST_VIEW = '[data-testid="playlist-view"]'
+
+/** URL field of the playlist screen. */
+export const PLAYLIST_URL_INPUT = '#playlist-url'
+
+/** One video row on the playlist screen. */
+export const PLAYLIST_VIDEO = '[data-testid="playlist-video"]'
+
+/** One part row under an expanded playlist video. */
+export const PLAYLIST_PART = '[data-testid="playlist-part"]'
+
+/** Part-count toggle of a playlist video with known parts. */
+export const PLAYLIST_TOGGLE_PARTS = '[data-testid="playlist-toggle-parts"]'
+
+/** "Fetch parts" badge of a playlist video whose parts are unknown. */
+export const PLAYLIST_FETCH_PARTS = '[data-testid="playlist-fetch-parts"]'
+
+/** "Save in a folder named after the playlist" checkbox. */
+export const PLAYLIST_SUBFOLDER_TOGGLE =
+  '[data-testid="playlist-subfolder-toggle"]'
+
+/** Effective save location line under the batch settings. */
+export const PLAYLIST_OUTPUT_HINT = '[data-testid="playlist-output-hint"]'
+
+/** Batch-settings card under the playlist hero, always visible. */
+export const PLAYLIST_BATCH_PANEL = '[data-testid="playlist-batch-settings"]'
+
+/** Submit button of the playlist URL bar. */
+export const PLAYLIST_URL_SUBMIT = '[data-testid="playlist-url-submit"]'
+
+/** Row action that opens the video on the URL page. */
+export const PLAYLIST_OPEN_IN_SEARCH = '[data-testid="playlist-open-in-search"]'
+
+/** Show remaining parts link under an expanded playlist video. */
+export const PLAYLIST_SHOW_MORE_PARTS =
+  '[data-testid="playlist-show-more-parts"]'
+
+/** Video-quality target trigger inside the playlist batch settings. */
+export const PLAYLIST_QUALITY_TRIGGER =
+  '[data-testid="playlist-batch-settings"] [data-testid="batch-quality-trigger"]'
+
+/** Audio-quality target trigger inside the playlist batch settings. */
+export const PLAYLIST_AUDIO_TRIGGER =
+  '[data-testid="playlist-batch-settings"] [data-testid="batch-audio-trigger"]'
+
+/** Subtitle menu trigger inside the playlist batch settings. */
+export const PLAYLIST_SUBTITLE_TRIGGER =
+  '[data-testid="playlist-batch-settings"] [data-testid="batch-subtitle-trigger"]'
+
+/** Subtitle mode menu item (off / soft / hard) by mode. */
+export const PLAYLIST_SUBMODE = (mode: string) =>
+  `[data-testid="batch-submode-${mode}"]`
+
+/** Output-folder picker button inside the playlist batch settings. */
+export const PLAYLIST_OUTPUT_DIR_BUTTON =
+  '[data-testid="playlist-batch-settings"] [data-testid="batch-output-dir-button"]'
+
+/** "Back to the settings folder" link shown while an override is active. */
+export const PLAYLIST_OUTPUT_DIR_RESET =
+  '[data-testid="playlist-batch-settings"] [data-testid="batch-output-dir-reset"]'
+
+/** "Collection: …" link on a video that belongs to a 合集. */
+export const COLLECTION_LINK = '[data-testid="collection-link"]'
+
+/** App-bar back button. */
+export const APPBAR_BACK = '[data-testid="history-back"]'
 
 /**
  * Durable per-part completion block on the /downloads part rows (the

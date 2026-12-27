@@ -104,6 +104,7 @@ export type DownloadPartPayload = {
    * override). Null keeps the settings' dl_output_path.
    */
   outputDir?: string | null
+  outputSubdir?: string | null
 }
 
 /**
@@ -119,10 +120,26 @@ export type ExpectedStages = {
   mergeStage: boolean
 }
 
+export type QueueTargetSettings = {
+  videoQuality: string | null
+  audioQuality: string | null
+  subtitle: SubtitleConfig | null
+  outputDir: string | null
+  outputSubdir: string | null
+}
+
 export type QueueTarget = {
   videoId: string
-  page: number
+  page: number | null
   cid: number | null
+  settings?: QueueTargetSettings
+}
+
+export type PlaylistEnqueueVideo = {
+  videoId: string
+  title: string
+  thumbnailUrl: string | null
+  parts: { page: number; title?: string | null }[] | null
 }
 
 /**

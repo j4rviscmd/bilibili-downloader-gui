@@ -10,6 +10,7 @@ import queueReducer, {
   cancelDownload,
   cancelParentDownloads,
   enqueueBatch,
+  enqueuePlaylistSelection,
   enqueueSession,
   updateQueueItem,
 } from './queueSlice'
@@ -132,6 +133,30 @@ function enqueueParts(count: number) {
       parts: Array.from({ length: count }, (_, i) => spec(i + 1, i + 1)),
     }) as never,
   )
+}
+
+function resolvedPart(n: number): ResolvedPart {
+  return {
+    cid: n,
+    title: `P${n}`,
+    thumbnailUrl: null,
+    payload: payload(n),
+  }
+}
+
+async function enqueueWholeVideo() {
+  await (store.dispatch(
+    enqueuePlaylistSelection({
+      videos: [{ videoId: 'BVa', title: 'A', thumbnailUrl: null, parts: null }],
+      settings: {
+        videoQuality: null,
+        audioQuality: null,
+        subtitle: null,
+        outputDir: null,
+        outputSubdir: null,
+      },
+    }) as never,
+  ) as unknown as Promise<void>)
 }
 
 describe('createQueueRunner', () => {
@@ -576,6 +601,129 @@ describe('createQueueRunner', () => {
     expect(part.title).toBe('Resolved')
     expect(part.target).toBeUndefined()
     expect(part.status).toBe('done')
+  })
+
+  it('expands a whole-video target into its parts and runs them in order', async () => {
+    await enqueueWholeVideo()
+    const resolver = vi.fn<PartResolver>(async () => ({
+      parts: [1, 2, 3].map(resolvedPart),
+    }))
+    const executed: number[] = []
+    createQueueRunner(
+      async (p) => {
+        executed.push(p.cid)
+        return `/out/${p.cid}.mp4`
+      },
+      asRunnerStore,
+      resolver,
+    ).start()
+    await settle(12)
+
+    expect(resolver).toHaveBeenCalledTimes(1)
+    expect(resolver.mock.calls[0][0].page).toBeNull()
+    expect(executed).toEqual([1, 2, 3])
+    const parts = items().filter((i) => i.kind === 'part')
+    expect(parts.map((p) => p.partIndex)).toEqual([1, 2, 3])
+    expect(parts.every((p) => p.status === 'done')).toBe(true)
+    expect(parts.every((p) => p.target === undefined)).toBe(true)
+    expect(items().find((i) => i.kind === 'parent')?.status).toBe('done')
+  })
+
+  it('does not expand a whole-video target cancelled while resolving', async () => {
+    await enqueueWholeVideo()
+    const placeholder = items().find((i) => i.kind === 'part')
+    if (!placeholder) throw new Error('no placeholder')
+    let release!: (value: ResolvedPart | { parts: ResolvedPart[] }) => void
+    const resolver = vi.fn<PartResolver>(
+      () =>
+        new Promise((resolve) => {
+          release = resolve
+        }),
+    )
+    const executor = vi.fn(
+      async (p: DownloadPartPayload) => `/out/${p.cid}.mp4`,
+    )
+    createQueueRunner(executor, asRunnerStore, resolver).start()
+    await vi.waitFor(() => expect(resolver).toHaveBeenCalledTimes(1))
+
+    mockInvoke.mockResolvedValueOnce(false)
+    await store.dispatch(cancelDownload(placeholder.downloadId) as never)
+    expect(
+      items().find((i) => i.downloadId === placeholder.downloadId)?.status,
+    ).toBe('cancelled')
+
+    release({ parts: [1, 2].map(resolvedPart) })
+    await settle()
+
+    expect(items().filter((i) => i.kind === 'part')).toHaveLength(1)
+    expect(executor).not.toHaveBeenCalled()
+    expect(
+      items().find((i) => i.downloadId === placeholder.downloadId)?.status,
+    ).toBe('cancelled')
+  })
+
+  it('drops pages already active in another session when expanding', async () => {
+    store.dispatch(
+      enqueueBatch([
+        { videoId: 'BVa', page: 2, cid: null, title: 'B', thumbnailUrl: null },
+      ]) as never,
+    )
+    await enqueueWholeVideo()
+    const started: number[] = []
+    const gates = new Map<number, Gate>()
+    const resolver = vi.fn<PartResolver>(async (target) =>
+      target.page === null
+        ? { parts: [1, 2, 3].map(resolvedPart) }
+        : { cid: 2, title: 'B', thumbnailUrl: null, payload: payload(2) },
+    )
+    createQueueRunner(
+      gatedExecutor(started, gates),
+      asRunnerStore,
+      resolver,
+    ).start()
+    await settle()
+
+    expect(resolver.mock.calls.map((call) => call[0].page)).toEqual([2, null])
+    expect(started).toEqual([2, 1])
+    const parent = items().find((i) => i.kind === 'parent' && i.title === 'A')
+    if (!parent) throw new Error('no parent')
+    const parts = items().filter((i) => i.parentId === parent.downloadId)
+    expect(parts.map((p) => p.downloadId)).toEqual([
+      `${parent.downloadId}-p1`,
+      `${parent.downloadId}-p3`,
+    ])
+    expect(parts.map((p) => p.payload?.page)).toEqual([1, 3])
+    expect(parts.map((p) => p.status)).toEqual(['running', 'pending'])
+
+    gates.get(2)?.resolve()
+    await vi.waitFor(() => expect(started).toEqual([2, 1, 3]))
+  })
+
+  it('cancels the placeholder without a toast when every part is already active', async () => {
+    store.dispatch(
+      enqueueBatch([
+        { videoId: 'BVa', page: 1, cid: null, title: 'B', thumbnailUrl: null },
+      ]) as never,
+    )
+    await enqueueWholeVideo()
+    const started: number[] = []
+    const part = resolvedPart(1)
+    const resolver = vi.fn<PartResolver>(async (target) =>
+      target.page === null ? { parts: [part] } : part,
+    )
+    createQueueRunner(
+      gatedExecutor(started, new Map<number, Gate>()),
+      asRunnerStore,
+      resolver,
+    ).start()
+    await settle()
+
+    expect(started).toEqual([1])
+    const [active, placeholder] = items().filter((i) => i.kind === 'part')
+    expect(active.status).toBe('running')
+    expect(placeholder.status).toBe('cancelled')
+    expect(placeholder.payload).toBeUndefined()
+    expect(vi.mocked(toast.error)).not.toHaveBeenCalled()
   })
 
   it('marks the part error and continues with the next when the resolver rejects', async () => {

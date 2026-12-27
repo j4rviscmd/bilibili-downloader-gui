@@ -167,6 +167,12 @@ pub struct DownloadOptions {
     /// Uploader display name for the embedded `artist` tag (absent for bangumi).
     #[serde(default)]
     pub owner_name: Option<String>,
+    /// Why: playlist batch downloads group their files in a subfolder named
+    /// after the collection, kept separate from the user's output-dir
+    /// override so the configured output path itself stays untouched
+    /// (issue #1065).
+    #[serde(default)]
+    pub output_subdir: Option<String>,
 }
 
 use crate::constants::{API_BASE, PLAYURL_FNVAL, PLAYURL_QN, REFERER};
@@ -181,7 +187,7 @@ use crate::models::bilibili_api::{
 };
 use crate::models::cookie::CookieEntry;
 use crate::models::frontend_dto::{
-    DownloadRetrying, Quality, SubtitleDto, Thumbnail, UserData, Video, VideoPart,
+    DownloadRetrying, Quality, SubtitleDto, Thumbnail, UserData, Video, VideoCollection, VideoPart,
     WatchHistoryCursor, WatchHistoryEntry,
 };
 pub use crate::models::frontend_dto::{SearchFilters, SearchResponse, SearchResultEntry};
@@ -787,8 +793,12 @@ async fn download_video_impl(app: &AppHandle, options: &DownloadOptions) -> Resu
     let api = BiliApi::from_cookie_header(cookie_header)?;
 
     let output_path = match options.output_dir.as_deref() {
-        Some(dir) => build_output_path_in(Some(dir), &options.filename)?,
-        None => build_output_path(app, &options.filename).await?,
+        Some(dir) => build_output_path_with_subdir(
+            Some(dir),
+            options.output_subdir.as_deref(),
+            &options.filename,
+        )?,
+        None => build_output_path(app, &options.filename, options.output_subdir.as_deref()).await?,
     };
     let lib_path = get_lib_path(app);
 
@@ -2033,7 +2043,7 @@ async fn fetch_user_info_with(api: &BiliApi) -> Result<User, String> {
 /// # Returns
 ///
 /// Returns the Cookie header string (empty string if no matching cookies).
-fn build_cookie_header(cookies: &[CookieEntry]) -> String {
+pub(crate) fn build_cookie_header(cookies: &[CookieEntry]) -> String {
     cookies
         .iter()
         .filter(|c| c.host.ends_with("bilibili.com"))
@@ -2325,6 +2335,12 @@ fn web_interface_data_to_video(
         view_count: data.stat.as_ref().map(|st| st.view),
         reply_count: data.stat.as_ref().map(|st| st.reply),
         favorite_count: data.stat.as_ref().map(|st| st.favorite),
+        collection: data.ugc_season.as_ref().map(|s| VideoCollection {
+            id: s.id,
+            title: s.title.clone(),
+            mid: s.mid,
+            count: s.ep_count.unwrap_or(0),
+        }),
     }
 }
 
@@ -2973,19 +2989,32 @@ fn reserve_output_path(desired: &Path) -> Result<OutputReservation, String> {
 /// Returns errors in the following cases:
 /// - Cannot retrieve settings
 /// - Download output path is not configured
-async fn build_output_path(app: &AppHandle, filename: &str) -> Result<PathBuf, String> {
+async fn build_output_path(
+    app: &AppHandle,
+    filename: &str,
+    subdir: Option<&str>,
+) -> Result<PathBuf, String> {
     let dl_output_path = settings::get_settings(app)
         .await
         .map_err(|e| format!("Failed to get settings: {e}"))?
         .dl_output_path;
-    build_output_path_in(dl_output_path.as_deref(), filename)
+    build_output_path_with_subdir(dl_output_path.as_deref(), subdir, filename)
 }
 
 /// Pure split of [`build_output_path`] over an explicit output dir so tests
 /// never touch the (real-home) settings store. `None` mirrors the
 /// unconfigured case.
+#[cfg(test)]
 fn build_output_path_in(dl_output_path: Option<&str>, filename: &str) -> Result<PathBuf, String> {
-    let output_path =
+    build_output_path_with_subdir(dl_output_path, None, filename)
+}
+
+fn build_output_path_with_subdir(
+    dl_output_path: Option<&str>,
+    subdir: Option<&str>,
+    filename: &str,
+) -> Result<PathBuf, String> {
+    let base =
         dl_output_path.ok_or_else(|| "Download output path is not configured".to_string())?;
 
     let filename_with_ext = if filename.to_lowercase().ends_with(".mp4") {
@@ -2994,7 +3023,12 @@ fn build_output_path_in(dl_output_path: Option<&str>, filename: &str) -> Result<
         format!("{filename}.mp4")
     };
 
-    Ok(PathBuf::from(output_path).join(filename_with_ext))
+    let mut dir = PathBuf::from(base);
+    if let Some(sub) = subdir {
+        dir.push(crate::utils::sanitize::sanitize_folder_name(sub));
+        fs::create_dir_all(&dir).map_err(|e| format!("Failed to create output folder: {e}"))?;
+    }
+    Ok(dir.join(filename_with_ext))
 }
 
 /// Gets the Content-Length of a resource via HEAD request.
@@ -5404,6 +5438,7 @@ fn bangumi_season_to_video(
         view_count: None,
         reply_count: None,
         favorite_count: None,
+        collection: None,
     })
 }
 
@@ -5821,7 +5856,7 @@ async fn expand_short_url_with(client: Client, url: String) -> Result<String, St
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     // ---- PR④: metadata fetchers via injected transport ----
 
     #[tokio::test]
@@ -6806,6 +6841,35 @@ mod tests {
     }
 
     #[test]
+    fn build_output_path_with_subdir_creates_and_joins_the_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().to_string_lossy().to_string();
+        let p = build_output_path_with_subdir(Some(&base), Some("合集/a"), "v").unwrap();
+        assert_eq!(p, tmp.path().join("合集-a").join("v.mp4"));
+        assert!(tmp.path().join("合集-a").is_dir());
+        let q = build_output_path_with_subdir(Some(&base), None, "v").unwrap();
+        assert_eq!(q, tmp.path().join("v.mp4"));
+    }
+
+    #[test]
+    fn download_options_deserialize_output_subdir_from_the_invoke_payload() {
+        let mut json = serde_json::json!({
+            "bvid": "BV1", "cid": 1, "filename": "v", "quality": 16,
+            "downloadId": "d", "parentId": "p", "durationSeconds": 60
+        });
+        json["outputSubdir"] = serde_json::json!("合集/a");
+        let parsed: DownloadOptions = serde_json::from_value(json).unwrap();
+        assert_eq!(parsed.output_subdir.as_deref(), Some("合集/a"));
+
+        let parsed: DownloadOptions = serde_json::from_value(serde_json::json!({
+            "bvid": "BV1", "cid": 1, "filename": "v", "quality": 16,
+            "downloadId": "d", "parentId": "p", "durationSeconds": 60
+        }))
+        .unwrap();
+        assert!(parsed.output_subdir.is_none());
+    }
+
+    #[test]
     fn build_output_path_in_requires_configured_path() {
         assert_eq!(
             build_output_path_in(None, "v.mp4").unwrap_err(),
@@ -7162,6 +7226,7 @@ mod tests {
 
     fn pr5_options(download_id: &str, ep_id: Option<i64>) -> DownloadOptions {
         DownloadOptions {
+            output_subdir: None,
             bvid: "BV1pr5".into(),
             cid: 1,
             filename: "video".into(),
@@ -7192,6 +7257,7 @@ mod tests {
     #[test]
     fn resolve_file_tags_writes_only_switched_on_items() {
         let options = DownloadOptions {
+            output_subdir: None,
             raw_title: Some(" 題名 ".into()),
             owner_name: Some("UP主".into()),
             ..pr5_options("dl-1", None)
@@ -7213,6 +7279,7 @@ mod tests {
     #[test]
     fn resolve_file_tags_ignores_blank_values() {
         let options = DownloadOptions {
+            output_subdir: None,
             raw_title: Some("  ".into()),
             owner_name: None,
             ..pr5_options("dl-1", None)
@@ -7226,6 +7293,7 @@ mod tests {
     #[test]
     fn resolve_file_tags_all_off_is_empty() {
         let options = DownloadOptions {
+            output_subdir: None,
             raw_title: Some("題名".into()),
             owner_name: Some("UP主".into()),
             ..pr5_options("dl-1", None)
@@ -9065,7 +9133,7 @@ mod tests {
 
     /// Nav mock body serving a fixed wbi_img (anonymous shape: code -101
     /// still carries the key URLs).
-    fn nav_wbi_mock_body() -> serde_json::Value {
+    pub(crate) fn nav_wbi_mock_body() -> serde_json::Value {
         serde_json::json!({
             "code": -101, "message": "account not logged in",
             "data": {
@@ -10091,6 +10159,7 @@ mod tests {
             owner: None,
             pubdate: None,
             stat: None,
+            ugc_season: None,
         }
     }
 
@@ -10273,6 +10342,31 @@ mod tests {
         let data = view_data("My Song", "http://pic", 0, Some(pages));
         let video = web_interface_data_to_video(&data, "BV1x", None, true, false);
         assert_eq!(video.parts[0].default_title, "My Song");
+    }
+
+    #[test]
+    fn web_interface_data_to_video_maps_ugc_season_to_collection() {
+        let mut data = view_data("T", "p", 1, Some(vec![]));
+        let plain = web_interface_data_to_video(&data, "BV1x", None, true, false);
+        assert!(plain.collection.is_none());
+
+        data.ugc_season = Some(crate::models::bilibili_api::ViewApiUgcSeason {
+            id: 587216,
+            title: "拾枝杂谈".into(),
+            mid: Some(37737161),
+            ep_count: Some(10),
+            sections: vec![],
+        });
+        let video = web_interface_data_to_video(&data, "BV1x", None, true, false);
+        let collection = video.collection.expect("collection");
+        assert_eq!(collection.id, 587216);
+        assert_eq!(collection.title, "拾枝杂谈");
+        assert_eq!(collection.mid, Some(37737161));
+        assert_eq!(collection.count, 10);
+
+        data.ugc_season.as_mut().unwrap().ep_count = None;
+        let video = web_interface_data_to_video(&data, "BV1x", None, true, false);
+        assert_eq!(video.collection.expect("collection").count, 0);
     }
 
     #[test]

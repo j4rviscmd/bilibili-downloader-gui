@@ -574,7 +574,13 @@ describe('SearchContent', () => {
     const formats = screen.getByRole('group', {
       name: 'search.formats_label',
     })
-    for (const pattern of ['BV1…', 'av…', 'ep… / ss…', 'b23.tv']) {
+    for (const pattern of [
+      'BV1…',
+      'av…',
+      'ep… / ss…',
+      'b23.tv',
+      'lists?sid=…',
+    ]) {
       expect(within(formats).getByText(pattern)).toBeInTheDocument()
     }
     // Each pattern carries its category label.
@@ -583,6 +589,44 @@ describe('SearchContent', () => {
       within(formats).getByText('search.format_bangumi'),
     ).toBeInTheDocument()
     expect(within(formats).getByText('search.format_short')).toBeInTheDocument()
+    expect(
+      within(formats).getByText('search.format_playlist'),
+    ).toBeInTheDocument()
+  })
+
+  it('opens the video collection from the hero card', async () => {
+    seedVideo(1, {
+      collection: {
+        id: 587216,
+        title: '拾枝杂谈',
+        mid: 37737161,
+        count: 10,
+      },
+    })
+    function LocationProbe() {
+      const { pathname, search } = useLocation()
+      return (
+        <div data-testid="search-location">
+          {pathname}
+          {search}
+        </div>
+      )
+    }
+    const { user } = renderWithProviders(
+      <>
+        <SearchContent />
+        <LocationProbe />
+      </>,
+      { route: '/search' },
+    )
+
+    await user.click(screen.getByTestId('collection-link'))
+
+    expect(screen.getByTestId('search-location')).toHaveTextContent(
+      `/playlist?url=${encodeURIComponent(
+        'https://space.bilibili.com/37737161/lists?sid=587216',
+      )}`,
+    )
   })
 
   it('switches to the compact command bar with a video type chip once loaded', () => {

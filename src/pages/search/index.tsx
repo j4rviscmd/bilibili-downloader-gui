@@ -15,6 +15,7 @@ import {
 import type { PreviewTarget } from '@/features/video-search'
 import { VideoPreviewDialog } from '@/features/video-search'
 import VideoPartCard from '@/features/video/ui/VideoPartCard'
+import { buildPlaylistUrl } from '@/shared/lib/playlistUrl'
 import { scrollElementWithinScroller } from '@/shared/lib/scroll'
 import { Skeleton } from '@/shared/ui/skeleton'
 import { Info } from 'lucide-react'
@@ -226,6 +227,7 @@ function PaginatedPartList({
  * @private
  */
 function SearchContentInner() {
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const {
     video,
@@ -663,6 +665,14 @@ function SearchContentInner() {
                     <VideoHeroCard
                       video={video}
                       onOpenLogin={() => setIsQrLoginDialogOpen(true)}
+                      onOpenCollection={(collection) =>
+                        navigate({
+                          pathname: '/playlist',
+                          search: `?url=${encodeURIComponent(
+                            buildPlaylistUrl(collection, video.bvid),
+                          )}`,
+                        })
+                      }
                     />
                     <BatchSettingsBar currentPage={currentPage} />
                     <div className="mt-5 mb-2 flex flex-wrap items-baseline gap-2.5 px-0.5">

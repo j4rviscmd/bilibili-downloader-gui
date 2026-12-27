@@ -11,6 +11,7 @@ import { DownloadsContent } from '@/pages/downloads'
 import { FavoriteContent } from '@/pages/favorite'
 import { GifContent } from '@/pages/gif'
 import { HistoryContent } from '@/pages/history'
+import { PlaylistContent } from '@/pages/playlist'
 import { PopularContent } from '@/pages/popular'
 import { ResolutionContent } from '@/pages/resolution'
 import { RotationContent } from '@/pages/rotation'
@@ -95,7 +96,10 @@ export const PAGE_DEFS: readonly PageDef[] = [
     testId: 'nav-popular',
   },
   {
-    routes: [{ path: '/search', Component: SearchContent }],
+    routes: [
+      { path: '/search', Component: SearchContent },
+      { path: '/playlist', Component: PlaylistContent },
+    ],
     labelKey: 'nav.search',
     ariaKey: 'nav.aria.search',
     icon: Link,

@@ -1,4 +1,3 @@
-import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { useVideoInfo } from '@/features/video'
 import { RippleButton } from '@/shared/animate-ui/buttons/ripple'
 import {
@@ -10,11 +9,8 @@ import {
 import { logger } from '@/shared/lib/logger'
 import { useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-
-// Kbd's muted default vanishes on the brand-strong button fill; chips stay
-// sub-label scale (h-3.5/9px) and faint (70% fg, 10% bg) under the label.
-const kbdClassName =
-  'bg-brand-foreground/10 text-brand-foreground/70 h-3.5 px-1 text-[9px]'
+import { useLocation } from 'react-router'
+import DownloadShortcutHint from './DownloadShortcutHint'
 
 /**
  * Download button component.
@@ -35,6 +31,8 @@ function DownloadButton() {
   const { download, isForm1Valid, isForm2ValidAll, selectedCount, input } =
     useVideoInfo()
   const { t } = useTranslation()
+  const { pathname } = useLocation()
+  const active = pathname === '/search'
 
   const disabled = !(isForm1Valid && isForm2ValidAll)
 
@@ -45,21 +43,20 @@ function DownloadButton() {
     download()
   }, [download, selectedCount, input.partInputs])
 
-  // Ctrl+Enter anywhere on the page downloads, mirroring the click. The
-  // listener lives and dies with this button's mount (video loaded +
-  // parts selected), and skips the disabled state exactly like the click.
+  // Why: the persistent layout keeps /search mounted (display:none) under
+  // /playlist, where the playlist dock owns Ctrl+Enter — an ungated
+  // listener would fire the hidden video page's download from the playlist
+  // screen (src/shared/layout/PersistentPageLayout.tsx, issue #1065).
   useEffect(() => {
+    if (!active) return
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Enter' || !event.ctrlKey) return
-      // Why: runs before the disabled check so the chord is claimed even
-      // when inactive — Enter's native default (a focused control) must
-      // never double-fire the download (DownloadButton.test.tsx).
       event.preventDefault()
       if (!disabled) handleClick()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [disabled, handleClick])
+  }, [active, disabled, handleClick])
 
   /**
    * Returns a localized explanation of why the download button is disabled,
@@ -107,13 +104,7 @@ function DownloadButton() {
               {/* Decorative shortcut hint: aria-hidden keeps the button's
                   accessible name at the label alone (screen readers,
                   getByRole name matching). */}
-              <KbdGroup
-                aria-hidden="true"
-                className="text-brand-foreground/70 text-[9px]"
-              >
-                <Kbd className={kbdClassName}>Ctrl</Kbd>+
-                <Kbd className={kbdClassName}>Enter</Kbd>
-              </KbdGroup>
+              <DownloadShortcutHint />
             </RippleButton>
           </span>
         </TooltipTrigger>

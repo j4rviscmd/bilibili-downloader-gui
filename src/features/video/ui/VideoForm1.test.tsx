@@ -3,9 +3,9 @@ import { useVideoInfo } from '@/features/video'
 import { expandShortUrl } from '@/features/video/api/expandShortUrl'
 import { setInput, setUrl } from '@/features/video/model/inputSlice'
 import { renderWithProviders, resetQueue, seedSession } from '@/test/test-utils'
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { Provider } from 'react-redux'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useNavigate } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import VideoForm1 from './VideoForm1'
@@ -20,6 +20,11 @@ vi.mock('@/features/video/api/expandShortUrl', () => ({
 }))
 
 const VALID_URL = 'https://www.bilibili.com/video/BV1xx411c7XD'
+
+function GoTo({ target }: { target: string }) {
+  const navigate = useNavigate()
+  return <button onClick={() => navigate(target)}>go</button>
+}
 
 /** Renders the form with a fresh store input and a spied onValid1. */
 function setup(isFetching = false, isSilentFetching = false, initialUrl = '') {
@@ -45,6 +50,44 @@ describe('VideoForm1', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     resetQueue()
+  })
+
+  it('resyncs the field from the store when the page becomes active again', () => {
+    const onValid1 = vi.fn()
+    store.dispatch(
+      setInput({
+        url: VALID_URL,
+        partInputs: [],
+        pendingDownload: null,
+        batchSettings: {
+          videoQuality: null,
+          audioQuality: null,
+          subtitle: null,
+        },
+      }),
+    )
+    vi.mocked(useVideoInfo).mockReturnValue({
+      input: store.getState().input,
+      onValid1,
+      isFetching: false,
+      isSilentFetching: false,
+    } as unknown as ReturnType<typeof useVideoInfo>)
+    renderWithProviders(
+      <>
+        <VideoForm1 />
+        <GoTo target="/search" />
+      </>,
+      { route: '/playlist' },
+    )
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: {
+        value: 'https://space.bilibili.com/37737161/lists?sid=587216',
+      },
+    })
+    fireEvent.click(screen.getByText('go'))
+
+    expect(screen.getByRole('textbox')).toHaveValue(VALID_URL)
   })
 
   it('renders the URL input with its example placeholder', () => {

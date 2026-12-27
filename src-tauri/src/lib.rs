@@ -28,6 +28,7 @@ use crate::handlers::ffmpeg;
 use crate::handlers::gif;
 use crate::handlers::github;
 use crate::handlers::init;
+use crate::handlers::playlists;
 use crate::handlers::qr_login;
 use crate::handlers::resolution;
 use crate::handlers::rotation;
@@ -39,6 +40,8 @@ use crate::models::cookie::CookieCache;
 use crate::models::cookie::SimulateLogoutFlag;
 use crate::models::frontend_dto::FavoriteFolder;
 use crate::models::frontend_dto::FavoriteVideoListResponse;
+use crate::models::frontend_dto::Playlist;
+use crate::models::frontend_dto::PlaylistRef;
 use crate::models::frontend_dto::Quality;
 use crate::models::frontend_dto::SearchFilters;
 use crate::models::frontend_dto::SubtitleDto;
@@ -215,6 +218,7 @@ pub fn run() {
             get_repo_stars,
             fetch_favorite_folders,
             fetch_favorite_videos,
+            fetch_playlist,
             fetch_watch_history,
             search_videos,
             search_suggest,
@@ -1457,6 +1461,13 @@ async fn fetch_favorite_videos(
     page_size: i32,
 ) -> Result<FavoriteVideoListResponse, String> {
     favorites::fetch_favorite_videos(&app, media_id, page_num, page_size)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn fetch_playlist(app: AppHandle, playlist: PlaylistRef) -> Result<Playlist, String> {
+    playlists::fetch_playlist(&app, playlist)
         .await
         .map_err(|e| e.to_string())
 }

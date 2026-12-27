@@ -167,6 +167,10 @@ export function CommandBar({ variant }: { variant: 'hero' | 'compact' }) {
           <FormatChip pattern="av…" categoryKey="search.format_video" />
           <FormatChip pattern="ep… / ss…" categoryKey="search.format_bangumi" />
           <FormatChip pattern="b23.tv" categoryKey="search.format_short" />
+          <FormatChip
+            pattern="lists?sid=…"
+            categoryKey="search.format_playlist"
+          />
         </div>
       </div>
     )

@@ -2,6 +2,8 @@ import favoriteReducer from '@/features/favorite/model/favoriteSlice'
 import historyReducer from '@/features/history/model/historySlice'
 import initReducer from '@/features/init/model/initSlice'
 import loginReducer from '@/features/login/model/loginSlice'
+import { playlistApi } from '@/features/playlist/api/playlistApi'
+import playlistReducer from '@/features/playlist/model/playlistSlice'
 import { popularFeedReducer } from '@/features/popular'
 import devReducer from '@/features/settings/devSlice'
 import settingReducer from '@/features/settings/settingsSlice'
@@ -37,6 +39,7 @@ export const store = configureStore({
     init: initReducer,
     input: inputReducer,
     login: loginReducer,
+    playlist: playlistReducer,
     popularFeed: popularFeedReducer,
     progress: progressReducer,
     queue: queueReducer,
@@ -47,10 +50,11 @@ export const store = configureStore({
     video: videoReducer,
     watchHistory: watchHistoryReducer,
     videoSearch: videoSearchReducer,
+    [playlistApi.reducerPath]: playlistApi.reducer,
     [videoApi.reducerPath]: videoApi.reducer,
   },
   middleware: (getDefaultMiddleware) =>
-    getDefaultMiddleware().concat(videoApi.middleware),
+    getDefaultMiddleware().concat(videoApi.middleware, playlistApi.middleware),
   devTools: process.env.NODE_ENV !== 'production',
 })
 
