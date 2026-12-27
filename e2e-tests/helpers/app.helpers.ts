@@ -191,8 +191,24 @@ export async function loadFixtureVideo(): Promise<void> {
 }
 
 /** Platform-native select-all modifier for WebdriverIO `browser.keys`. */
-export const SELECT_ALL_MODIFIER =
-  process.platform === 'darwin' ? 'Meta' : 'Control'
+const SELECT_ALL_MODIFIER = process.platform === 'darwin' ? 'Meta' : 'Control'
+
+// Why: blur + clear-selection are part of the chord, not ceremony — the
+// app's select-all handlers bail on an editable target or an existing text
+// selection (the window.getSelection() guards in
+// src/shared/hooks/useListSelection.ts and
+// src/pages/search/BatchSettingsBar.tsx, kept so users can still select and
+// copy text), and a WebDriver-injected chord natively selects the page
+// anyway, so a leftover selection would make those guards swallow the next
+// chord.
+export async function pressSelectAllChord(): Promise<void> {
+  await browser.execute(() => {
+    const el = document.activeElement
+    if (el instanceof HTMLElement) el.blur()
+    window.getSelection()?.removeAllRanges()
+  })
+  await browser.keys([SELECT_ALL_MODIFIER, 'a'])
+}
 
 /** Fixed, visible E2E download dir; wiped per run (see setupDownloadEnv)
  * and shared with wdio.local.conf.ts's interrupted-run cleanup. */

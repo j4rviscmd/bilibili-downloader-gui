@@ -18,8 +18,8 @@
 import { expect } from 'chai'
 
 import {
+  pressSelectAllChord,
   saveScreenshot,
-  SELECT_ALL_MODIFIER,
   setupDownloadEnv,
   tauriInvoke,
   teardownDownloadEnv,
@@ -261,7 +261,7 @@ describe('local real API: list-page batch queueing', () => {
       { timeout: 30_000, timeoutMsg: 'no selectable favorite rows' },
     )
 
-    await browser.keys([SELECT_ALL_MODIFIER, 'a'])
+    await pressSelectAllChord()
     await browser.waitUntil(
       async () => (await visibleCount(S.BATCH_BAR)) === 1,
       { timeout: 10_000, timeoutMsg: 'select-all never opened the batch bar' },
@@ -276,7 +276,7 @@ describe('local real API: list-page batch queueing', () => {
     expect(allChecked).to.equal(true)
     await saveScreenshot('list-batch-queue', 'favorites-select-all-shortcut')
 
-    await browser.keys([SELECT_ALL_MODIFIER, 'a'])
+    await pressSelectAllChord()
     await browser.waitUntil(
       async () => (await visibleCount(S.BATCH_BAR)) === 0,
       { timeout: 10_000, timeoutMsg: 'select-all never cleared the selection' },
