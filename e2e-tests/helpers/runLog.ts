@@ -39,7 +39,14 @@ export function startRunLogCapture(dir: string): () => Promise<void> {
   const patch = (stream: NodeJS.WriteStream): void => {
     const original = stream.write.bind(stream)
     stream.write = ((...args: Parameters<NodeJS.WriteStream['write']>) => {
-      if (teeActive) log.write(args[0])
+      if (teeActive) {
+        const [chunk, encoding] = args
+        if (typeof chunk === 'string' && typeof encoding === 'string') {
+          log.write(chunk, encoding as BufferEncoding)
+        } else {
+          log.write(chunk)
+        }
+      }
       return original(...args)
     }) as NodeJS.WriteStream['write']
   }

@@ -467,6 +467,9 @@ export const config = {
     } catch (err) {
       console.error('[e2e-local] download dir cleanup failed:', err)
     }
+    if (releaseError !== undefined) {
+      console.error('[e2e-local] held settings release failed:', releaseError)
+    }
     // Why: capture starts before preflight, so stop unconditionally — onComplete
     // runs even when onPrepare aborts.
     await stopLogCapture?.()
