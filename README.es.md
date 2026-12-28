@@ -123,7 +123,7 @@ Extrae el ZIP completo antes de ejecutar el programa. Ambas ediciones requieren 
 - **Configuración con un clic** - Instalación automática de FFmpeg con validación de funcionamiento, sin configuración manual
 - **Actualización automática** - Actualizador integrado con verificación de versiones firmadas y notas de versión
 - **Búsqueda y exportación de historial** - Exporta el historial de descargas a JSON/CSV
-- **Temas** - Temas claro/oscuro, 44 presets de tema (incl. tweakcn) y tamaño de fuente ajustable
+- **Temas** - Temas claro/oscuro, 44 presets de tema (incl. tweakcn), tamaño de fuente ajustable y selector de Google Fonts para la fuente de la interfaz
 - **Página de inicio** - Elige qué página se abre al iniciar la aplicación
 
 ### Métodos de autenticación

@@ -5,6 +5,7 @@ import {
   useDownloadCompletionNotifications,
   useTaskbarProgress,
 } from '@/features/notifications'
+import { useFontFamilyEffect } from '@/features/settings/hooks/useFontFamilyEffect'
 import { useFontSizeEffect } from '@/features/settings/hooks/useFontSizeEffect'
 import { useFontSizeShortcuts } from '@/features/settings/hooks/useFontSizeShortcuts'
 import { useRecordLastOpenedPage } from '@/features/settings/hooks/useRecordLastOpenedPage'
@@ -29,6 +30,7 @@ function App() {
   )
   useThemeEffect()
   useFontSizeEffect()
+  useFontFamilyEffect()
   useFontSizeShortcuts()
   useMenuSelectAll()
   useRecordLastOpenedPage()

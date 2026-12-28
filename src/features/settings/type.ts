@@ -1,3 +1,4 @@
+import type { FontFamily } from '@/features/settings/lib/fonts'
 import type { TweakcnPresetId } from '@/features/settings/themePresets'
 import type { ToastPosition } from 'react-toastify'
 
@@ -124,6 +125,7 @@ export interface Settings {
    * the Tauri backend. Defaults to 'bilibili'.
    */
   themePreset?: ThemePreset
+  fontFamily?: FontFamily
   /**
    * Whether the AppBar shows the theme-preset palette button.
    * Defaults to true.

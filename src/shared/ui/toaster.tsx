@@ -75,9 +75,10 @@ const Toaster = ({ theme, richColors, position }: ToasterProps) => {
           // --toastify-font-family: sans-serif and applies it on
           // .Toastify__toast, so toasts would render in bare sans-serif
           // instead of the app's inherited font. Re-point the variable
-          // at --app-font so toasts follow the per-language font stacks
-          // (html:lang(...) overrides in src/styles/index.css).
-          '--toastify-font-family': 'var(--app-font)',
+          // at the app font so toasts follow the picked font and the
+          // per-language stacks (html:lang(...) overrides in
+          // src/styles/index.css).
+          '--toastify-font-family': 'var(--app-font-pick, var(--app-font))',
           '--toastify-toast-padding': '0.5rem',
           '--toastify-toast-min-height': 'auto',
           zIndex: 9999,
