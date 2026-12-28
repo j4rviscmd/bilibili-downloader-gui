@@ -12,10 +12,14 @@ so green CI proves nothing about them — `npm run test:local` is the gate.
 
 ## Running
 
+- One-time setup: `npm ci` at the repo root, `npm ci` in `e2e-tests/`
+  (its own package; the root install does not cover it), and
+  `cargo install tauri-webdriver --locked --force` so `tauri-webdriver`
+  is on `PATH`.
 - Build the debug binary first: `cd src-tauri && cargo build`. The dev
   profile talks to the Vite dev server (port 1420).
-- One spec (fastest loop): from `e2e-tests/`,
-  `npx wdio run wdio.local.conf.ts --spec local/<name>.local.e2e.ts`
+- One spec (fastest loop): `npm run test:local -- --spec
+local/<name>.local.e2e.ts` from the repo root.
 - Whole suite: `npm run test:local` from the repo root (~6–7 min).
 - Preconditions: Firefox logged in to Bilibili, no running app instance,
   ports 1420 (Vite), 4444 (tauri-webdriver), 4445 (app webdriver bridge)
@@ -25,8 +29,14 @@ so green CI proves nothing about them — `npm run test:local` is the gate.
   `tauriInvoke('patch_settings', { patch })`, `get_history` /
   `remove_history_entry`; downloads run inside `setupDownloadEnv()` /
   `teardownDownloadEnv(env)` (helpers in
-  `e2e-tests/helpers/app.helpers.ts`; teardown restores settings and
-  history).
+  `e2e-tests/helpers/app.helpers.ts`). Teardown is best-effort and has two
+  limits: an unset `dlOutputPath` cannot be restored through
+  `patch_settings` (a `null` patch is rejected), and history has no
+  run-level backup — teardown removes the entries the spec created but
+  cannot bring back an original the 10,000-entry cap evicted. The config
+  restores `settings.json` / `login_state.json` at run scope; back up
+  `history.json` beside them before a download-heavy run if your history
+  matters.
 - `before` starts with `waitForMainUI()`; call
   `dismissThemeOnboardingIfPresent()` when the onboarding dialog may be
   present (`onPrepare` seeds the legacy theme user).
