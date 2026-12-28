@@ -127,25 +127,47 @@ async function favoriteAddState(): Promise<{
   }, S.FAVORITE_ADD)
 }
 
-/** Opens the picker on the loaded video. */
+/** `aria-expanded` of the laid-out picker trigger; null when no trigger is on screen. */
+async function pickerExpanded(): Promise<string | null> {
+  return browser.execute((sel) => {
+    const button = Array.from(document.querySelectorAll(sel)).find(
+      (el) => el.getClientRects().length > 0,
+    )
+    return button?.getAttribute('aria-expanded') ?? null
+  }, S.FAVORITE_BUTTON)
+}
+
+/**
+ * Opens the picker on the loaded video. Idempotent: the URL page stays
+ * mounted while hidden, so a picker left open before navigating away is
+ * still open on return — clicking then would close it. Rows can also keep
+ * their layout during the close animation, so the trigger's own state is
+ * the source of truth, not the row count.
+ */
 async function openPicker(): Promise<void> {
   await browser.waitUntil(
     async () => (await visibleCount(S.FAVORITE_BUTTON)) > 0,
     { timeout: 30_000, timeoutMsg: 'favorite button never appeared' },
   )
-  await clickVisible(S.FAVORITE_BUTTON)
+  if ((await pickerExpanded()) !== 'true') {
+    await clickVisible(S.FAVORITE_BUTTON)
+  }
   await browser.waitUntil(
-    async () => (await visibleCount(S.FAVORITE_DEFAULT_ROW)) > 0,
+    async () =>
+      (await pickerExpanded()) === 'true' &&
+      (await visibleCount(S.FAVORITE_DEFAULT_ROW)) > 0,
     { timeout: 30_000, timeoutMsg: 'folder list never opened' },
   )
 }
 
-/** Closes the picker when it is open. */
+/** Closes the picker when it is open (same source of truth as `openPicker`). */
 async function closePicker(): Promise<void> {
-  if ((await visibleCount(S.FAVORITE_FOLDER_ROW)) === 0) return
+  if ((await pickerExpanded()) !== 'true') return
   await clickVisible(S.FAVORITE_BUTTON)
   await browser.waitUntil(
-    async () => (await visibleCount(S.FAVORITE_FOLDER_ROW)) === 0,
+    async () =>
+      (await pickerExpanded()) === 'false' &&
+      (await visibleCount(S.FAVORITE_FOLDER_ROW)) === 0,
     { timeout: 10_000, timeoutMsg: 'folder list never closed' },
   )
 }
@@ -164,6 +186,16 @@ async function waitForWriteSettled(): Promise<void> {
   )
 }
 
+/** `disabled` of the laid-out favorites refresh button; null when it is not on screen. */
+async function refreshDisabled(): Promise<boolean | null> {
+  return browser.execute((sel) => {
+    const button = Array.from(document.querySelectorAll(sel)).find(
+      (el) => el.getClientRects().length > 0,
+    )
+    return button ? (button as HTMLButtonElement).disabled : null
+  }, S.FAVORITE_REFRESH)
+}
+
 /** Server-truth membership check: the Favorites page + Refresh shows (or not) the fixture row. */
 async function fixtureRowOnServer(present: boolean): Promise<void> {
   await clickVisible(S.NAV_FAVORITE)
@@ -172,30 +204,13 @@ async function fixtureRowOnServer(present: boolean): Promise<void> {
     { timeout: 60_000, timeoutMsg: 'favorites page never listed a row' },
   )
   await clickVisible(S.FAVORITE_REFRESH)
-  // The refresh button disables itself while the refetch is in flight —
-  // wait for it to start, then for it to finish.
-  await browser.waitUntil(
-    async () => {
-      const button = Array.from(
-        document.querySelectorAll(S.FAVORITE_REFRESH),
-      ).find((el) => el.getClientRects().length > 0) as
-        | HTMLButtonElement
-        | undefined
-      return button?.disabled ?? false
-    },
-    { timeout: 30_000, timeoutMsg: 'favorites refresh never started' },
-  )
-  await browser.waitUntil(
-    async () => {
-      const button = Array.from(
-        document.querySelectorAll(S.FAVORITE_REFRESH),
-      ).find((el) => el.getClientRects().length > 0) as
-        | HTMLButtonElement
-        | undefined
-      return !(button?.disabled ?? true)
-    },
-    { timeout: 30_000, timeoutMsg: 'favorites refresh never finished' },
-  )
+  // The refresh button disables itself while the refetch is in flight; a
+  // fast refetch may re-enable before the first poll, so only the settled
+  // (enabled) state is awaited — the row wait below covers the rest.
+  await browser.waitUntil(async () => (await refreshDisabled()) === false, {
+    timeout: 30_000,
+    timeoutMsg: 'favorites refresh never finished',
+  })
   await browser.waitUntil(
     async () => (await visibleCount(FIXTURE_ROW)) === (present ? 1 : 0),
     {
@@ -358,9 +373,10 @@ describe('local real API: favorite add and remove', () => {
   })
 
   it('shows the preview favorite button as favorited and disabled when already favorited', async () => {
-    // Tests run in order on the URL page with the fixture unfavorited (the
-    // previous case restored it), so favorite it through the hero picker
-    // first — the preview must then open in the favorited state.
+    // The afterEach hook leaves the app on the Favorites page; load the
+    // (unfavorited) fixture on the URL page, favorite it through the hero
+    // picker, and the preview must then open in the favorited state.
+    await openVideoByUrlEntry(FIXTURE_VIDEO_URL)
     await addToDefaultFolder()
     await clickVisible('[data-testid="nav-popular"]')
     await submitKeywordSearch(FIXTURE_BVID)
