@@ -10,6 +10,7 @@ import { useFontSizeEffect } from '@/features/settings/hooks/useFontSizeEffect'
 import { useFontSizeShortcuts } from '@/features/settings/hooks/useFontSizeShortcuts'
 import { useRecordLastOpenedPage } from '@/features/settings/hooks/useRecordLastOpenedPage'
 import { useThemeEffect } from '@/features/settings/hooks/useThemeEffect'
+import { parseToastPosition } from '@/features/settings/lib/toastPosition'
 import { UpdateNotification } from '@/features/updater'
 import IndexPage from '@/pages'
 import ErrorPage from '@/pages/error'
@@ -24,6 +25,9 @@ import { Route, Routes } from 'react-router'
 
 function App() {
   const theme = useSelector((state) => state.settings.theme) ?? 'light'
+  const toastPosition = parseToastPosition(
+    useSelector((state) => state.settings.toastPosition),
+  )
   useThemeEffect()
   useFontSizeEffect()
   useFontFamilyEffect()
@@ -55,7 +59,7 @@ function App() {
       <MenuAboutDialog />
       <FirefoxPermissionDialog />
       <UpdateNotification />
-      <Toaster richColors theme={theme} />
+      <Toaster richColors theme={theme} position={toastPosition} />
     </>
   )
 }

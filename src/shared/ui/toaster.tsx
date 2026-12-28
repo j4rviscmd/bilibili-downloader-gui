@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { ToastContainer } from 'react-toastify'
+import { ToastContainer, type ToastPosition } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
 
 type Theme = 'light' | 'dark' | 'colored'
@@ -8,6 +8,7 @@ type ToasterProps = {
   theme?: 'light' | 'dark'
   /** Maps to react-toastify's `theme="colored"` (type-colored backgrounds). */
   richColors?: boolean
+  position?: ToastPosition
 }
 
 /**
@@ -18,8 +19,9 @@ type ToasterProps = {
  * sonner's richColors). The Redux `theme` ('light' | 'dark') is applied
  * when `richColors` is off.
  *
- * CONSTRAINT: position is fixed at bottom-right to preserve the previous
- * sonner default. The progress bar is shown for remaining-time feedback.
+ * CONSTRAINT: position defaults to bottom-right (the previous sonner
+ * default); callers pass the user's `toastPosition` setting. The progress
+ * bar is shown for remaining-time feedback.
  * The close button (x) is disabled app-wide — the Copy button lives
  * inside each toast body (top-right, see `@/shared/ui/toast`), and
  * toasts are dismissed via drag/swipe-to-dismiss.
@@ -49,11 +51,11 @@ type ToasterProps = {
  *   uniformly non-selectable — the per-toast Copy button covers the copy
  *   use case (see `@/shared/ui/toast`).
  */
-const Toaster = ({ theme, richColors }: ToasterProps) => {
+const Toaster = ({ theme, richColors, position }: ToasterProps) => {
   const resolvedTheme: Theme = richColors ? 'colored' : (theme ?? 'light')
   return (
     <ToastContainer
-      position="bottom-right"
+      position={position ?? 'bottom-right'}
       theme={resolvedTheme}
       closeButton={false}
       newestOnTop={false}

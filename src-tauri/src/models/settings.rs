@@ -265,6 +265,16 @@ pub struct Settings {
         skip_serializing_if = "Option::is_none"
     )]
     pub show_app_bar_theme_preset: Option<bool>,
+    // Why: raw string passthrough with no backend validation — allowed values
+    // are checked only frontend-side (src/features/settings/lib/toastPosition.ts),
+    // same pattern as theme_preset; a typed enum would make an unknown stored
+    // value fail whole-settings deserialization.
+    #[serde(
+        rename = "toastPosition",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub toast_position: Option<String>,
     /// Video codec priority preference. Defaults to AV1-first if not set.
     #[serde(
         rename = "videoCodecPriority",
@@ -660,6 +670,19 @@ mod tests {
 
         let json = serde_json::to_value(Settings::default()).unwrap();
         assert!(json.get("fontFamily").is_none());
+    }
+
+    #[test]
+    fn test_toast_position_roundtrip() {
+        let s: Settings = serde_json::from_str(
+            r#"{"dlOutputPath": "/tmp/a", "language": "en", "toastPosition": "top-left"}"#,
+        )
+        .unwrap();
+        assert_eq!(s.toast_position.as_deref(), Some("top-left"));
+
+        let legacy: Settings =
+            serde_json::from_str(r#"{"dlOutputPath": "/tmp/a", "language": "en"}"#).unwrap();
+        assert_eq!(legacy.toast_position, None);
     }
 
     #[test]

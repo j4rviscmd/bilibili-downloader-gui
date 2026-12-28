@@ -8,7 +8,7 @@
  */
 
 import { renderWithProviders } from '@/test/test-utils'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { toast as baseToast } from 'react-toastify'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -240,5 +240,41 @@ describe('Toaster theme mapping', () => {
     expect(el.closest('.Toastify__toast')).toHaveClass(
       'Toastify__toast-theme--light',
     )
+  })
+})
+
+describe('Toaster position', () => {
+  it('renders toasts at the given position', async () => {
+    renderWithProviders(<ToasterFromToaster position="top-left" />)
+
+    toast.info('Top left')
+
+    const el = await screen.findByText('Top left')
+    expect(el.closest('.Toastify__toast-container--top-left')).not.toBeNull()
+    expect(
+      document.querySelector('.Toastify__toast-container--bottom-right'),
+    ).toBeNull()
+  })
+
+  // Why: react-toastify v11 keeps toasts already visible at their original
+  // position while the `position` prop changes; only toasts shown after the
+  // change appear at the new position — this pins that library behavior.
+  it('keeps shown toasts at their position when the position prop changes', async () => {
+    const { rerender } = render(<ToasterFromToaster />)
+
+    toast.info('First')
+    const first = await screen.findByText('First')
+
+    rerender(<ToasterFromToaster position="top-left" />)
+    toast.info('Second')
+
+    const second = await screen.findByText('Second')
+    expect(first).toBeInTheDocument()
+    expect(
+      first.closest('.Toastify__toast-container--bottom-right'),
+    ).not.toBeNull()
+    expect(
+      second.closest('.Toastify__toast-container--top-left'),
+    ).not.toBeNull()
   })
 })
