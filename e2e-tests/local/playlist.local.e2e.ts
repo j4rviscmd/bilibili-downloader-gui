@@ -508,42 +508,50 @@ async function gotoDownloads(): Promise<void> {
 
 async function clearQueueOnDownloads(): Promise<void> {
   await gotoDownloads()
-  let activeRows = 0
-  for (const status of ['pending', 'running', 'cancelling']) {
-    activeRows += await visibleCount(S.QUEUE_ROW_BY_STATUS(status))
-  }
-  if (activeRows > 0) {
-    await browser.waitUntil(
-      async () =>
-        browser.execute((sel) => {
-          const el = Array.from(document.querySelectorAll(sel)).find(
-            (node) => node.getClientRects().length > 0,
-          )
-          return el instanceof HTMLButtonElement && !el.disabled
-        }, S.QUEUE_CANCEL_ALL),
-      { timeout: 10_000, timeoutMsg: 'cancel-all never became enabled' },
-    )
-    await clickVisible(S.QUEUE_CANCEL_ALL)
-  }
+  const queueIdle = async () =>
+    (await visibleCount(`${S.QUEUE_BOTTOM_BAR} [data-slot="avatar"]`)) === 0
+  const buttonEnabled = (selector: string) =>
+    browser.execute((sel) => {
+      const el = Array.from(document.querySelectorAll(sel)).find(
+        (node) => node.getClientRects().length > 0,
+      )
+      return el instanceof HTMLButtonElement && !el.disabled
+    }, selector)
+  // Why: cancel-all is disabled={!summary.hasActive || summary.isMerging}
+  // (src/pages/downloads/index.tsx), so it never enables when the rows
+  // finish on their own; wait for either queue idle or a clickable button.
   await browser.waitUntil(
     async () =>
-      (await visibleCount(`${S.QUEUE_BOTTOM_BAR} [data-slot="avatar"]`)) === 0,
-    { timeout: 180_000, timeoutMsg: 'queue never went idle' },
+      (await queueIdle()) || (await buttonEnabled(S.QUEUE_CANCEL_ALL)),
+    {
+      timeout: 180_000,
+      timeoutMsg: 'queue neither went idle nor became cancellable',
+    },
   )
+  await clickIfEnabled(S.QUEUE_CANCEL_ALL)
+  await browser.waitUntil(queueIdle, {
+    timeout: 180_000,
+    timeoutMsg: 'queue never went idle',
+  })
   if ((await visibleCount(S.QUEUE_PART_ROW)) > 0) {
-    await browser.waitUntil(
-      async () =>
-        browser.execute((sel) => {
-          const el = Array.from(document.querySelectorAll(sel)).find(
-            (node) => node.getClientRects().length > 0,
-          )
-          return el instanceof HTMLButtonElement && !el.disabled
-        }, S.QUEUE_CLEAR_FINISHED),
-      { timeout: 30_000, timeoutMsg: 'clear-finished never became enabled' },
-    )
+    await browser.waitUntil(async () => buttonEnabled(S.QUEUE_CLEAR_FINISHED), {
+      timeout: 30_000,
+      timeoutMsg: 'clear-finished never became enabled',
+    })
     await clickVisible(S.QUEUE_CLEAR_FINISHED)
   }
   await waitHidden(S.QUEUE_PART_ROW, 30_000, 'settled queue rows never cleared')
+  // Why: the bottom bar collapses via AnimatedSection's 350ms spring
+  // (src/shared/animate-ui/effects/animated-section.tsx), lingering in
+  // layout ~350-400ms after clear-finished; wait for full unmount so the
+  // next test never sees a mid-collapse bar.
+  await browser.waitUntil(
+    async () => (await visibleCount(S.QUEUE_BOTTOM_BAR)) === 0,
+    {
+      timeout: 10_000,
+      timeoutMsg: 'queue bottom bar never collapsed after cleanup',
+    },
+  )
 }
 
 describe('local real API: playlist screen', () => {

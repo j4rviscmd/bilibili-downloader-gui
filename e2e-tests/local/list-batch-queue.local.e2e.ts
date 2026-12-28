@@ -210,6 +210,17 @@ async function cleanupQueue(): Promise<void> {
     )
   }
   await clickIfEnabled(S.QUEUE_CLEAR_FINISHED)
+  // Why: the bottom bar collapses via AnimatedSection's 350ms spring
+  // (src/shared/animate-ui/effects/animated-section.tsx), lingering in
+  // layout ~350-400ms after the click; the large-queue spec below asserts
+  // the bar is absent once its confirm dialog appears.
+  await browser.waitUntil(
+    async () => (await visibleCount(S.QUEUE_BOTTOM_BAR)) === 0,
+    {
+      timeout: 10_000,
+      timeoutMsg: 'queue bottom bar never collapsed after cleanup',
+    },
+  )
 }
 
 describe('local real API: list-page batch queueing', () => {
