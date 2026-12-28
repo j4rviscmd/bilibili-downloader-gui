@@ -1356,9 +1356,14 @@ describe('local real API: playlist screen', () => {
     await clickVisible(S.NAV_SEARCH)
     await waitVisible(S.VIDEO_URL_INPUT)
     await submitSearchUrl(MEMBER_VIDEO_URL)
+    // Why: the input value already contains the BV id right after
+    // submitSearchUrl fills the field, so it proves nothing; the search page
+    // only pushes the ?url= entry once the video has fully landed
+    // (hasLandedVideo gate in src/pages/search/index.tsx), so location.search
+    // is the signal that the fetch actually finished (Issue #1090)
     await browser.waitUntil(
       async () =>
-        ((await browser.$(S.VIDEO_URL_INPUT).getValue()) ?? '').includes(
+        ((await browser.execute(() => location.search)) ?? '').includes(
           MEMBER_BVID,
         ),
       { timeout: 30_000, timeoutMsg: 'member video URL never landed' },
@@ -1413,10 +1418,18 @@ describe('local real API: playlist screen', () => {
   it('returns from the playlist screen to the last search entry via the sidebar item', async () => {
     await clickVisible(S.NAV_SEARCH)
     await waitVisible(S.VIDEO_URL_INPUT)
+    await clickVisible(S.CLEAR_URL)
+    await browser.waitUntil(
+      async () => !(await (await browser.$(S.DATA_PART_LIST)).isExisting()),
+      { timeout: 10_000 },
+    )
     await submitSearchUrl(MEMBER_VIDEO_URL)
+    // Why: location.search gains the BV id only after the search page fully
+    // lands the video and pushes the ?url= entry (hasLandedVideo gate in
+    // src/pages/search/index.tsx; flake fix, Issue #1090)
     await browser.waitUntil(
       async () =>
-        ((await browser.$(S.VIDEO_URL_INPUT).getValue()) ?? '').includes(
+        ((await browser.execute(() => location.search)) ?? '').includes(
           MEMBER_BVID,
         ),
       { timeout: 30_000, timeoutMsg: 'member video URL never landed' },
@@ -1461,10 +1474,18 @@ describe('local real API: playlist screen', () => {
   it('restores the loaded video URL in the URL field after a playlist handoff', async () => {
     await clickVisible(S.NAV_SEARCH)
     await waitVisible(S.VIDEO_URL_INPUT)
+    await clickVisible(S.CLEAR_URL)
+    await browser.waitUntil(
+      async () => !(await (await browser.$(S.DATA_PART_LIST)).isExisting()),
+      { timeout: 10_000 },
+    )
     await submitSearchUrl(MEMBER_VIDEO_URL)
+    // Why: location.search gains the BV id only after the search page fully
+    // lands the video and pushes the ?url= entry (hasLandedVideo gate in
+    // src/pages/search/index.tsx; flake fix, Issue #1090)
     await browser.waitUntil(
       async () =>
-        ((await browser.$(S.VIDEO_URL_INPUT).getValue()) ?? '').includes(
+        ((await browser.execute(() => location.search)) ?? '').includes(
           MEMBER_BVID,
         ),
       { timeout: 30_000, timeoutMsg: 'member video URL never landed' },
