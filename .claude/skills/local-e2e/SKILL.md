@@ -38,13 +38,18 @@ local/<name>.local.e2e.ts` from the repo root.
   `history.json` beside them before a download-heavy run if your history
   matters.
 - Every spec's `before` calls `waitForMainUI()` and then
-  `dismissThemeOnboardingIfPresent()`, so it also passes standalone.
-  `onPrepare` seeds the pre-preset theme user, so the theme onboarding
-  dialog opens on every fresh launch and its overlay blocks real WebDriver
-  clicks (`element.click()`); before every spec dismissed it itself, the
-  suite only worked because `00-theme-onboarding` ran first. The
+  `dismissThemeOnboardingIfPresent()`, so self-contained specs also pass
+  standalone. `onPrepare` seeds the pre-preset theme user, so the theme
+  onboarding dialog opens on every fresh launch and its overlay blocks real
+  WebDriver clicks (`element.click()`); before every spec dismissed it
+  itself, the suite only worked because `00-theme-onboarding` ran first. The
   exceptions are the specs that test that flow itself: `00-first-run`,
   `00-theme-onboarding` and `01-theme-onboarding-restart`.
+- The `zz-*` record/restart pairs are not self-contained: the restart spec
+  checks the state the record spec saved, and `onPrepare` reseeds settings
+  (`fontFamily` back to `'default'`) on every run, so running the restart
+  spec alone fails on its premise. Run the pair in order or use
+  `npm run test:local`.
 
 ## Selectors
 
