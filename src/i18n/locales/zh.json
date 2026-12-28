@@ -906,7 +906,21 @@
     "videoDeleted": "已删除",
     "downloadConfirmTitle": "下载",
     "downloadConfirmMessage": "前往主页将清除当前输入，确定继续吗？",
-    "defaultFolder": "默认收藏夹"
+    "add": "收藏",
+    "added": "已收藏",
+    "addedToFolder": "已添加到“{{folder}}”",
+    "removeInList": "如需从收藏中移除，请使用列表或视频页上的星标",
+    "pickerTitle": "添加到收藏",
+    "pickerHint": "勾选添加，取消勾选移除。更改立即生效",
+    "removeFromFolder": "从收藏夹移除",
+    "removeConfirmTitle": "确定从收藏夹移除吗？",
+    "removeConfirmBody": "确定将选中的{{count}}个视频从“{{folder}}”移除吗？它们也将从 bilibili 收藏中删除。已下载的文件会保留。",
+    "removeConfirmAction": "移除",
+    "removed": "已移除 {{count}} 个视频",
+    "csrfMissing": "当前登录方式无法修改收藏，请使用扫码登录重新登录",
+    "limitReached": "该收藏夹已满，请选择其他收藏夹",
+    "videoGone": "该视频不存在或已被删除",
+    "failed": "无法修改收藏，请稍后重试"
   },
   "playlist": {
     "kind_season": "合集",

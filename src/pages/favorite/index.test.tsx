@@ -1,8 +1,18 @@
-import { store } from '@/app/store'
+import { store, useSelector } from '@/app/store'
+import {
+  reset,
+  setFolders,
+  setSelectedFolder,
+  setVideos,
+} from '@/features/favorite/model/favoriteSlice'
+import {
+  cacheFavoriteFolders,
+  getFavoriteFoldersFromCache,
+} from '@/features/favorite/model/favoriteStateCache'
 import type { FavoriteFolder, FavoriteVideo } from '@/features/favorite/types'
 import { setUser } from '@/features/user/userSlice'
 import FavoriteContent from '@/pages/favorite'
-import { renderWithProviders, resetQueue } from '@/test/test-utils'
+import { mockInvoke, renderWithProviders, resetQueue } from '@/test/test-utils'
 import { screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -21,6 +31,7 @@ vi.mock('@/features/favorite/ui/FavoriteList', () => ({
     scrollParent: HTMLElement | null
     selected?: ReadonlySet<number>
     onToggle?: (v: FavoriteVideo) => void
+    onRemove?: (v: FavoriteVideo) => void
   }) => {
     // Record the element the page hands to the list so the ref handoff
     // (template scroller → Virtuoso customScrollParent) stays observable.
@@ -33,15 +44,26 @@ vi.mock('@/features/favorite/ui/FavoriteList', () => ({
         <button onClick={() => props.onDownload(mockVideo)}>download</button>
         {props.videos.map((v) => {
           const video = v as FavoriteVideo
-          return video.attr === 0 ? (
-            <input
-              key={video.id}
-              type="checkbox"
-              data-testid={`toggle-${video.id}`}
-              checked={props.selected?.has(video.id) ?? false}
-              onChange={() => props.onToggle?.(video)}
-            />
-          ) : null
+          return (
+            <span key={video.id}>
+              {video.attr === 0 && (
+                <input
+                  type="checkbox"
+                  data-testid={`toggle-${video.id}`}
+                  checked={props.selected?.has(video.id) ?? false}
+                  onChange={() => props.onToggle?.(video)}
+                />
+              )}
+              {props.onRemove && (
+                <button
+                  data-testid={`remove-${video.id}`}
+                  onClick={() => props.onRemove?.(video)}
+                >
+                  remove
+                </button>
+              )}
+            </span>
+          )
         })}
       </div>
     )
@@ -61,7 +83,12 @@ vi.mock('@/features/favorite/ui/FolderSelector', () => ({
   ),
 }))
 vi.mock('@/shared/ui/toast', () => ({
-  toast: { info: vi.fn(), warning: vi.fn(), error: vi.fn(), success: vi.fn() },
+  toast: {
+    info: vi.fn(),
+    warning: vi.fn(),
+    error: vi.fn(),
+    success: vi.fn(),
+  },
 }))
 
 import { useFavorite } from '@/features/favorite/hooks/useFavorite'
@@ -364,5 +391,174 @@ describe('FavoriteContent', () => {
     expect(lastScrollParent!.contains(screen.getByTestId('fav-list'))).toBe(
       true,
     )
+  })
+})
+
+describe('FavoriteContent remove flow', () => {
+  const loadMore = vi.fn()
+  const refresh = vi.fn()
+
+  function hookFromStore(): typeof useFavorite {
+    return (() => {
+      // Subscribe the page to the slice so the mocked hook tracks dispatches.
+      useSelector((state) => state.favorite)
+      return {
+        ...store.getState().favorite,
+        selectFolder: vi.fn(),
+        loadMore,
+        refresh,
+      }
+    }) as typeof useFavorite
+  }
+
+  function seedFolder(videos: FavoriteVideo[], hasMore = false) {
+    store.dispatch(reset())
+    store.dispatch(
+      setFolders([
+        { id: 1, title: 'Later', mediaCount: videos.length, isDefault: false },
+        { id: 2, title: 'Other', mediaCount: 5, isDefault: false },
+      ]),
+    )
+    store.dispatch(setSelectedFolder(1))
+    store.dispatch(setVideos({ videos, hasMore, totalCount: videos.length }))
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    loadMore.mockReset()
+    refresh.mockReset()
+    seedLoggedIn(true)
+    vi.mocked(useFavorite).mockImplementation(hookFromStore())
+  })
+
+  it('asks before removing a row and cancels without invoking', async () => {
+    seedFolder([video({ id: 1 }), video({ id: 2 })])
+    cacheFavoriteFolders(42, 1, [
+      { id: 1, title: 'Later', mediaCount: 1, isDefault: false },
+    ])
+    const { user } = renderWithProviders(<FavoriteContent />, {
+      route: '/favorite',
+    })
+
+    await user.click(screen.getByTestId('remove-1'))
+    const dialog = screen.getByTestId('batch-queue-confirm')
+    expect(dialog).toHaveTextContent('favorite.removeConfirmTitle')
+    expect(dialog).toHaveTextContent('favorite.removeConfirmBody')
+    expect(screen.getByTestId('batch-queue-confirm-action')).toHaveTextContent(
+      'favorite.removeConfirmAction',
+    )
+    expect(mockInvoke).not.toHaveBeenCalledWith('remove_favorite_videos')
+
+    await user.click(screen.getByTestId('batch-queue-confirm-cancel'))
+    await waitFor(() =>
+      expect(screen.queryByTestId('batch-queue-confirm')).toBeNull(),
+    )
+    expect(mockInvoke).not.toHaveBeenCalledWith('remove_favorite_videos')
+    expect(screen.getByTestId('remove-1')).toBeInTheDocument()
+
+    await user.click(screen.getByTestId('remove-1'))
+    await user.click(
+      screen.getByRole('button', {
+        name: 'favorite.removeConfirmAction',
+      }),
+    )
+
+    await waitFor(() => expect(screen.queryByTestId('remove-1')).toBeNull())
+    expect(mockInvoke).toHaveBeenCalledWith('remove_favorite_videos', {
+      mediaId: 1,
+      resources: [1],
+    })
+    expect(vi.mocked(toast.success)).toHaveBeenCalledWith('favorite.removed')
+    expect(store.getState().favorite.folders[0]!.mediaCount).toBe(1)
+    expect(getFavoriteFoldersFromCache(42, 1)).toEqual([
+      { id: 1, title: 'Later', mediaCount: 1, isDefault: false, favState: 0 },
+    ])
+  })
+
+  it('removes the selected rows in one request', async () => {
+    seedFolder([video({ id: 1 }), video({ id: 2 }), video({ id: 3 })])
+    const { user } = renderWithProviders(<FavoriteContent />, {
+      route: '/favorite',
+    })
+
+    await user.click(screen.getByTestId('toggle-1'))
+    await user.click(screen.getByTestId('toggle-3'))
+    await user.click(screen.getByTestId('batch-remove-favorites'))
+    await user.click(
+      screen.getByRole('button', {
+        name: 'favorite.removeConfirmAction',
+      }),
+    )
+
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith('remove_favorite_videos', {
+        mediaId: 1,
+        resources: [1, 3],
+      }),
+    )
+    expect(screen.queryByTestId('batch-queue-bar')).toBeNull()
+    expect(screen.getByTestId('toggle-2')).not.toBeChecked()
+    expect(screen.getByTestId('remove-2')).toBeInTheDocument()
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('reloads from the first page after a removal while more pages exist', async () => {
+    seedFolder([video({ id: 1 }), video({ id: 2 })], true)
+    const { user } = renderWithProviders(<FavoriteContent />, {
+      route: '/favorite',
+    })
+
+    await user.click(screen.getByTestId('remove-1'))
+    await user.click(
+      screen.getByRole('button', {
+        name: 'favorite.removeConfirmAction',
+      }),
+    )
+
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+    expect(loadMore).not.toHaveBeenCalled()
+  })
+
+  it('toasts the mapped error and keeps the rows when removal fails', async () => {
+    mockInvoke.mockRejectedValue('ERR::FAV_VIDEO_GONE')
+    seedFolder([video({ id: 1 })])
+    const { user } = renderWithProviders(<FavoriteContent />, {
+      route: '/favorite',
+    })
+
+    await user.click(screen.getByTestId('remove-1'))
+    await user.click(
+      screen.getByRole('button', {
+        name: 'favorite.removeConfirmAction',
+      }),
+    )
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('favorite.videoGone'),
+    )
+    expect(screen.getByTestId('remove-1')).toBeInTheDocument()
+  })
+
+  it('keeps the rows and the selection when a batch removal fails', async () => {
+    mockInvoke.mockRejectedValue('ERR::FAV_FAILED')
+    seedFolder([video({ id: 1 }), video({ id: 2 }), video({ id: 3 })])
+    const { user } = renderWithProviders(<FavoriteContent />, {
+      route: '/favorite',
+    })
+
+    await user.click(screen.getByTestId('toggle-1'))
+    await user.click(screen.getByTestId('toggle-3'))
+    await user.click(screen.getByTestId('batch-remove-favorites'))
+    await user.click(screen.getByTestId('batch-queue-confirm-action'))
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('favorite.failed'),
+    )
+    expect(screen.queryByTestId('batch-queue-confirm')).toBeNull()
+    expect(screen.getByTestId('toggle-1')).toBeChecked()
+    expect(screen.getByTestId('toggle-3')).toBeChecked()
+    expect(screen.getByTestId('remove-3')).toBeInTheDocument()
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(refresh).not.toHaveBeenCalled()
   })
 })

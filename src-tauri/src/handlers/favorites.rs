@@ -16,7 +16,10 @@ use serde_json;
 use tauri::AppHandle;
 
 use crate::handlers::bilibili::{build_cookie_header_from_cache, BiliApi};
-use crate::models::bilibili_api::{FavoriteFolderListApiResponse, FavoriteResourceListApiResponse};
+use crate::handlers::cookie::read_cookie;
+use crate::models::bilibili_api::{
+    FavoriteFolderListApiResponse, FavoriteResourceIdsApiResponse, FavoriteResourceListApiResponse,
+};
 use crate::models::frontend_dto::{
     FavoriteFolder, FavoriteFolderUpperDto, FavoriteVideo, FavoriteVideoListResponse,
     FavoriteVideoUpperDto,
@@ -75,7 +78,106 @@ pub async fn fetch_favorite_folders(
     // and surface as a parse error instead of an ERR:: code the frontend can map
     // (src/shared/lib/mapBackendError.ts).
     let api = BiliApi::from_cookie_header(cookie_header)?;
-    fetch_favorite_folders_via(&api, mid).await
+    fetch_favorite_folders_via(&api, mid, None).await
+}
+
+pub async fn fetch_video_favorite_folders(
+    app: &AppHandle,
+    mid: i64,
+    rid: i64,
+) -> Result<Vec<FavoriteFolder>, String> {
+    log::info!(
+        "[BE] fetch_video_favorite_folders: mid={}, rid={}",
+        mid,
+        rid
+    );
+    let cookie_header = build_cookie_header_from_cache(app)?;
+    let api = BiliApi::from_cookie_header(cookie_header)?;
+    fetch_favorite_folders_via(&api, mid, Some(rid)).await
+}
+
+/// Lists the avids of every video in one favorite folder.
+///
+/// `GET /x/v3/fav/resource/ids` returns the whole folder in one response
+/// (no paging); only video archives (`type == 2`) are kept.
+async fn fetch_favorite_folder_ids_via(api: &BiliApi, media_id: i64) -> Result<Vec<i64>, String> {
+    let raw_text = api
+        .get(&format!(
+            "/x/v3/fav/resource/ids?media_id={media_id}&platform=web"
+        ))
+        .await?
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read favorite resource ids response: {e}"))?;
+
+    let response: FavoriteResourceIdsApiResponse =
+        serde_json::from_str(&raw_text).map_err(|e| {
+            format!("Failed to parse favorite resource ids response: {e}\nRaw: {raw_text}")
+        })?;
+
+    if response.code == -101 {
+        return Err("ERR::UNAUTHORIZED".into());
+    }
+    if response.code != 0 {
+        return Err(format!(
+            "API error (code {}): {}",
+            response.code, response.message
+        ));
+    }
+
+    Ok(response
+        .data
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| r.media_type == 2)
+        .map(|r| r.id)
+        .collect())
+}
+
+/// Lists the avids of every video the user has favorited, across folders.
+///
+/// One folder-list request plus one id-list request per folder, so list
+/// screens can show "favorited" markers without a request per card.
+async fn fetch_favorited_video_ids_via(api: &BiliApi, mid: i64) -> Result<Vec<i64>, String> {
+    let folders = fetch_favorite_folders_via(api, mid, None).await?;
+    let mut ids = Vec::new();
+    for folder in &folders {
+        ids.extend(fetch_favorite_folder_ids_via(api, folder.id).await?);
+    }
+    Ok(ids)
+}
+
+/// Fetches the avids of every favorited video of the logged-in user.
+///
+/// # Arguments
+///
+/// * `app` - Tauri application handle for accessing cookie cache
+/// * `mid` - User's member ID (mid)
+///
+/// # Errors
+///
+/// Returns an error if cookies are unavailable or any request fails
+/// (`CookieMissing`, `ApiRequestFailed`, `ApiErrorCode`).
+///
+/// # Examples
+///
+/// Why: needs a live AppHandle with authenticated Bilibili API access; doctests run
+/// in CI (rust-test job) and must stay hermetic
+/// ```ignore
+/// let ids = fetch_favorited_video_ids(&app, 123456).await?;
+/// println!("{} favorited videos", ids.len());
+/// ```
+pub async fn fetch_favorited_video_ids(app: &AppHandle, mid: i64) -> Result<Vec<i64>, String> {
+    log::info!("[BE] fetch_favorited_video_ids: mid={}", mid);
+    let cookie_header = build_cookie_header_from_cache(app)?;
+    let api = BiliApi::from_cookie_header(cookie_header)?;
+    fetch_favorited_video_ids_via(&api, mid).await
+}
+
+/// `attr` bit 1 marks "other folder"; the per-account default folder has it
+/// clear (references/bilibili-api-docs/docs/fav/info.md). Bit 0 is privacy.
+fn is_default_folder(attr: i32) -> bool {
+    (attr >> 1) & 1 == 0
 }
 
 /// Transport-injectable variant of [`fetch_favorite_folders`] (test seam:
@@ -83,11 +185,12 @@ pub async fn fetch_favorite_folders(
 async fn fetch_favorite_folders_via(
     api: &BiliApi,
     mid: i64,
+    rid: Option<i64>,
 ) -> Result<Vec<FavoriteFolder>, String> {
+    let rid_query = rid.map(|r| format!("&rid={r}")).unwrap_or_default();
     let raw_text = api
         .get(&format!(
-            "/x/v3/fav/folder/created/list-all?up_mid={}&type=2",
-            mid
+            "/x/v3/fav/folder/created/list-all?up_mid={mid}&type=2{rid_query}"
         ))
         .await?
         .text()
@@ -119,6 +222,12 @@ async fn fetch_favorite_folders_via(
             title: f.title,
             cover: f.cover,
             media_count: f.media_count,
+            is_default: is_default_folder(f.attr),
+            // Why: the API reports `fav_state` (whether the rid exists in the
+            // folder) only when the `rid` query param is sent, so it stays
+            // None on the plain folder listing
+            // (references/bilibili-api-docs/docs/fav/info.md, list-all)
+            fav_state: rid.and(f.fav_state),
             // Convert optional creator info to DTO
             upper: f.upper.map(|u| FavoriteFolderUpperDto {
                 mid: u.mid,
@@ -268,12 +377,145 @@ async fn fetch_favorite_videos_via(
     })
 }
 
+// Why: the favorite write endpoints authenticate with `csrf`, which bilibili
+// defines as the `bili_jct` cookie
+// (references/bilibili-api-docs/docs/video/action.md, /x/v3/fav/resource/deal)
+fn bili_jct_from_cache(app: &AppHandle) -> Result<String, String> {
+    read_cookie(app)?
+        .unwrap_or_default()
+        .into_iter()
+        .find(|c| c.name == "bili_jct")
+        .map(|c| c.value)
+        .ok_or_else(|| "ERR::FAV_CSRF_MISSING".to_string())
+}
+
+// Why: 11201 "already favorited" / 11202 "already unfavorited" mean the write
+// already happened — treat them as success; the remaining codes come from the
+// deal/batch-del code tables
+// (references/bilibili-api-docs/docs/video/action.md, docs/fav/action.md)
+fn map_fav_write_code(code: i64) -> Result<(), String> {
+    match code {
+        0 | 11201 | 11202 => Ok(()),
+        -101 => Err("ERR::UNAUTHORIZED".into()),
+        -111 => Err("ERR::FAV_CSRF_MISSING".into()),
+        11203 => Err("ERR::FAV_LIMIT_REACHED".into()),
+        10003 | 11010 => Err("ERR::FAV_VIDEO_GONE".into()),
+        _ => Err("ERR::FAV_FAILED".into()),
+    }
+}
+
+async fn fav_write_code(api: &BiliApi, path: &str, form: &[(&str, String)]) -> Result<(), String> {
+    let body: serde_json::Value = api
+        .post_form(path, form)
+        .await?
+        .json()
+        .await
+        .map_err(|e| format!("Failed to parse {path} response: {e}"))?;
+    let code = body["code"].as_i64().ok_or("ERR::FAV_FAILED")?;
+    map_fav_write_code(code)
+}
+
+fn join_ids(ids: &[i64]) -> String {
+    ids.iter()
+        .map(|i| i.to_string())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+async fn deal_favorite_via(
+    api: &BiliApi,
+    csrf: &str,
+    rid: i64,
+    add_media_ids: &[i64],
+    del_media_ids: &[i64],
+) -> Result<(), String> {
+    fav_write_code(
+        api,
+        "/x/v3/fav/resource/deal",
+        &[
+            ("rid", rid.to_string()),
+            ("type", "2".to_string()),
+            ("add_media_ids", join_ids(add_media_ids)),
+            ("del_media_ids", join_ids(del_media_ids)),
+            ("csrf", csrf.to_string()),
+        ],
+    )
+    .await
+}
+
+pub async fn deal_favorite(
+    app: &AppHandle,
+    rid: i64,
+    add_media_ids: Vec<i64>,
+    del_media_ids: Vec<i64>,
+) -> Result<(), String> {
+    log::info!(
+        "[BE] deal_favorite: rid={}, add={:?}, del={:?}",
+        rid,
+        add_media_ids,
+        del_media_ids
+    );
+    let csrf = bili_jct_from_cache(app)?;
+    let cookie_header = build_cookie_header_from_cache(app)?;
+    let api = BiliApi::from_cookie_header(cookie_header)?;
+    deal_favorite_via(&api, &csrf, rid, &add_media_ids, &del_media_ids).await
+}
+
+async fn remove_favorite_videos_via(
+    api: &BiliApi,
+    csrf: &str,
+    media_id: i64,
+    resources: &[i64],
+) -> Result<(), String> {
+    // Why: `resources` takes "{avid}:{type}" pairs; 2 = video archive
+    // (references/bilibili-api-docs/docs/fav/action.md, batch-del)
+    let resources: Vec<String> = resources.iter().map(|a| format!("{a}:2")).collect();
+    fav_write_code(
+        api,
+        "/x/v3/fav/resource/batch-del",
+        &[
+            ("media_id", media_id.to_string()),
+            ("resources", resources.join(",")),
+            ("platform", "web".to_string()),
+            ("csrf", csrf.to_string()),
+        ],
+    )
+    .await
+}
+
+pub async fn remove_favorite_videos(
+    app: &AppHandle,
+    media_id: i64,
+    resources: Vec<i64>,
+) -> Result<(), String> {
+    log::info!(
+        "[BE] remove_favorite_videos: media_id={}, resources={:?}",
+        media_id,
+        resources
+    );
+    let csrf = bili_jct_from_cache(app)?;
+    let cookie_header = build_cookie_header_from_cache(app)?;
+    let api = BiliApi::from_cookie_header(cookie_header)?;
+    remove_favorite_videos_via(&api, &csrf, media_id, &resources).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::handlers::bilibili::{build_client, BiliApi};
-    use wiremock::matchers::{method, path};
+    use wiremock::matchers::{method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn form_body(req: &wiremock::Request) -> std::collections::HashMap<String, String> {
+        let body = String::from_utf8(req.body.clone())
+            .unwrap()
+            .replace("%2C", ",")
+            .replace("%3A", ":");
+        body.split('&')
+            .map(|kv| kv.split_once('=').unwrap())
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
 
     fn api_at(base: &str) -> BiliApi {
         BiliApi::new(build_client().unwrap(), base, "SESSDATA=x")
@@ -295,14 +537,14 @@ mod tests {
                             "title": "Default", "media_count": 3,
                             "upper": {"mid": 1, "name": "u1", "face": "https://face/1"}
                         },
-                        { "id": 22, "fid": 22, "mid": 1, "attr": 0, "title": "NoUpper", "media_count": 0 }
+                        { "id": 22, "fid": 22, "mid": 1, "attr": 22, "title": "NoUpper", "media_count": 0 }
                     ]
                 }
             })))
             .mount(&server)
             .await;
 
-        let folders = fetch_favorite_folders_via(&api_at(&server.uri()), 1)
+        let folders = fetch_favorite_folders_via(&api_at(&server.uri()), 1, None)
             .await
             .unwrap();
         assert_eq!(folders.len(), 2);
@@ -313,6 +555,17 @@ mod tests {
         assert_eq!(upper.mid, 1);
         assert_eq!(upper.name, "u1");
         assert!(folders[1].upper.is_none(), "missing upper maps to None");
+        assert!(folders[0].fav_state.is_none(), "no rid means no fav_state");
+        assert!(folders[0].is_default, "attr 0 is the default folder");
+        assert!(!folders[1].is_default, "attr bit 1 set: other folder");
+    }
+
+    #[test]
+    fn default_folder_comes_from_attr_bit_1() {
+        assert!(is_default_folder(0), "public default folder");
+        assert!(is_default_folder(1), "private default folder");
+        assert!(!is_default_folder(2), "bit 1 set: other folder");
+        assert!(!is_default_folder(22), "mixed flag bits");
     }
 
     #[tokio::test]
@@ -326,7 +579,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let folders = fetch_favorite_folders_via(&api_at(&server.uri()), 1)
+        let folders = fetch_favorite_folders_via(&api_at(&server.uri()), 1, None)
             .await
             .unwrap();
         assert!(
@@ -346,7 +599,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let err = fetch_favorite_folders_via(&api_at(&server.uri()), 1)
+        let err = fetch_favorite_folders_via(&api_at(&server.uri()), 1, None)
             .await
             .unwrap_err();
         assert_eq!(err, "ERR::UNAUTHORIZED");
@@ -363,7 +616,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let err = fetch_favorite_folders_via(&api_at(&server.uri()), 1)
+        let err = fetch_favorite_folders_via(&api_at(&server.uri()), 1, None)
             .await
             .unwrap_err();
         assert!(err.contains("API error (code -400)"), "got: {err}");
@@ -442,5 +695,246 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err, "ERR::UNAUTHORIZED");
+    }
+
+    fn folders_body(fav_state: i32) -> serde_json::Value {
+        serde_json::json!({
+            "code": 0,
+            "message": "0",
+            "data": {
+                "count": 1,
+                "list": [
+                    {"id": 11, "fid": 11, "mid": 1, "attr": 0, "title": "Default",
+                     "media_count": 3, "fav_state": fav_state}
+                ]
+            }
+        })
+    }
+
+    #[tokio::test]
+    async fn favorited_ids_union_every_folder_and_keep_only_videos() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/x/v3/fav/folder/created/list-all"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "message": "0",
+                "data": { "count": 2, "list": [
+                    { "id": 11, "fid": 11, "mid": 1, "attr": 0, "title": "Default", "media_count": 3 },
+                    { "id": 22, "fid": 22, "mid": 1, "attr": 0, "title": "Other", "media_count": 1 }
+                ] }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/x/v3/fav/resource/ids"))
+            .and(query_param("media_id", "11"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "message": "0", "ttl": 1,
+                "data": [
+                    { "id": 42, "type": 2, "bv_id": "BV1", "bvid": "BV1" },
+                    { "id": 7, "type": 12 },
+                    { "id": 43, "type": 2 }
+                ]
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/x/v3/fav/resource/ids"))
+            .and(query_param("media_id", "22"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "message": "0", "data": null
+            })))
+            .mount(&server)
+            .await;
+
+        let ids = fetch_favorited_video_ids_via(&api_at(&server.uri()), 1)
+            .await
+            .unwrap();
+        assert_eq!(ids, vec![42, 43]);
+    }
+
+    #[tokio::test]
+    async fn folders_with_rid_reports_fav_state() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/x/v3/fav/folder/created/list-all"))
+            .and(query_param("rid", "42"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(folders_body(1)))
+            .mount(&server)
+            .await;
+
+        let folders = fetch_favorite_folders_via(&api_at(&server.uri()), 1, Some(42))
+            .await
+            .unwrap();
+        assert_eq!(folders[0].fav_state, Some(1));
+    }
+
+    #[tokio::test]
+    async fn folders_without_rid_has_no_fav_state() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/x/v3/fav/folder/created/list-all"))
+            .and(|r: &wiremock::Request| !r.url.query_pairs().any(|(k, _)| k == "rid"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(folders_body(1)))
+            .mount(&server)
+            .await;
+
+        let folders = fetch_favorite_folders_via(&api_at(&server.uri()), 1, None)
+            .await
+            .unwrap();
+        assert_eq!(folders[0].fav_state, None);
+    }
+
+    fn mount_write_mock(endpoint: &str, code: i64) -> Mock {
+        Mock::given(method("POST"))
+            .and(path(endpoint))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": code, "message": "0", "ttl": 1, "data": 0
+            })))
+    }
+
+    #[tokio::test]
+    async fn deal_sends_form_with_csrf() {
+        let server = MockServer::start().await;
+        mount_write_mock("/x/v3/fav/resource/deal", 0)
+            .mount(&server)
+            .await;
+
+        let api = BiliApi::new(
+            build_client().unwrap(),
+            server.uri(),
+            "SESSDATA=x; bili_jct=jct-val",
+        );
+        deal_favorite_via(&api, "jct-val", 42, &[11, 22], &[])
+            .await
+            .unwrap();
+
+        let req = &server.received_requests().await.unwrap()[0];
+        let form = form_body(req);
+        assert_eq!(form["rid"], "42");
+        assert_eq!(form["type"], "2");
+        assert_eq!(form["add_media_ids"], "11,22");
+        assert_eq!(form["del_media_ids"], "");
+        assert_eq!(form["csrf"], "jct-val");
+        assert!(!form.contains_key("platform"));
+    }
+
+    #[tokio::test]
+    async fn deal_treats_already_codes_as_success() {
+        for code in [11201, 11202] {
+            let server = MockServer::start().await;
+            mount_write_mock("/x/v3/fav/resource/deal", code)
+                .mount(&server)
+                .await;
+            deal_favorite_via(&api_at(&server.uri()), "jct", 42, &[], &[11])
+                .await
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn map_fav_write_code_table() {
+        for (code, expected_str) in [
+            (0, None),
+            (11201, None),
+            (11202, None),
+            (-101, Some("ERR::UNAUTHORIZED")),
+            (-111, Some("ERR::FAV_CSRF_MISSING")),
+            (11203, Some("ERR::FAV_LIMIT_REACHED")),
+            (10003, Some("ERR::FAV_VIDEO_GONE")),
+            (11010, Some("ERR::FAV_VIDEO_GONE")),
+            (2001000, Some("ERR::FAV_FAILED")),
+            (-352, Some("ERR::FAV_FAILED")),
+            (-412, Some("ERR::FAV_FAILED")),
+            (-400, Some("ERR::FAV_FAILED")),
+        ] {
+            assert_eq!(
+                map_fav_write_code(code).err().as_deref(),
+                expected_str,
+                "code {code}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn write_response_without_code_fails() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/x/v3/fav/resource/deal"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+            .mount(&server)
+            .await;
+
+        let err = deal_favorite_via(&api_at(&server.uri()), "jct", 42, &[11], &[])
+            .await
+            .unwrap_err();
+        assert_eq!(err, "ERR::FAV_FAILED");
+    }
+
+    #[tokio::test]
+    async fn write_maps_http_429_to_rate_limited() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/x/v3/fav/resource/deal"))
+            .respond_with(ResponseTemplate::new(429))
+            .mount(&server)
+            .await;
+
+        let err = deal_favorite_via(&api_at(&server.uri()), "jct", 42, &[11], &[])
+            .await
+            .unwrap_err();
+        assert_eq!(err, "ERR::RATE_LIMITED");
+    }
+
+    #[tokio::test]
+    async fn write_with_non_json_body_fails_instead_of_reporting_success() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/x/v3/fav/resource/batch-del"))
+            .respond_with(ResponseTemplate::new(200).set_body_string("<html>blocked</html>"))
+            .mount(&server)
+            .await;
+
+        let err = remove_favorite_videos_via(&api_at(&server.uri()), "jct", 11, &[42])
+            .await
+            .unwrap_err();
+        assert!(err.contains("Failed to parse"), "got: {err}");
+    }
+
+    #[tokio::test]
+    async fn batch_del_sends_resources_with_type_and_platform() {
+        let server = MockServer::start().await;
+        mount_write_mock("/x/v3/fav/resource/batch-del", 0)
+            .mount(&server)
+            .await;
+
+        let api = BiliApi::new(
+            build_client().unwrap(),
+            server.uri(),
+            "SESSDATA=x; bili_jct=jct-val",
+        );
+        remove_favorite_videos_via(&api, "jct-val", 11, &[42, 43])
+            .await
+            .unwrap();
+
+        let req = &server.received_requests().await.unwrap()[0];
+        let form = form_body(req);
+        assert_eq!(form["media_id"], "11");
+        assert_eq!(form["resources"], "42:2,43:2");
+        assert_eq!(form["platform"], "web");
+        assert_eq!(form["csrf"], "jct-val");
+    }
+
+    #[tokio::test]
+    async fn batch_del_maps_errors() {
+        let server = MockServer::start().await;
+        mount_write_mock("/x/v3/fav/resource/batch-del", 11010)
+            .mount(&server)
+            .await;
+
+        let err = remove_favorite_videos_via(&api_at(&server.uri()), "jct", 11, &[42])
+            .await
+            .unwrap_err();
+        assert_eq!(err, "ERR::FAV_VIDEO_GONE");
     }
 }

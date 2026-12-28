@@ -1,4 +1,5 @@
 import { Checkbox } from '@/components/ui/checkbox'
+import { FavoriteButton } from '@/features/favorite'
 import {
   Tooltip,
   TooltipContent,
@@ -114,6 +115,7 @@ export function WatchHistoryItem({
         </span>
       </div>
 
+      {entry.aid > 0 && <FavoriteButton aid={entry.aid} variant="icon" />}
       <TooltipProvider delayDuration={0}>
         <Tooltip>
           <TooltipTrigger asChild>

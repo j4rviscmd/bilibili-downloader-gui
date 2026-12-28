@@ -1,5 +1,11 @@
-import { useSelector } from '@/app/store'
+import { store, useSelector } from '@/app/store'
+import {
+  removeFavoriteVideos,
+  reportFavoriteError,
+} from '@/features/favorite/api/favoriteApi'
 import { useFavorite } from '@/features/favorite/hooks/useFavorite'
+import { removeVideos } from '@/features/favorite/model/favoriteSlice'
+import { clearFavoriteVideos } from '@/features/favorite/model/favoriteStateCache'
 import type { FavoriteVideo } from '@/features/favorite/types'
 import FavoriteList from '@/features/favorite/ui/FavoriteList'
 import FolderSelector from '@/features/favorite/ui/FolderSelector'
@@ -9,6 +15,7 @@ import { usePageTitle } from '@/shared/hooks/usePageTitle'
 import { usePendingDownload } from '@/shared/hooks/usePendingDownload'
 import { PageTemplate } from '@/shared/layout'
 import { BatchQueueBar } from '@/shared/ui/BatchQueueBar'
+import { BatchQueueConfirmDialog } from '@/shared/ui/BatchQueueConfirmDialog'
 import { Button } from '@/shared/ui/button'
 import { toast } from '@/shared/ui/toast'
 import { RefreshCw } from 'lucide-react'
@@ -39,6 +46,9 @@ export function FavoriteContent() {
   // element as a prop, so the ref callback is a setState that re-renders
   // the list once PageTemplate's scroll container mounts.
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
+  const [pendingRemove, setPendingRemove] = useState<FavoriteVideo[] | null>(
+    null,
+  )
   const user = useSelector((state) => state.user)
   const handleDownload = usePendingDownload()
 
@@ -101,6 +111,28 @@ export function FavoriteContent() {
     if (added) selection.clear()
   }
 
+  const confirmRemove = async () => {
+    const targets = pendingRemove
+    const folderId = selectedFolderId
+    setPendingRemove(null)
+    if (!targets?.length || folderId == null) return
+
+    const ids = targets.map((v) => v.id)
+    try {
+      await removeFavoriteVideos(folderId, ids)
+    } catch (err) {
+      await reportFavoriteError(err)
+      return
+    }
+    store.dispatch(removeVideos({ ids, folderId }))
+    if (mid != null) clearFavoriteVideos(mid, folderId, ids)
+    selection.clear()
+    toast.success(t('favorite.removed', { count: targets.length }))
+    if (hasMore) void refresh()
+  }
+
+  const folderTitle = folders.find((f) => f.id === selectedFolderId)?.title
+
   /**
    * Handles manual refresh of the favorite list.
    *
@@ -133,6 +165,9 @@ export function FavoriteContent() {
             allSelected={selection.allSelected}
             onToggleAll={selection.toggleAll}
             onAdd={handleAdd}
+            onRemove={() =>
+              setPendingRemove(videos.filter((v) => selection.isSelected(v.id)))
+            }
           />
         ) : (
           <>
@@ -153,6 +188,7 @@ export function FavoriteContent() {
               <Button
                 variant="outline"
                 size="sm"
+                data-testid="favorite-refresh"
                 onClick={handleRefresh}
                 disabled={loading || !selectedFolderId}
               >
@@ -176,8 +212,22 @@ export function FavoriteContent() {
         scrollParent={scrollEl}
         selected={selected}
         onToggle={(v) => selection.toggle(v.id)}
+        onRemove={(v) => setPendingRemove([v])}
       />
       {confirmDialog}
+      {pendingRemove && (
+        <BatchQueueConfirmDialog
+          count={pendingRemove.length}
+          title={t('favorite.removeConfirmTitle')}
+          body={t('favorite.removeConfirmBody', {
+            count: pendingRemove.length,
+            folder: folderTitle ?? '',
+          })}
+          confirmLabel={t('favorite.removeConfirmAction')}
+          onCancel={() => setPendingRemove(null)}
+          onConfirm={() => void confirmRemove()}
+        />
+      )}
     </PageTemplate>
   )
 }

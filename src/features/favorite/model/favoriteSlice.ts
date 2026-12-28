@@ -72,6 +72,20 @@ export const favoriteSlice = createSlice({
       state.loading = false
       state.foldersLoading = false
     },
+    invalidateFolders: (state) => {
+      state.folders = []
+    },
+    removeVideos: (state, action) => {
+      const { ids, folderId } = action.payload
+      const before = state.videos.length
+      state.videos = state.videos.filter((v) => !ids.includes(v.id))
+      const removedCount = before - state.videos.length
+      state.totalCount = Math.max(0, state.totalCount - removedCount)
+      const folder = state.folders.find((f) => f.id === folderId)
+      if (folder) {
+        folder.mediaCount = Math.max(0, folder.mediaCount - removedCount)
+      }
+    },
     reset: () => initialState,
   },
 })
@@ -85,6 +99,8 @@ export const {
   setCurrentPage,
   setLoading,
   setError,
+  invalidateFolders,
+  removeVideos,
   reset,
 } = favoriteSlice.actions
 

@@ -75,6 +75,7 @@ import { toast } from '@/shared/ui/toast'
 
 /** A watch history entry passed through the mocked list's onDownload. */
 const mockEntry: WatchHistoryEntry = {
+  aid: 42,
   bvid: 'BV1history',
   cid: 42,
   page: 3,

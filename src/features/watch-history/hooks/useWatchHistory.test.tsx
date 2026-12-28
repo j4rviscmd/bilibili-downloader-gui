@@ -32,6 +32,7 @@ const entryOf = (
   title: string,
   viewAt = nowSec,
 ): WatchHistoryEntry => ({
+  aid: 42,
   title,
   cover: 'cover',
   bvid,

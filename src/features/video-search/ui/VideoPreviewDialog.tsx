@@ -5,6 +5,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { FavoriteAddButton } from '@/features/favorite'
 import { buildVideoUrl } from '@/features/video/lib/utils'
 import { usePendingDownload } from '@/shared/hooks/usePendingDownload'
 import { logger } from '@/shared/lib/logger'
@@ -265,43 +266,53 @@ export function VideoPreviewDialog({
             would go nowhere. "Open in browser" keeps the dialog: the
             overlay is only paused, so the browser tab does not double
             the audio. */}
-        <div className="flex justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              if (!entry) return
-              // Why: restores the pause-and-keep-open UX from #789; #821's overlay
-              // rewrite lost the inline player's pause hook and regressed this
-              // handoff to closing the whole dialog.
-              // Fail soft: a lost overlay must not block the handoff.
-              void pausePreviewPlayer().catch(() => {})
-              openUrl(buildVideoUrl(entry.bvid, entry.page ?? 1)).catch((e) => {
-                logger.error(
-                  'VideoPreviewDialog: failed to open video in browser',
-                  e,
-                )
-              })
-            }}
-          >
-            <ExternalLink aria-hidden />
-            {t('videoSearch.previewOpenInBrowser')}
-          </Button>
-          {showDownload && (
+        <div className="flex items-center gap-2">
+          {entry && entry.aid != null && entry.aid > 0 && (
+            <FavoriteAddButton
+              aid={entry.aid}
+              className="bg-card hover:bg-muted min-h-8 gap-1.5 rounded-md border px-2.75 py-1.5 text-xs font-medium transition-colors"
+            />
+          )}
+          <div className="ml-auto flex gap-2">
             <Button
               type="button"
+              variant="outline"
               size="sm"
               onClick={() => {
                 if (!entry) return
-                onClose()
-                handleDownload(entry.bvid, null, entry.page ?? 1)
+                // Why: restores the pause-and-keep-open UX from #789; #821's overlay
+                // rewrite lost the inline player's pause hook and regressed this
+                // handoff to closing the whole dialog.
+                // Fail soft: a lost overlay must not block the handoff.
+                void pausePreviewPlayer().catch(() => {})
+                openUrl(buildVideoUrl(entry.bvid, entry.page ?? 1)).catch(
+                  (e) => {
+                    logger.error(
+                      'VideoPreviewDialog: failed to open video in browser',
+                      e,
+                    )
+                  },
+                )
               }}
             >
-              <Download aria-hidden />
-              {t('videoSearch.previewDownload')}
+              <ExternalLink aria-hidden />
+              {t('videoSearch.previewOpenInBrowser')}
             </Button>
-          )}
+            {showDownload && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  if (!entry) return
+                  onClose()
+                  handleDownload(entry.bvid, null, entry.page ?? 1)
+                }}
+              >
+                <Download aria-hidden />
+                {t('videoSearch.previewDownload')}
+              </Button>
+            )}
+          </div>
         </div>
       </DialogContent>
     </Dialog>

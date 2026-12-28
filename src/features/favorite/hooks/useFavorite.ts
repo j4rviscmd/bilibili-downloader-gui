@@ -73,8 +73,8 @@ export function useFavorite(mid: number | null) {
   const state = useSelector((state: RootState) => state.favorite)
 
   /**
-   * Fetches favorite folders on mount when mid is available.
-   * Skips if folders are already cached in Redux.
+   * Fetches favorite folders on mount and again whenever the cached list is
+   * emptied (`invalidateFolders` after a write). Skips if folders are cached.
    */
   useEffect(() => {
     if (!mid) {
@@ -104,7 +104,7 @@ export function useFavorite(mid: number | null) {
     }
 
     loadFolders()
-  }, [mid])
+  }, [mid, state.folders.length])
 
   /**
    * Fetches videos when selected folder changes.

@@ -15,6 +15,7 @@ type Props = {
   allSelected: boolean
   onToggleAll: () => void
   onAdd: () => void
+  onRemove?: () => void
 }
 
 export function BatchQueueBar({
@@ -22,6 +23,7 @@ export function BatchQueueBar({
   allSelected,
   onToggleAll,
   onAdd,
+  onRemove,
 }: Props) {
   const { t } = useTranslation()
   // Why: platform() reads the OS plugin's injected global synchronously
@@ -67,6 +69,16 @@ export function BatchQueueBar({
         <Download size={16} />
         {t('actions.download')}
       </Button>
+      {onRemove && (
+        <Button
+          variant="destructive"
+          size="sm"
+          data-testid="batch-remove-favorites"
+          onClick={onRemove}
+        >
+          {t('favorite.removeFromFolder')}
+        </Button>
+      )}
     </div>
   )
 }

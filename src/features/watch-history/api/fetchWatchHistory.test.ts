@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchWatchHistory } from './fetchWatchHistory'
 
 const mockEntry: WatchHistoryEntry = {
+  aid: 42,
   title: 'Watched video',
   cover: 'https://cover.img',
   bvid: 'BV1xx411c7XD',

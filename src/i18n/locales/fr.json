@@ -906,7 +906,21 @@
     "videoDeleted": "Supprimé",
     "downloadConfirmTitle": "Télécharger",
     "downloadConfirmMessage": "Aller à l'accueil effacera votre saisie actuelle. Continuer ?",
-    "defaultFolder": "Par défaut"
+    "add": "Favoris",
+    "added": "Dans les favoris",
+    "addedToFolder": "Ajouté à « {{folder}} »",
+    "removeInList": "Pour le retirer des favoris, utilisez l'étoile dans une liste ou sur la page de la vidéo",
+    "pickerTitle": "Ajouter aux favoris",
+    "pickerHint": "Cochez pour ajouter, décochez pour retirer. Les modifications s'appliquent immédiatement",
+    "removeFromFolder": "Retirer des favoris",
+    "removeConfirmTitle": "Retirer des favoris ?",
+    "removeConfirmBody": "Retirer {{count}} élément(s) sélectionné(s) de « {{folder}} » ? Ils seront aussi retirés de vos favoris bilibili. Les fichiers téléchargés sont conservés.",
+    "removeConfirmAction": "Retirer",
+    "removed": "{{count}} élément(s) retiré(s)",
+    "csrfMissing": "Impossible de modifier les favoris avec cette méthode de connexion. Reconnectez-vous via le QR code",
+    "limitReached": "Ce dossier est plein. Choisissez un autre dossier",
+    "videoGone": "Cette vidéo n'existe pas ou a été supprimée",
+    "failed": "Impossible de modifier les favoris. Réessayez plus tard"
   },
   "playlist": {
     "kind_season": "Collection",

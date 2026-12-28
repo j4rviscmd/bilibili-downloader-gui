@@ -1,8 +1,10 @@
 import { store } from '@/app/store'
+import { resetFavoriteStateCache } from '@/features/favorite/model/favoriteStateCache'
+import { setUser } from '@/features/user/userSlice'
 import { emitTauriEvent } from '@/test/tauriEvents'
 import { mockInvoke, renderWithProviders } from '@/test/test-utils'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router'
@@ -71,7 +73,79 @@ describe('VideoPreviewDialog (official embed overlay)', () => {
   beforeEach(() => {
     mockInvoke.mockReset()
     mockInvoke.mockResolvedValue(undefined)
+    resetFavoriteStateCache()
     MockResizeObserver.instances = []
+  })
+
+  it('offers the add-only favorite button for a video with an aid', async () => {
+    store.dispatch(
+      setUser({
+        code: 0,
+        message: '',
+        ttl: 0,
+        data: {
+          mid: 7,
+          uname: 'bilibili-user',
+          isLogin: true,
+          wbiImg: { imgUrl: '', subUrl: '' },
+        },
+        hasCookie: true,
+      }),
+    )
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === 'fetch_video_favorite_folders'
+        ? Promise.resolve([
+            {
+              id: 11,
+              title: 'Default',
+              mediaCount: 1,
+              isDefault: true,
+              favState: 0,
+            },
+          ])
+        : Promise.resolve(undefined),
+    )
+    render(
+      wrapped(
+        <VideoPreviewDialog entry={{ ...entry, aid: 42 }} onClose={() => {}} />,
+      ),
+    )
+
+    const button = await screen.findByTestId('favorite-add')
+    expect(button).toHaveTextContent('favorite.add')
+    expect(mockInvoke).toHaveBeenCalledWith('fetch_video_favorite_folders', {
+      mid: 7,
+      rid: 42,
+    })
+    fireEvent.click(button)
+
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith('deal_favorite', {
+        rid: 42,
+        addMediaIds: [11],
+        delMediaIds: [],
+      }),
+    )
+  })
+
+  it('hides the favorite button without an aid', () => {
+    store.dispatch(
+      setUser({
+        code: 0,
+        message: '',
+        ttl: 0,
+        data: {
+          mid: 7,
+          uname: 'bilibili-user',
+          isLogin: true,
+          wbiImg: { imgUrl: '', subUrl: '' },
+        },
+        hasCookie: true,
+      }),
+    )
+    render(wrapped(<VideoPreviewDialog entry={entry} onClose={() => {}} />))
+
+    expect(screen.queryByTestId('favorite-add')).toBeNull()
   })
 
   afterEach(() => {

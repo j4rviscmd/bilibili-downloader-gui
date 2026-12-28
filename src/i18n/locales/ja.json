@@ -906,7 +906,21 @@
     "videoDeleted": "削除済み",
     "downloadConfirmTitle": "ダウンロード",
     "downloadConfirmMessage": "ホームに移動すると現在の入力がクリアされます。続けますか？",
-    "defaultFolder": "デフォルト"
+    "add": "お気に入り",
+    "added": "お気に入り済み",
+    "addedToFolder": "「{{folder}}」に追加しました",
+    "removeInList": "お気に入りから外すには、一覧か動画ページの★から操作してください",
+    "pickerTitle": "お気に入りに追加",
+    "pickerHint": "チェックで追加、外すと削除。変更はすぐに反映されます",
+    "removeFromFolder": "お気に入りから削除",
+    "removeConfirmTitle": "お気に入りから削除しますか？",
+    "removeConfirmBody": "選択した{{count}}件を「{{folder}}」から削除します。bilibili側のお気に入りからも消えます。ダウンロード済みのファイルは残ります。",
+    "removeConfirmAction": "削除する",
+    "removed": "{{count}}件削除しました",
+    "csrfMissing": "このログイン方法ではお気に入りを変更できません。QRログインでログインし直してください",
+    "limitReached": "このフォルダーはいっぱいです。別のフォルダーを選んでください",
+    "videoGone": "この動画は存在しないか、削除されています",
+    "failed": "お気に入りを変更できませんでした。しばらくしてからやり直してください"
   },
   "playlist": {
     "kind_season": "コレクション",

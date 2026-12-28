@@ -9,9 +9,6 @@ import {
 } from '@/shared/ui/select'
 import { useTranslation } from 'react-i18next'
 
-/** Bilibili API default folder name (Chinese). */
-const DEFAULT_FOLDER_API_NAME = '默认收藏夹'
-
 /** Props for the FolderSelector component. */
 type Props = {
   /** Array of favorite folders to display in the dropdown. */
@@ -22,21 +19,6 @@ type Props = {
   onSelect: (id: number) => void
   /** Whether folder data is currently being fetched. */
   loading?: boolean
-}
-
-/**
- * Replace the Bilibili API default folder name with a localized label.
- *
- * The Bilibili API returns a Chinese string for the default folder.
- * This function swaps it with the localized default folder name from i18n.
- *
- * @param title - The raw folder title returned by the Bilibili API.
- * @param localizedDefault - The localized label for the default folder
- *   (e.g., the value of the `favorite.defaultFolder` translation key).
- * @returns The localized display name for the folder.
- */
-function getDisplayName(title: string, localizedDefault: string): string {
-  return title === DEFAULT_FOLDER_API_NAME ? localizedDefault : title
 }
 
 /**
@@ -84,9 +66,7 @@ function FolderSelector({ folders, selectedId, onSelect, loading }: Props) {
         {folders.map((folder) => (
           <SelectItem key={folder.id} value={folder.id.toString()}>
             <div className="flex items-center gap-2">
-              <span>
-                {getDisplayName(folder.title, t('favorite.defaultFolder'))}
-              </span>
+              <span>{folder.title}</span>
               <span className="text-muted-foreground text-xs">
                 ({folder.mediaCount})
               </span>

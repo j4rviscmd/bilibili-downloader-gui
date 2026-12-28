@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge'
+import { FavoritedStar } from '@/features/favorite'
 import { usePendingDownload } from '@/shared/hooks/usePendingDownload'
 import { cn } from '@/shared/lib/utils'
 import { Skeleton } from '@/shared/ui/skeleton'
@@ -108,9 +109,18 @@ export function VideoCardGrid({
       {/* Why: the <ul> has no accessible name to target, and E2E specs must
           stay i18n-proof — never match localized text (c2a9e94 removed an
           un-localizable chip here; e2e-tests/local specs) */}
-      <ul className={GRID_CLASSES[variant]} data-testid="video-card-grid">
+      <ul
+        className={GRID_CLASSES[variant]}
+        data-testid="video-card-grid"
+        data-variant={variant}
+      >
         {entries.map((entry) => (
-          <li key={entry.bvid} className="group relative">
+          <li
+            key={entry.bvid}
+            data-bvid={entry.bvid}
+            data-aid={entry.aid ?? 0}
+            className="group relative"
+          >
             <button
               type="button"
               onClick={() => handleDownload(entry.bvid, null, 1)}
@@ -193,6 +203,7 @@ export function VideoCardGrid({
               via focus-visible so the control is never undiscoverable. */}
             <button
               type="button"
+              data-testid="card-preview"
               onClick={() => setPreview(entry)}
               aria-label={t('videoSearch.previewPlay')}
               className={cn(
@@ -209,6 +220,15 @@ export function VideoCardGrid({
             >
               <Play className="size-8 fill-current drop-shadow" aria-hidden />
             </button>
+            {entry.aid != null && entry.aid > 0 && (
+              <FavoritedStar
+                aid={entry.aid}
+                className={cn(
+                  'pointer-events-none absolute top-2 left-2 z-20 flex items-start justify-end',
+                  featured ? 'aspect-video w-52' : 'h-[67px] w-[120px]',
+                )}
+              />
+            )}
           </li>
         ))}
       </ul>

@@ -119,10 +119,25 @@ describe('FavoriteList', () => {
     ).toEqual(['false', 'true'])
   })
 
-  it('renders no checkbox without onToggle', () => {
+  it('gives every row, deleted ones included, a remove button and reports the row', async () => {
+    const onRemove = vi.fn()
+    const { user } = renderList({
+      videos: [video('First'), { ...video('Second'), id: 2, attr: 9 }],
+      onRemove,
+    })
+
+    const buttons = screen.getAllByTestId('favorite-remove')
+    expect(buttons).toHaveLength(2)
+    await user.click(buttons[1])
+
+    expect(onRemove.mock.calls[0][0]).toMatchObject({ id: 2, attr: 9 })
+  })
+
+  it('renders no checkbox or remove button without their handlers', () => {
     renderList({ selected: new Set([1]) })
 
     expect(screen.queryByTestId('batch-select')).toBeNull()
+    expect(screen.queryAllByTestId('favorite-remove')).toHaveLength(0)
   })
 
   it('shows a skeleton while videos are still loading', () => {
