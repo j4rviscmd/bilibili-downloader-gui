@@ -1,4 +1,5 @@
 import type { TweakcnPresetId } from '@/features/settings/themePresets'
+import type { ToastPosition } from 'react-toastify'
 
 /**
  * Title replacement rule for filename sanitization.
@@ -128,6 +129,7 @@ export interface Settings {
    * Defaults to true.
    */
   showAppBarThemePreset?: boolean
+  toastPosition?: ToastPosition
   /**
    * Whether to show download progress on the taskbar.
    * Defaults to true if not specified.

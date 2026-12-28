@@ -1,8 +1,10 @@
 import App from '@/App'
 import { store } from '@/app/store'
 import { setFirefoxAccessDenied } from '@/features/init/model/initSlice'
+import { setSettings } from '@/features/settings/settingsSlice'
+import { toast } from '@/shared/ui/toast'
 import { mockInvoke, renderWithProviders } from '@/test/test-utils'
-import { screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Routing smoke: every page is replaced by a marker so the routing tests
@@ -126,5 +128,20 @@ describe('App Firefox permission dialog', () => {
     expect(
       await screen.findByText('login.firefoxPermissionTitle'),
     ).toBeInTheDocument()
+  })
+})
+
+describe('App toast position', () => {
+  it('shows toasts at the position stored in settings', async () => {
+    renderWithProviders(<App />)
+
+    act(() => store.dispatch(setSettings({ toastPosition: 'top-left' })))
+    toast.info('Moved toast')
+
+    const el = await screen.findByText('Moved toast')
+    expect(el.closest('.Toastify__toast-container--top-left')).not.toBeNull()
+    expect(
+      document.querySelector('.Toastify__toast-container--bottom-right'),
+    ).toBeNull()
   })
 })

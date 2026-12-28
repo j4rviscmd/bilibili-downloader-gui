@@ -1,11 +1,34 @@
+import {
+  TOAST_POSITIONS,
+  parseToastPosition,
+} from '@/features/settings/lib/toastPosition'
 import { SettingRow } from '@/features/settings/ui/SettingRow'
 import { useSettings } from '@/features/settings/useSettings'
+import { Button } from '@/shared/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/shared/ui/select'
 import { Switch } from '@/shared/ui/switch'
+import { toast } from '@/shared/ui/toast'
 import { useTranslation } from 'react-i18next'
+import type { ToastPosition } from 'react-toastify'
+
+const POSITION_LABEL_KEYS = {
+  'top-left': 'settings.toast_position_top_left',
+  'top-center': 'settings.toast_position_top_center',
+  'top-right': 'settings.toast_position_top_right',
+  'bottom-left': 'settings.toast_position_bottom_left',
+  'bottom-center': 'settings.toast_position_bottom_center',
+  'bottom-right': 'settings.toast_position_bottom_right',
+} satisfies Record<ToastPosition, string>
 
 /**
  * Notifications category: download-completion feedback shown by the OS
- * taskbar/dock.
+ * taskbar/dock, plus where in-app toasts appear.
  */
 export function NotificationsSection() {
   const { t } = useTranslation()
@@ -13,6 +36,48 @@ export function NotificationsSection() {
 
   return (
     <div className="space-y-6">
+      <SettingRow label={t('settings.toast_position_label')}>
+        <Select
+          value={parseToastPosition(settings.toastPosition)}
+          onValueChange={(value) => {
+            void saveByForm({ toastPosition: value as ToastPosition })
+          }}
+        >
+          <SelectTrigger
+            aria-label={t('settings.toast_position_label')}
+            data-testid="toast-position-select"
+            className="w-48"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {TOAST_POSITIONS.map((position) => (
+              <SelectItem
+                key={position}
+                value={position}
+                data-testid={`toast-position-option-${position}`}
+              >
+                {t(POSITION_LABEL_KEYS[position])}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </SettingRow>
+      <SettingRow
+        label={t('settings.toast_test_label')}
+        description={t('settings.toast_test_description')}
+      >
+        <Button
+          type="button"
+          variant="outline"
+          data-testid="toast-test-button"
+          onClick={() => {
+            toast.info(t('settings.toast_test_message'))
+          }}
+        >
+          {t('settings.toast_test_button')}
+        </Button>
+      </SettingRow>
       <SettingRow
         label={t('settings.taskbar_progress_label')}
         description={t('settings.taskbar_progress_description')}

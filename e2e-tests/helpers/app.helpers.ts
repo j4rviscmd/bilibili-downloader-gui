@@ -191,7 +191,8 @@ export async function loadFixtureVideo(): Promise<void> {
 }
 
 /** Platform-native select-all modifier for WebdriverIO `browser.keys`. */
-const SELECT_ALL_MODIFIER = process.platform === 'darwin' ? 'Meta' : 'Control'
+export const SELECT_ALL_MODIFIER =
+  process.platform === 'darwin' ? 'Meta' : 'Control'
 
 // Why: blur + clear-selection are part of the chord, not ceremony — the
 // app's select-all handlers bail on an editable target or an existing text
