@@ -124,6 +124,8 @@ export type Video = {
   title: string
   /** Bilibili video ID (e.g., 'BV1xx411c7XD') */
   bvid: string
+  /** AID; null for bangumi */
+  aid?: number | null
   /** List of video parts (episodes) */
   parts: VideoPart[]
   /** Indicates whether quality options are limited due to missing cookies */

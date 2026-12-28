@@ -1,4 +1,6 @@
+import { store } from '@/app/store'
 import type { PlaylistVideo } from '@/features/playlist'
+import { setUser } from '@/features/user/userSlice'
 import { renderWithProviders } from '@/test/test-utils'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
@@ -153,5 +155,32 @@ describe('PlaylistVideoItem', () => {
     expect(
       within(screen.getByTestId('playlist-video')).getByText('Part 10'),
     ).toBeTruthy()
+  })
+})
+
+describe('PlaylistVideoItem favorite button', () => {
+  const loggedIn = {
+    code: 0,
+    message: '',
+    ttl: 0,
+    data: {
+      mid: 7,
+      uname: 'bilibili-user',
+      isLogin: true,
+      wbiImg: { imgUrl: '', subUrl: '' },
+    },
+    hasCookie: true,
+  }
+
+  it('shows the star next to the search link for videos with an aid', () => {
+    store.dispatch(setUser(loggedIn))
+    renderItem({ aid: 42 })
+    expect(screen.getByTestId('favorite-button')).toBeInTheDocument()
+  })
+
+  it('hides the star when the video has no aid', () => {
+    store.dispatch(setUser(loggedIn))
+    renderItem({ aid: 0 })
+    expect(screen.queryByTestId('favorite-button')).not.toBeInTheDocument()
   })
 })

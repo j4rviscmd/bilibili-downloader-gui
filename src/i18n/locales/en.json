@@ -935,7 +935,22 @@
     "videoDeleted": "Deleted",
     "downloadConfirmTitle": "Download",
     "downloadConfirmMessage": "Navigating to home will clear your current input. Continue?",
-    "defaultFolder": "Default"
+    "add": "Favorite",
+    "added": "Favorited",
+    "addedToFolder": "Added to \"{{folder}}\"",
+    "removeInList": "Favorited. Remove it from the Favorites page.",
+    "favorited_star_label": "Favorited",
+    "pickerTitle": "Add to favorites",
+    "pickerHint": "Check to add, uncheck to remove. Changes apply immediately",
+    "removeFromFolder": "Remove from favorites",
+    "removeConfirmTitle": "Remove from favorites?",
+    "removeConfirmBody": "Remove {{count}} selected item(s) from \"{{folder}}\"? They will also be removed from your bilibili favorites. Downloaded files are kept.",
+    "removeConfirmAction": "Remove",
+    "removed": "Removed {{count}} item(s)",
+    "csrfMissing": "Favorites cannot be changed with this login method. Please log in again with QR login",
+    "limitReached": "This folder is full. Please choose another folder",
+    "videoGone": "This video does not exist or has been deleted",
+    "failed": "Could not update favorites. Please try again later"
   },
   "playlist": {
     "kind_season": "Collection",

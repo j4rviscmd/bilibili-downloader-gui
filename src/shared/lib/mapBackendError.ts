@@ -38,6 +38,11 @@ const VIDEO_ERROR_MAP: Record<string, string> = {
   'ERR::SUBTITLE_LOGIN_REQUIRED': 'video.subtitle_login_required',
   // Download history: process died before the result settled (issue #511)
   'ERR::INTERRUPTED': 'video.download_interrupted',
+  // Favorites add / remove (issue #1036)
+  'ERR::FAV_CSRF_MISSING': 'favorite.csrfMissing',
+  'ERR::FAV_LIMIT_REACHED': 'favorite.limitReached',
+  'ERR::FAV_VIDEO_GONE': 'favorite.videoGone',
+  'ERR::FAV_FAILED': 'favorite.failed',
   // QR login error codes
   'ERR::QR_COOKIE_REJECTED': 'login.qrVerifyFailed',
   'ERR::QR_SESSDATA_MISSING': 'login.qrSessdataMissing',

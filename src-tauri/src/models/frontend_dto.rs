@@ -48,6 +48,9 @@ pub struct Video {
     pub title: String,
     /// Bilibili video ID (BV identifier)
     pub bvid: String,
+    /// Numeric video id (avid); absent for bangumi content
+    #[serde(default)]
+    pub aid: Option<i64>,
     /// List of video parts (for multi-part videos)
     pub parts: Vec<VideoPart>,
     /// Indicates whether quality options are limited due to missing cookies
@@ -174,6 +177,10 @@ pub struct FavoriteFolder {
     #[serde(default)]
     pub cover: Option<String>,
     pub media_count: i64,
+    /// Bilibili's per-account default folder (`attr` bit 1 clear).
+    pub is_default: bool,
+    #[serde(default)]
+    pub fav_state: Option<i32>,
     #[serde(default)]
     pub upper: Option<FavoriteFolderUpperDto>,
 }
@@ -310,6 +317,8 @@ pub struct WatchHistoryEntry {
     pub title: String,
     pub cover: String,
     pub bvid: String,
+    /// Numeric video id (avid); 0 for non-video (e.g. bangumi) rows
+    pub aid: i64,
     pub cid: i64,
     pub page: i32,
     pub view_at: i64,
@@ -336,6 +345,7 @@ pub struct WatchHistoryCursor {
 #[serde(rename_all = "camelCase")]
 pub struct SearchResultEntry {
     pub bvid: String,
+    pub aid: i64,
     /// Title with `<em class="keyword">` highlight tags removed.
     pub title: String,
     /// Cover URL normalized to `https://`.
@@ -507,6 +517,7 @@ mod tests {
             collection: None,
             title: "t".into(),
             bvid: "BV1xx".into(),
+            aid: None,
             parts: vec![VideoPart {
                 cid: 11,
                 page: 1,
@@ -630,10 +641,13 @@ mod tests {
             title: "default".into(),
             cover: None,
             media_count: 4,
+            is_default: true,
+            fav_state: None,
             upper: None,
         };
         let folder_out = serde_json::to_value(&folder).unwrap();
         assert_eq!(folder_out["mediaCount"], 4);
+        assert_eq!(folder_out["isDefault"], true);
         assert_eq!(folder_out["cover"], serde_json::Value::Null);
         assert_eq!(folder_out["upper"], serde_json::Value::Null);
     }
@@ -644,6 +658,7 @@ mod tests {
             title: "t".into(),
             cover: "c".into(),
             bvid: "BV1w".into(),
+            aid: 42,
             cid: 5,
             page: 2,
             view_at: 1700000000,

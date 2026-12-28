@@ -2320,6 +2320,7 @@ fn web_interface_data_to_video(
     Video {
         title: sanitized_title,
         bvid: id.to_string(),
+        aid: (data.aid != 0).then_some(data.aid),
         parts,
         is_limited_quality,
         content_type: "video".to_string(),
@@ -3554,6 +3555,15 @@ async fn fetch_watch_history_with(
                     title: item.title,
                     cover: item.cover,
                     bvid: item.history.bvid,
+                    // Why: favorite actions target regular video archives
+                    // only (fav/resource/deal type=2, issue #1036); rows of
+                    // other business types carry aid=0 so the UI can hide
+                    // the favorite control
+                    aid: if item.history.business == "archive" {
+                        item.history.oid
+                    } else {
+                        0
+                    },
                     cid: item.history.cid,
                     page: item.history.page,
                     view_at: item.view_at,
@@ -3718,6 +3728,7 @@ fn parse_search_response(response_text: &str, page: i64) -> Result<SearchRespons
                     title: unescape_title_entities(&strip_keyword_em_tags(&item.title)),
                     cover: normalize_cover_url(&item.pic),
                     bvid: item.bvid,
+                    aid: item.aid,
                     author: item.author,
                     play: item.play,
                     duration,
@@ -4025,6 +4036,7 @@ fn parse_popular_response(response_text: &str, page: i64) -> Result<SearchRespon
                 title: item.title,
                 cover: normalize_cover_url(&item.pic),
                 bvid: item.bvid,
+                aid: item.aid,
                 author: item.owner.name,
                 play: item.stat.view,
                 // Already integer seconds on this API (search sends "M:S").
@@ -4077,6 +4089,7 @@ fn parse_home_feed_response(response_text: &str) -> Result<Vec<SearchResultEntry
         .take(12)
         .map(|i| SearchResultEntry {
             bvid: i.bvid,
+            aid: i.id,
             title: i.title,
             cover: normalize_cover_url(&i.pic),
             author: i.owner.map(|o| o.name).unwrap_or_default(),
@@ -5454,6 +5467,7 @@ fn bangumi_season_to_video(
     Ok(Video {
         title: sanitized_title,
         bvid: format!("av{}", target_ep.aid), // Use AID as identifier
+        aid: None,
         parts,
         is_limited_quality,
         content_type: "bangumi".to_string(),
@@ -5973,8 +5987,14 @@ pub(crate) mod tests {
                     "data": {
                         "list": [{
                             "title": "Crossing the Alpha", "cover": "https://c/1.png",
-                            "history": {"bvid": "BV1xx", "cid": 7, "page": 1},
+                            "history": {"bvid": "BV1xx", "oid": 42, "business": "archive",
+                                        "cid": 7, "page": 1},
                             "view_at": 1700000000, "duration": 120
+                        }, {
+                            "title": "Some Bangumi", "cover": "https://c/2.png",
+                            "history": {"bvid": "BV2xx", "oid": 9, "business": "pgc",
+                                        "cid": 8, "page": 1, "epid": 5},
+                            "view_at": 1700000001, "duration": 120
                         }],
                         "cursor": {"view_at": 1700000000, "max": 1, "is_end": true}
                     }
@@ -5986,9 +6006,11 @@ pub(crate) mod tests {
         let resp = fetch_watch_history_with(&bili_api_mock(&server.uri(), "SESSDATA=x"), 0, 0)
             .await
             .unwrap();
-        assert_eq!(resp.entries.len(), 1);
+        assert_eq!(resp.entries.len(), 2);
         assert_eq!(resp.entries[0].bvid, "BV1xx");
         assert_eq!(resp.entries[0].title, "Crossing the Alpha");
+        assert_eq!(resp.entries[0].aid, 42, "archive rows carry oid as aid");
+        assert_eq!(resp.entries[1].aid, 0, "non-archive rows carry no aid");
         assert!(resp.cursor.is_end);
         assert_eq!(resp.cursor.max, 1);
     }
@@ -9610,6 +9632,7 @@ pub(crate) mod tests {
         assert_eq!(e.duration, 287, "\"4:47\" string normalized to seconds");
         assert_eq!(e.typeid, "193");
         assert_eq!(e.typename, "MV");
+        assert_eq!(e.aid, 1);
     }
 
     #[tokio::test]
@@ -10067,7 +10090,7 @@ pub(crate) mod tests {
             .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(
                 serde_json::json!({"code": 0, "message": "0", "data": {"list": [
                     {"bvid": "BV1xx411c7mD", "title": "t", "pic": "", "owner": {"name": "up"},
-                     "stat": {"view": 1}, "duration": 60, "tid": 1, "tname": "z"}
+                     "stat": {"view": 1}, "duration": 60, "tid": 1, "tname": "z", "aid": 7}
                 ], "no_more": true}}),
             ))
             .mount(&server)
@@ -10079,11 +10102,12 @@ pub(crate) mod tests {
         assert_eq!(res.page, 1, "page clamped to 1");
         assert_eq!(res.num_pages, 1, "no_more=true caps at the current page");
         assert_eq!(res.entries.len(), 1);
+        assert_eq!(res.entries[0].aid, 7);
     }
 
     fn home_feed_body() -> serde_json::Value {
         serde_json::json!({"code": 0, "message": "0", "data": {"item": [
-            {"goto": "av", "bvid": "BV1rec0", "title": "Rec 0",
+            {"goto": "av", "bvid": "BV1rec0", "title": "Rec 0", "id": 42,
              "pic": "http://i0.hdslb.com/bfs/a.jpg", "duration": 100,
              "owner": {"name": "up0"}, "stat": {"view": 1000},
              "pubdate": 1522205992},
@@ -10122,6 +10146,7 @@ pub(crate) mod tests {
         // live/ogv rows and the business_info ad row are dropped.
         assert_eq!(res.len(), 3);
         assert_eq!(res[0].bvid, "BV1rec0");
+        assert_eq!(res[0].aid, 42);
         // Same normalization contract as the popular feed: "//" covers get
         // https prepended; absolute http URLs pass through unchanged.
         assert_eq!(res[0].cover, "http://i0.hdslb.com/bfs/a.jpg");
@@ -10322,6 +10347,7 @@ pub(crate) mod tests {
     ) -> WebInterfaceApiResponseData {
         WebInterfaceApiResponseData {
             bvid: "BV1test".into(),
+            aid: 0,
             title: title.into(),
             pic: pic.into(),
             cid,
@@ -10447,6 +10473,14 @@ pub(crate) mod tests {
             bangumi_season_to_video(&bangumi_season("季題"), 99, None, true, false).unwrap_err(),
             "ERR::BANGUMI_NOT_FOUND"
         );
+    }
+
+    #[test]
+    fn web_interface_data_to_video_carries_aid() {
+        let mut data = view_data("t", "p", 1, None);
+        data.aid = 42;
+        let video = web_interface_data_to_video(&data, "BV1x", None, true, true);
+        assert_eq!(video.aid, Some(42));
     }
 
     #[test]

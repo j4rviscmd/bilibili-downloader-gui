@@ -37,6 +37,7 @@ const makeState = (
 const makeEntry = (
   overrides: Partial<WatchHistoryEntry> = {},
 ): WatchHistoryEntry => ({
+  aid: 42,
   title: 'Test Video',
   cover: 'https://example.com/cover.jpg',
   bvid: 'BV1xx411c7XD',

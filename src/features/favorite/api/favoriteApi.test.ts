@@ -1,14 +1,27 @@
 import { mockInvoke } from '@/test/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { fetchFavoriteFolders, fetchFavoriteVideos } from './favoriteApi'
+import {
+  dealFavorite,
+  fetchFavoriteFolders,
+  fetchFavoriteVideos,
+  fetchFavoritedVideoIds,
+  fetchVideoFavoriteFolders,
+  removeFavoriteVideos,
+  reportFavoriteError,
+} from './favoriteApi'
+
+const toastMock = vi.hoisted(() => ({ error: vi.fn() }))
+
+vi.mock('@/shared/ui/toast', () => ({ toast: toastMock }))
 
 const mockFolders = [
-  { id: 1, title: 'Default', mediaCount: 10, upper: null },
+  { id: 1, title: 'Default', mediaCount: 10, isDefault: true, upper: null },
   {
     id: 2,
     title: 'Tutorial',
     mediaCount: 3,
+    isDefault: false,
     upper: { mid: 42, name: 'uploader', face: 'https://face.img' },
   },
 ]
@@ -92,5 +105,89 @@ describe('fetchFavoriteVideos', () => {
     await expect(fetchFavoriteVideos(2, 1, 20)).rejects.toThrow(
       'Cookie missing',
     )
+  })
+})
+
+describe('fetchVideoFavoriteFolders', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('fetches folders for a video', async () => {
+    mockInvoke.mockResolvedValue([
+      { id: 11, title: 'Default', mediaCount: 1, isDefault: true, favState: 1 },
+    ])
+
+    await expect(fetchVideoFavoriteFolders(7, 42)).resolves.toEqual([
+      { id: 11, title: 'Default', mediaCount: 1, isDefault: true, favState: 1 },
+    ])
+    expect(mockInvoke).toHaveBeenCalledWith('fetch_video_favorite_folders', {
+      mid: 7,
+      rid: 42,
+    })
+  })
+})
+
+describe('dealFavorite', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('deals add and del folder ids', async () => {
+    mockInvoke.mockResolvedValue(undefined)
+
+    await dealFavorite(42, [11], [])
+
+    expect(mockInvoke).toHaveBeenCalledWith('deal_favorite', {
+      rid: 42,
+      addMediaIds: [11],
+      delMediaIds: [],
+    })
+  })
+})
+
+describe('removeFavoriteVideos', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('removes videos from a folder', async () => {
+    mockInvoke.mockResolvedValue(undefined)
+
+    await removeFavoriteVideos(11, [42, 43])
+
+    expect(mockInvoke).toHaveBeenCalledWith('remove_favorite_videos', {
+      mediaId: 11,
+      resources: [42, 43],
+    })
+  })
+})
+
+describe('fetchFavoritedVideoIds', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('asks the backend for every favorited avid of the account', async () => {
+    mockInvoke.mockResolvedValue([42, 43])
+
+    await expect(fetchFavoritedVideoIds(7)).resolves.toEqual([42, 43])
+    expect(mockInvoke).toHaveBeenCalledWith('fetch_favorited_video_ids', {
+      mid: 7,
+    })
+  })
+})
+
+describe('reportFavoriteError', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('falls back to the generic favorites message for unmapped messages', async () => {
+    await reportFavoriteError(
+      'Failed to parse /x/v3/fav/resource/deal response: expected value',
+    )
+
+    expect(toastMock.error).toHaveBeenCalledWith('favorite.failed')
   })
 })

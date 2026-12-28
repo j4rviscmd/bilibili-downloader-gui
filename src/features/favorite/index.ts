@@ -7,6 +7,9 @@
  */
 
 // Public API: Components
+export { default as FavoriteAddButton } from './ui/FavoriteAddButton'
+export { default as FavoriteButton } from './ui/FavoriteButton'
+export { default as FavoritedStar } from './ui/FavoritedStar'
 export { default as FavoriteItem } from './ui/FavoriteItem'
 export { default as FavoriteList } from './ui/FavoriteList'
 export { default as FolderSelector } from './ui/FolderSelector'
@@ -22,6 +25,8 @@ export {
 export {
   appendVideos,
   favoriteSlice,
+  invalidateFolders,
+  removeVideos,
   reset,
   setError,
   setFolders,

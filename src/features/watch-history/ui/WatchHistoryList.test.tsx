@@ -8,8 +8,10 @@
  * behavior is covered by WatchHistoryItem.test.tsx.
  */
 
+import { store } from '@/app/store'
 import { renderWithProviders } from '@/test/test-utils'
 import { screen } from '@testing-library/react'
+import { Provider } from 'react-redux'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { WatchHistoryEntry } from '../types'
 import { WatchHistoryList } from './WatchHistoryList'
@@ -55,6 +57,7 @@ vi.mock('react-virtuoso', () => ({
 const entry: WatchHistoryEntry = {
   title: 'A watched video',
   cover: 'https://img.example/c.jpg',
+  aid: 42,
   bvid: 'BV1zz',
   cid: 1,
   page: 1,
@@ -152,7 +155,11 @@ describe('WatchHistoryList', () => {
     const scroller = document.querySelector('[data-virtuoso-scroller]')!
     expect(scroller.lastElementChild?.querySelector(SKELETON)).not.toBeNull()
 
-    rerender(<WatchHistoryList {...props} loadingMore={false} />)
+    rerender(
+      <Provider store={store}>
+        <WatchHistoryList {...props} loadingMore={false} />
+      </Provider>,
+    )
 
     // Footer returns null otherwise: last child is the entry row itself
     expect(document.querySelector(SKELETON)).toBeNull()

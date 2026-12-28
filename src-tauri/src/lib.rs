@@ -118,6 +118,10 @@ pub use utils::wbi;
 ///
 /// **Favorites & History:**
 /// - `fetch_favorite_folders`: Fetches all favorite folders
+/// - `fetch_video_favorite_folders`: Fetches folders with per-video fav state
+/// - `fetch_favorited_video_ids`: Lists the avids of every favorited video
+/// - `deal_favorite`: Adds/removes a video to/from favorite folders
+/// - `remove_favorite_videos`: Removes videos from a favorite folder
 /// - `fetch_favorite_videos`: Fetches videos from a favorite folder
 /// - `fetch_watch_history`: Fetches user watch history with pagination
 /// - `search_videos`: Keyword search over bilibili videos (no login required)
@@ -218,6 +222,10 @@ pub fn run() {
             get_all_release_notes,
             get_repo_stars,
             fetch_favorite_folders,
+            fetch_video_favorite_folders,
+            fetch_favorited_video_ids,
+            deal_favorite,
+            remove_favorite_videos,
             fetch_favorite_videos,
             fetch_playlist,
             fetch_watch_history,
@@ -1480,6 +1488,62 @@ async fn fetch_favorite_videos(
     page_size: i32,
 ) -> Result<FavoriteVideoListResponse, String> {
     favorites::fetch_favorite_videos(&app, media_id, page_num, page_size)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn fetch_video_favorite_folders(
+    app: AppHandle,
+    mid: i64,
+    rid: i64,
+) -> Result<Vec<FavoriteFolder>, String> {
+    favorites::fetch_video_favorite_folders(&app, mid, rid)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Lists the avids of every favorited video of the logged-in user.
+///
+/// # Arguments
+///
+/// * `app` - Tauri application handle
+/// * `mid` - User's member ID
+///
+/// # Returns
+///
+/// Avids across all favorite folders.
+///
+/// # Errors
+///
+/// Returns an error if cookies are unavailable (`ERR::COOKIE_MISSING`)
+/// or an API request fails.
+#[tauri::command]
+async fn fetch_favorited_video_ids(app: AppHandle, mid: i64) -> Result<Vec<i64>, String> {
+    favorites::fetch_favorited_video_ids(&app, mid)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn deal_favorite(
+    app: AppHandle,
+    rid: i64,
+    add_media_ids: Vec<i64>,
+    del_media_ids: Vec<i64>,
+) -> Result<(), String> {
+    favorites::deal_favorite(&app, rid, add_media_ids, del_media_ids)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn remove_favorite_videos(
+    app: AppHandle,
+    media_id: i64,
+    resources: Vec<i64>,
+) -> Result<(), String> {
+    favorites::remove_favorite_videos(&app, media_id, resources)
         .await
         .map_err(|e| e.to_string())
 }

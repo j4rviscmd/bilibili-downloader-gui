@@ -1,7 +1,7 @@
 /**
  * FolderSelector suite.
  *
- * Loading/empty guards, the localized default-folder label, and the
+ * Loading/empty guards, raw folder titles (default folder included), and the
  * onSelect wiring through the Select dropdown.
  */
 
@@ -28,8 +28,8 @@ beforeAll(() => {
 })
 
 const folders: FavoriteFolder[] = [
-  { id: 10, title: '默认收藏夹', mediaCount: 120 },
-  { id: 20, title: 'My Collection', mediaCount: 7 },
+  { id: 10, title: '默认收藏夹', mediaCount: 120, isDefault: true },
+  { id: 20, title: 'My Collection', mediaCount: 7, isDefault: false },
 ]
 
 describe('FolderSelector', () => {
@@ -54,13 +54,13 @@ describe('FolderSelector', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('renders the localized default folder name alongside custom folders', async () => {
+  it('renders raw folder titles, the default folder included', async () => {
     const { user } = renderWithProviders(
       <FolderSelector folders={folders} selectedId={10} onSelect={vi.fn()} />,
     )
 
-    // API default folder name is swapped for the localized label
-    expect(screen.getByText('favorite.defaultFolder')).toBeInTheDocument()
+    // Folder titles render as the API returns them, the default folder included
+    expect(screen.getByText('默认收藏夹')).toBeInTheDocument()
 
     await user.click(screen.getByRole('combobox'))
     expect(

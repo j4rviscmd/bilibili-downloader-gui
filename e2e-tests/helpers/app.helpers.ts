@@ -109,6 +109,32 @@ export async function switchToWindow(label: string): Promise<void> {
   await browser.switchToWindow(label)
 }
 
+/** Types a keyword into the header search box and submits via the form's
+ * submit button. Why not Enter: WKWebView's WebDriver did not turn a
+ * synthesized Enter into form submission (observed 2026-10-24: the draft
+ * was set, no navigation) — the suite is click-first for the same reason
+ * submitVideoUrl avoids key events. */
+export async function submitKeywordSearch(keyword: string): Promise<void> {
+  const input = await browser.waitUntil(
+    async () => {
+      const inputs = await browser.$$('input[role="combobox"]')
+      for (const el of inputs) {
+        if (await el.isDisplayed()) return el
+      }
+      return false
+    },
+    { timeout: 15_000, timeoutMsg: 'no visible keyword search box' },
+  )
+  await input.click()
+  await input.setValue(keyword)
+  // The button stays disabled until the draft is non-empty, so waiting
+  // for clickability also proves the typed keyword reached the
+  // controlled input.
+  const submit = await (await input.$('..')).$('button[type="submit"]')
+  await submit.waitForClickable({ timeout: 10_000 })
+  await submit.click()
+}
+
 export async function dismissThemeOnboardingIfPresent(): Promise<void> {
   const cta = await browser.$(S.THEME_ONBOARDING_CTA)
   if (!(await cta.isExisting())) return

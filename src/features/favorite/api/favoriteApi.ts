@@ -4,6 +4,11 @@
  * Provides Tauri invoke wrappers for Bilibili favorite APIs.
  */
 
+import { interceptInvokeError } from '@/app/lib/invokeErrorHandler'
+import { store } from '@/app/store'
+import i18n from '@/i18n'
+import { mapBackendError } from '@/shared/lib/mapBackendError'
+import { toast } from '@/shared/ui/toast'
 import { invoke } from '@tauri-apps/api/core'
 
 import type { FavoriteFolder, FavoriteVideoListResponse } from '../types'
@@ -40,4 +45,37 @@ export async function fetchFavoriteVideos(
     pageNum,
     pageSize,
   })
+}
+
+export async function fetchVideoFavoriteFolders(
+  mid: number,
+  rid: number,
+): Promise<FavoriteFolder[]> {
+  return invoke<FavoriteFolder[]>('fetch_video_favorite_folders', { mid, rid })
+}
+
+export async function fetchFavoritedVideoIds(mid: number): Promise<number[]> {
+  return invoke<number[]>('fetch_favorited_video_ids', { mid })
+}
+
+export async function dealFavorite(
+  rid: number,
+  addMediaIds: number[],
+  delMediaIds: number[],
+): Promise<void> {
+  return invoke('deal_favorite', { rid, addMediaIds, delMediaIds })
+}
+
+export async function removeFavoriteVideos(
+  mediaId: number,
+  resources: number[],
+): Promise<void> {
+  return invoke('remove_favorite_videos', { mediaId, resources })
+}
+
+export async function reportFavoriteError(err: unknown): Promise<void> {
+  const message = await interceptInvokeError(store, err)
+  if (message) {
+    toast.error(i18n.t(mapBackendError(message) ?? 'favorite.failed'))
+  }
 }

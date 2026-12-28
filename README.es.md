@@ -109,7 +109,7 @@ Extrae el ZIP completo antes de ejecutar el programa. Ambas ediciones requieren 
 
 ### Integración con Bilibili
 
-- **Favoritos** - Explora y descarga videos de tus carpetas de favoritos de Bilibili; selecciona varios y añádelos a la cola de descargas de una vez
+- **Favoritos** - Explora y descarga videos de tus carpetas de favoritos de Bilibili, y añade o quita favoritos desde la propia app; selecciona varios y añádelos a la cola de descargas de una vez
 - **Colecciones y series** - Pega un enlace de colección o serie para ver sus vídeos; elige vídeos completos o partes sueltas y añádelos a la cola con un único ajuste de calidad, subtítulos y carpeta
 - **Historial de visualización** - Descarga videos directamente de tu historial de visualización de Bilibili; selecciona varios y añádelos a la cola de descargas de una vez
 - **Búsqueda de videos** - Busca videos de Bilibili por palabra clave dentro de la app (sin iniciar sesión), afina con filtros de orden/duración/categoría y pasa directo a la configuración de descarga

@@ -66,3 +66,20 @@ describe('BatchQueueBar', () => {
     expect(onAdd).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('BatchQueueBar remove action', () => {
+  it('is absent without onRemove', () => {
+    renderBar()
+    expect(screen.queryByTestId('batch-remove-favorites')).toBeNull()
+  })
+
+  it('renders a destructive remove button that calls onRemove', async () => {
+    const onRemove = vi.fn()
+    const { user } = renderBar({ onRemove })
+
+    const button = screen.getByTestId('batch-remove-favorites')
+    expect(button).toHaveTextContent('favorite.removeFromFolder')
+    await user.click(button)
+    expect(onRemove).toHaveBeenCalledTimes(1)
+  })
+})

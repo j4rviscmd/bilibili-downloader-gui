@@ -24,6 +24,7 @@ const nowSec = NOW_MS / 1000
 
 /** viewAt offset in seconds relative to NOW (negative = past). */
 const entry = (title: string, offsetSec: number) => ({
+  aid: 42,
   title,
   cover: 'https://example.com/c.jpg',
   bvid: `BV-${title}`,

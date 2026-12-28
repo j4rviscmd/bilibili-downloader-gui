@@ -1,3 +1,4 @@
+import { FavoriteButton } from '@/features/favorite'
 import type { Video, VideoCollection } from '@/features/video'
 import { formatDate } from '@/features/video-search/lib/formatDate'
 import { formatDuration } from '@/features/video-search/lib/formatDuration'
@@ -200,6 +201,14 @@ export function VideoHeroCard({
             <ExternalLink className="size-3.5" aria-hidden />
             {t('search.open_in_browser')}
           </button>
+          {video.aid != null && video.contentType !== 'bangumi' && (
+            <FavoriteButton
+              aid={video.aid}
+              variant="labeled"
+              prefetch
+              className="bg-card hover:bg-muted min-h-8.5 gap-1.5 rounded-lg border px-2.75 py-1.5 text-xs font-medium transition-colors"
+            />
+          )}
           {collection && onOpenCollection && (
             <button
               type="button"

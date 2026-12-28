@@ -8,7 +8,7 @@
 
 import type { FavoriteVideo } from '@/features/favorite/types'
 import { renderWithProviders } from '@/test/test-utils'
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import type { Mock } from 'vitest'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -213,5 +213,27 @@ describe('FavoriteItem', () => {
     expect(
       await screen.findAllByText('video.download_in_progress'),
     ).not.toHaveLength(0)
+  })
+})
+
+describe('FavoriteItem remove button', () => {
+  it('is absent without an onRemove handler', () => {
+    renderVideo()
+    expect(screen.queryByTestId('favorite-remove')).not.toBeInTheDocument()
+  })
+
+  it('reports the video through onRemove, including deleted videos', () => {
+    const onRemove = vi.fn()
+    const { unmount } = renderVideo({}, { onRemove })
+    expect(screen.getByTestId('favorite-remove')).toHaveAttribute(
+      'title',
+      'favorite.removeFromFolder',
+    )
+    fireEvent.click(screen.getByTestId('favorite-remove'))
+    expect(onRemove).toHaveBeenCalledWith(video)
+    unmount()
+
+    renderVideo({ attr: 9 }, { onRemove })
+    expect(screen.getByTestId('favorite-remove')).toBeInTheDocument()
   })
 })
