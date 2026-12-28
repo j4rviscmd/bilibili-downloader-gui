@@ -40,7 +40,7 @@ Everything in this guide assumes offline saving strictly for your own viewing.
 
 ## Method 1: Use the free app "Bilibili Downloader GUI" (recommended)
 
-The first method is **Bilibili Downloader GUI**, a free, open-source desktop app developed by the author of this article. It runs on Windows and macOS, with no ads and no account registration required. The full source code is published on GitHub.
+The first method is **Bilibili Downloader GUI**, a free, open-source desktop app developed by the author of this article. It runs on Windows, macOS, and Linux (community-supported), with no ads and no account registration required. The full source code is published on GitHub.
 
 Why we recommend it:
 
@@ -90,18 +90,21 @@ Subtitles can be saved as soft subtitles (separate file, toggleable in players) 
 
 Note: downloading subtitles requires logging in via Firefox.
 
-### How to log in (Firefox cookie / QR code)
+### How to log in (Firefox cookie / QR code / manual cookie paste)
 
-The app supports two login methods:
+The app supports three login methods:
 
 - **Firefox cookie auto-detection**: log in to Bilibili in Firefox once — no manual steps needed
 - **QR code login**: scan the QR code shown in the app with the Bilibili mobile app
+- **Manual cookie paste**: copy the `Cookie` header from your browser's DevTools and paste it into the app; it is verified and stored like a QR session
 
-You can switch between the two methods at any time.
+You can switch between the methods at any time.
 
 ### Batch downloading anime (bangumi)
 
 For bangumi, you can pick exactly the episodes you want and download them in one batch. Multi-part courses work the same way. See the [bangumi batch download guide](/bilibili-downloader-gui/guides/download-bangumi-batch/) for the full walkthrough.
+
+Collections (合集) and series (系列) work the same way: paste the link and a batch screen opens where you pick whole videos or single parts with one quality, subtitle, and folder setting. On the Favorites and Watch History pages, select several videos (Ctrl+A / Cmd+A selects all loaded videos — scroll down to load the rest first) and add them to the download queue at once. By default, files from a collection or series are saved in a subfolder named after it.
 
 ## Method 2: Use an online tool (Tool A–B)
 
@@ -125,7 +128,7 @@ If you own a PC, saving on the desktop and transferring the file to your phone i
 Most failures come down to one of these:
 
 1. **Region lock**: the content is mainland-China-only and cannot be fetched
-2. **Wrong URL**: make sure you pasted the video page URL, not a playlist or homepage URL
+2. **Wrong URL**: make sure you pasted a video, bangumi, collection, or series page URL — a homepage or another site's URL won't resolve
 3. **Expired login**: if high qualities are missing or bangumi fails, log in again
 4. **Network errors**: the app retries automatically; if failures persist, wait and retry later
 
@@ -135,7 +138,7 @@ If nothing helps, report the issue on the GitHub repository's Issues page.
 
 ### Does it work on iPhone/Android?
 
-No. Bilibili Downloader GUI is a desktop app for Windows and macOS. You can transfer saved videos from your PC to your phone for viewing.
+No. Bilibili Downloader GUI is a desktop app for Windows, macOS, and Linux (community-supported). You can transfer saved videos from your PC to your phone for viewing.
 
 ### Is it safe? Any viruses?
 

@@ -18,7 +18,7 @@
 import { expect } from 'chai'
 
 import {
-  SELECT_ALL_MODIFIER,
+  PRIMARY_MODIFIER,
   dismissThemeOnboardingIfPresent,
   saveScreenshot,
   tauriInvoke,
@@ -33,7 +33,10 @@ const FONT_SIZE_MAX = 20
 
 /** Presses Cmd/Ctrl + `=` once, growing the UI by one font-size step. */
 async function pressGrowShortcut(): Promise<void> {
-  await browser.keys([SELECT_ALL_MODIFIER, '='])
+  // Note: the app's keydown handler accepts both `+` and `=` for a grow
+  // step (src/features/settings/hooks/useFontSizeShortcuts.ts), so the
+  // unshifted `=` drives the shortcut even though docs say `+`.
+  await browser.keys([PRIMARY_MODIFIER, '='])
 }
 
 /** Texts of the on-screen toasts reporting a font size ("<n>px"). */

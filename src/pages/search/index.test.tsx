@@ -12,7 +12,10 @@ import { act, screen, within } from '@testing-library/react'
 import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { scrollToIndex } = vi.hoisted(() => ({ scrollToIndex: vi.fn() }))
+const { scrollToIndex, mountInitial } = vi.hoisted(() => ({
+  scrollToIndex: vi.fn(),
+  mountInitial: [] as unknown[],
+}))
 
 vi.mock('react-virtuoso', async () => {
   // Why dynamic import: vi.mock factories are hoisted above module imports,
@@ -23,12 +26,21 @@ vi.mock('react-virtuoso', async () => {
       {
         data,
         itemContent,
+        initialTopMostItemIndex,
       }: {
         data: unknown[]
         itemContent: (index: number, item: unknown) => React.ReactNode
+        initialTopMostItemIndex?: unknown
       },
       ref: React.Ref<{ scrollToIndex: typeof scrollToIndex }>,
     ) {
+      // Why: initialTopMostItemIndex only applies when Virtuoso mounts, so
+      // record the first render's prop and ignore later rerenders.
+      const recorded = React.useRef(false)
+      if (!recorded.current) {
+        recorded.current = true
+        mountInitial.push(initialTopMostItemIndex)
+      }
       React.useImperativeHandle(ref, () => ({ scrollToIndex }))
       return (
         <div>
@@ -107,6 +119,10 @@ const initialInput = {
 /** Part count that exceeds one former page (10) in list-level tests. */
 const MANY_PARTS = 12
 
+function expectedLocation(index: number, offset = -20) {
+  return { index, align: 'start', behavior: 'smooth', offset }
+}
+
 function makePart(index: number): VideoPart {
   return {
     part: `Part ${index + 1}`,
@@ -184,6 +200,7 @@ describe('SearchContent', () => {
     // The store is a singleton shared across tests in this file; reset the
     // slices the page reads so each test seeds only what it asserts on.
     vi.clearAllMocks()
+    mountInitial.length = 0
     store.dispatch(setInitiated(true))
     store.dispatch(
       setUser({
@@ -466,22 +483,25 @@ describe('SearchContent', () => {
     expect(dock.textContent).toContain('video.no_parts_selected')
   })
 
-  it('scrolls a ?p= router deep link to that part', async () => {
+  it('mounts a freshly loaded list at the ?p= router deep link target', async () => {
     store.dispatch(setInput(initialInput))
     seedVideo(MANY_PARTS) // 12 parts; ?p=12 → index 11
     renderWithProviders(<SearchContent />, { route: '/search?p=12' })
 
-    await vi.waitFor(() =>
-      expect(scrollToIndex).toHaveBeenCalledWith({
-        index: 11,
-        align: 'start',
-        behavior: 'smooth',
-        offset: -20,
-      }),
-    )
+    await vi.waitFor(() => expect(mountInitial).toEqual([expectedLocation(11)]))
   })
 
-  it('scrolls to the ?p= part embedded in the input URL', async () => {
+  it('mounts at the ?p= target when parts arrive after the page renders', async () => {
+    store.dispatch(setInput(initialInput))
+    renderWithProviders(<SearchContent />, { route: '/search?p=12' })
+    act(() => {
+      seedVideo(MANY_PARTS)
+    })
+
+    await vi.waitFor(() => expect(mountInitial).toEqual([expectedLocation(11)]))
+  })
+
+  it('mounts a freshly loaded list at the ?p= part embedded in the input URL', async () => {
     store.dispatch(
       setInput({
         ...initialInput,
@@ -492,9 +512,7 @@ describe('SearchContent', () => {
     renderWithProviders(<SearchContent />, { route: '/search' })
 
     await vi.waitFor(() =>
-      expect(scrollToIndex).toHaveBeenCalledWith(
-        expect.objectContaining({ index: 5 }),
-      ),
+      expect(mountInitial).toEqual([expect.objectContaining({ index: 5 })]),
     )
   })
 
@@ -507,7 +525,8 @@ describe('SearchContent', () => {
     )
     seedVideo(MANY_PARTS)
     renderWithProviders(<SearchContent />, { route: '/search' })
-    await vi.waitFor(() => expect(scrollToIndex).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(mountInitial).toHaveLength(1))
+    const scrollCalls = scrollToIndex.mock.calls.length
 
     act(() => {
       store.dispatch(
@@ -521,7 +540,8 @@ describe('SearchContent', () => {
 
     // The stale index (11) is still valid for the 20-part video, but no
     // new scroll request was issued for it.
-    expect(scrollToIndex).toHaveBeenCalledTimes(1)
+    expect(mountInitial).toHaveLength(1)
+    expect(scrollToIndex).toHaveBeenCalledTimes(scrollCalls)
   })
 
   it('does not scroll for a ?p= target outside the list', () => {
@@ -541,7 +561,7 @@ describe('SearchContent', () => {
     expect(scrollToIndex).not.toHaveBeenCalled()
   })
 
-  it('scrolls a bangumi to the episode named by epId', async () => {
+  it('mounts a freshly loaded list at the bangumi episode named by epId', async () => {
     store.dispatch(setInput(initialInput))
     seedVideo(4, {
       contentType: 'bangumi',
@@ -554,9 +574,7 @@ describe('SearchContent', () => {
     renderWithProviders(<SearchContent />, { route: '/search' })
 
     await vi.waitFor(() =>
-      expect(scrollToIndex).toHaveBeenCalledWith(
-        expect.objectContaining({ index: 3 }),
-      ),
+      expect(mountInitial).toEqual([expect.objectContaining({ index: 3 })]),
     )
   })
 
@@ -568,7 +586,7 @@ describe('SearchContent', () => {
     expect(scrollToIndex).not.toHaveBeenCalled()
   })
 
-  it('offsets the scroll by the sticky bar height', async () => {
+  it('offsets the initial location by the sticky bar height', async () => {
     store.dispatch(setInput(initialInput))
     seedVideo(MANY_PARTS)
     const offsetHeight = vi
@@ -577,12 +595,7 @@ describe('SearchContent', () => {
     renderWithProviders(<SearchContent />, { route: '/search?p=2' })
 
     await vi.waitFor(() =>
-      expect(scrollToIndex).toHaveBeenCalledWith({
-        index: 1,
-        align: 'start',
-        behavior: 'smooth',
-        offset: -148,
-      }),
+      expect(mountInitial).toEqual([expectedLocation(1, -148)]),
     )
     offsetHeight.mockRestore()
   })

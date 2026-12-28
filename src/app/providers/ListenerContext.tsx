@@ -1,6 +1,8 @@
 import { store, type RootState } from '@/app/store'
 import type { HistoryEntry } from '@/features/history/model/historySlice'
 import { addEntry } from '@/features/history/model/historySlice'
+import { setSettings } from '@/features/settings/settingsSlice'
+import type { SettingsPatch } from '@/features/settings/type'
 import { extractContentId } from '@/features/video/lib/utils'
 import {
   closeAllAccordions,
@@ -122,6 +124,7 @@ export const ListenerProvider: FC<{ children: ReactNode }> = ({ children }) => {
     let unlistenSubtitleResolved: UnlistenFn | undefined
     let unlistenSubtitleWarning: UnlistenFn | undefined
     let unlistenRetrying: UnlistenFn | undefined
+    let unlistenSettings: UnlistenFn | undefined
 
     const setupListeners = async (): Promise<void> => {
       // Setup progress event listener
@@ -300,6 +303,26 @@ export const ListenerProvider: FC<{ children: ReactNode }> = ({ children }) => {
           store.dispatch(setRetrying(event.payload))
         },
       )
+
+      unlistenSettings = await listen<SettingsPatch>(
+        'settings_updated',
+        (event) => {
+          // Why: the app's own thunks (e.g. useSettings.updateSettings)
+          // dispatch setSettings before invoking patch_settings, so the echoed
+          // patch already matches state; skipping the no-op dispatch avoids a
+          // new settings object and re-rendering every subscriber.
+          const patch = event.payload
+          const current = store.getState().settings as unknown as Record<
+            string,
+            unknown
+          >
+          if (
+            Object.entries(patch).some(([key, value]) => current[key] !== value)
+          ) {
+            store.dispatch(setSettings(patch))
+          }
+        },
+      )
     }
 
     setupListeners()
@@ -312,6 +335,7 @@ export const ListenerProvider: FC<{ children: ReactNode }> = ({ children }) => {
       unlistenSubtitleResolved?.()
       unlistenSubtitleWarning?.()
       unlistenRetrying?.()
+      unlistenSettings?.()
     }
   }, [])
   return (

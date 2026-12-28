@@ -12,6 +12,7 @@
  */
 
 import {
+  clickVisible,
   saveScreenshot,
   setupDownloadEnv,
   submitVideoUrl,
@@ -48,8 +49,7 @@ describe('local real app: history holds one entry per page', () => {
     await settings.click()
     await settings.click()
 
-    const back = await browser.$('[data-testid="history-back"]')
-    await back.click()
+    await clickVisible(S.APPBAR_BACK)
     await browser.waitUntil(
       async () => (await browser.getUrl()).includes('/downloads'),
       {
@@ -83,9 +83,7 @@ describe('local real app: settings deep-links hold one entry per page', () => {
     await link.click()
     await link.click()
 
-    const back = await browser.$('[data-testid="history-back"]')
-    await back.waitForClickable({ timeout: 10_000 })
-    await back.click()
+    await clickVisible(S.APPBAR_BACK)
     await browser.waitUntil(
       async () => !(await browser.getUrl()).includes('/settings'),
       { timeout: 10_000, timeoutMsg: 'expected one back to leave /settings' },

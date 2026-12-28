@@ -18,7 +18,7 @@ use crate::{
     utils::{locked_json, paths},
 };
 use serde_json::{Map, Value};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 static SETTINGS_APPLY_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -71,6 +71,11 @@ pub async fn patch_settings(app: &AppHandle, patch: Value) -> Result<(), String>
             crate::tray::sync_visibility(app, close_to_tray);
         }
     }
+    // Why: raw patch_settings callers that bypass Redux (SetupLanguage.tsx,
+    // sidebar.tsx, cookie.rs) still need the running webview's slice updated,
+    // so forward the patch for ListenerContext to merge. Emit is best-effort:
+    // a missing window must not fail a save that already hit disk.
+    let _ = app.emit("settings_updated", &patch);
     Ok(())
 }
 
