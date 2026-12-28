@@ -33,6 +33,7 @@ import {
   ensureScreenshotDir,
   saveScreenshot,
   setupDownloadEnv,
+  submitKeywordSearch,
   tauriInvoke,
   teardownDownloadEnv,
   waitForMainUI,
@@ -74,24 +75,6 @@ async function gotoPopular(): Promise<void> {
   const btn = await browser.$('[data-testid="nav-popular"]')
   await btn.waitForExist({ timeout: 15_000 })
   await btn.click()
-}
-
-/** Types a keyword into the header search box and submits via the form's
- * submit button. Why not Enter: WKWebView's WebDriver did not turn a
- * synthesized Enter into form submission (observed 2026-10-24: the draft
- * was set, no navigation) — the suite is click-first for the same reason
- * submitVideoUrl avoids key events. */
-async function submitKeywordSearch(keyword: string): Promise<void> {
-  const input = await browser.$('input[role="combobox"]')
-  await input.waitForExist({ timeout: 15_000 })
-  await input.click()
-  await input.setValue(keyword)
-  // The button stays disabled until the draft is non-empty, so waiting
-  // for clickability also proves the typed keyword reached the
-  // controlled input.
-  const submit = await (await input.$('..')).$('button[type="submit"]')
-  await submit.waitForClickable({ timeout: 10_000 })
-  await submit.click()
 }
 
 /**

@@ -1,4 +1,5 @@
 import { Checkbox } from '@/components/ui/checkbox'
+import { FavoriteButton } from '@/features/favorite'
 import type { PlaylistVideo } from '@/features/playlist'
 import { formatDate } from '@/features/video-search/lib/formatDate'
 import { formatDuration } from '@/features/video-search/lib/formatDuration'
@@ -100,6 +101,13 @@ export function PlaylistVideoItem({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {video.aid > 0 && (
+            <FavoriteButton
+              aid={video.aid}
+              variant="icon"
+              className="text-muted-foreground hover:bg-muted hover:text-foreground size-7 rounded-md p-0 transition-colors"
+            />
+          )}
           {parts === null ? (
             <button
               type="button"

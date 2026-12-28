@@ -129,6 +129,8 @@ pub struct WebInterfaceApiResponseData {
     /// defaulted to empty when the payload omits it)
     #[serde(default)]
     pub bvid: String,
+    #[serde(default)]
+    pub aid: i64,
     pub title: String,
     pub pic: String,
     pub cid: i64,
@@ -314,6 +316,23 @@ pub struct FavoriteFolderListData {
     pub list: Option<Vec<FavoriteFolderApiResponseData>>,
 }
 
+/// Response of `GET /x/v3/fav/resource/ids`: every resource id of one folder.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FavoriteResourceIdsApiResponse {
+    pub code: i64,
+    pub message: String,
+    #[serde(default)]
+    pub data: Option<Vec<FavoriteResourceId>>,
+}
+
+/// One resource inside a folder's id list.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FavoriteResourceId {
+    pub id: i64,
+    #[serde(rename = "type")]
+    pub media_type: i32,
+}
+
 /// Individual favorite folder data.
 ///
 /// The `list-all` API returns a minimal subset of fields
@@ -488,6 +507,10 @@ pub struct WatchHistoryApiItem {
 pub struct WatchHistoryApiItemHistory {
     pub bvid: String,
     #[serde(default)]
+    pub oid: i64,
+    #[serde(default)]
+    pub business: String,
+    #[serde(default)]
     pub cid: i64,
     #[serde(default)]
     pub page: i32,
@@ -514,6 +537,8 @@ pub struct WatchHistoryCursor {
 #[derive(Debug, Clone, Deserialize)]
 pub struct SearchApiResponseItem {
     pub bvid: String,
+    #[serde(default)]
+    pub aid: i64,
     pub title: String,
     pub author: String,
     #[serde(default)]
@@ -613,6 +638,8 @@ pub struct PopularApiItem {
     #[serde(default)]
     pub bvid: String,
     #[serde(default)]
+    pub aid: i64,
+    #[serde(default)]
     pub title: String,
     #[serde(default)]
     pub pic: String,
@@ -675,6 +702,8 @@ pub struct HomeFeedItem {
     pub business_info: Option<serde_json::Value>,
     #[serde(default)]
     pub bvid: String,
+    #[serde(default)]
+    pub id: i64,
     #[serde(default)]
     pub title: String,
     #[serde(default)]
@@ -1298,6 +1327,7 @@ mod tests {
 
         assert_eq!(resp.code, -404);
         let data = resp.data.unwrap();
+        assert_eq!(data.aid, 2);
         assert!(data.pages.is_none());
         assert!(data.redirect_url.is_none());
     }

@@ -14,7 +14,7 @@ import {
 import type { FavoriteVideoListResponse } from '@/features/favorite/types'
 import { logger } from '@/shared/lib/logger'
 import { toast } from '@/shared/ui/toast'
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useSelector } from 'react-redux'
 import {
   appendVideos,
@@ -71,10 +71,11 @@ async function withErrorHandling<T>(
  */
 export function useFavorite(mid: number | null) {
   const state = useSelector((state: RootState) => state.favorite)
+  const prevFoldersLength = useRef(state.folders.length)
 
   /**
-   * Fetches favorite folders on mount when mid is available.
-   * Skips if folders are already cached in Redux.
+   * Fetches favorite folders on mount and again whenever the cached list is
+   * emptied (`invalidateFolders` after a write). Skips if folders are cached.
    */
   useEffect(() => {
     if (!mid) {
@@ -104,7 +105,27 @@ export function useFavorite(mid: number | null) {
     }
 
     loadFolders()
-  }, [mid])
+  }, [mid, state.folders.length])
+
+  /**
+   * Reloads the selected folder's videos when the folder list is emptied by
+   * `invalidateFolders` after a write from another page — the selected id
+   * did not change, so the videos effect alone would keep stale rows.
+   */
+  useEffect(() => {
+    const wasInvalidated =
+      prevFoldersLength.current > 0 && state.folders.length === 0
+    prevFoldersLength.current = state.folders.length
+    if (!mid || !wasInvalidated || !state.selectedFolderId) return
+
+    store.dispatch(setLoading(true))
+    void withErrorHandling(
+      () => apiFetchVideos(state.selectedFolderId!, 1, PAGE_SIZE),
+      (response) => {
+        store.dispatch(setVideos(response))
+      },
+    )
+  }, [mid, state.folders.length])
 
   /**
    * Fetches videos when selected folder changes.

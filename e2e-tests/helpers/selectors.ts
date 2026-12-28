@@ -108,6 +108,8 @@ export const DIALOG_CONTENT = '[data-slot="dialog-content"]'
 
 /** Title element inside a shadcn/ui dialog. */
 export const DIALOG_TITLE = '[data-slot="dialog-title"]'
+/** Close (×) button of a shadcn/ui dialog content. */
+export const DIALOG_CLOSE = '[data-slot="dialog-close"]'
 
 export const THEME_ONBOARDING_CTA = '[data-testid="theme-onboarding-cta"]'
 
@@ -219,8 +221,44 @@ export const BATCH_CONFIRM = '[data-testid="batch-queue-confirm"]'
 /** Confirm button of that dialog. */
 export const BATCH_CONFIRM_ADD = '[data-testid="batch-queue-confirm-add"]'
 
+/** Confirm button of a batch dialog that carries a custom action label
+ * (the favorites page's "remove" dialog). */
+export const BATCH_CONFIRM_ACTION = '[data-testid="batch-queue-confirm-action"]'
+
 /** Cancel button of that dialog. */
 export const BATCH_CONFIRM_CANCEL = '[data-testid="batch-queue-confirm-cancel"]'
+
+// -- Favorites add / remove (issue #1036) --
+
+/** Star on a video card or the URL page's hero card; opens the folder picker. */
+export const FAVORITE_BUTTON = '[data-testid="favorite-button"]'
+/** Add-only favorite button shown inside the preview dialog. */
+export const FAVORITE_ADD = '[data-testid="favorite-add"]'
+
+/** One folder row inside the picker; `data-checked` is "true" or "false". */
+export const FAVORITE_FOLDER_ROW = '[data-testid="favorite-folder-row"]'
+
+/** The account's default folder row (`data-default`, from the API `attr` flag). */
+export const FAVORITE_DEFAULT_ROW =
+  '[data-testid="favorite-folder-row"][data-default="true"]'
+
+/** Checkbox inside the default folder row. */
+export const FAVORITE_FOLDER_CHECK = `${FAVORITE_DEFAULT_ROW} [role="checkbox"]`
+
+/** Favorited-video marker on a feed card's thumbnail (only when favorited). */
+export const FAVORITED_STAR = '[data-testid="favorited-star"]'
+
+/** One row of the favorites page, tagged with the video's bvid. */
+export const FAVORITE_ROW = '[data-testid="favorite-row"]'
+
+/** Per-row "remove from favorites" control on the favorites page. */
+export const FAVORITE_REMOVE = '[data-testid="favorite-remove"]'
+
+/** "Remove from favorites" button of the batch bar (favorites page only). */
+export const BATCH_REMOVE_FAVORITES = '[data-testid="batch-remove-favorites"]'
+
+/** "Refresh" button of the favorites page toolbar. */
+export const FAVORITE_REFRESH = '[data-testid="favorite-refresh"]'
 
 /** Bounded scroll box of a /downloads section with more than 50 rows. */
 export const QUEUE_SECTION_SCROLL = '[data-testid="queue-section-scroll"]'

@@ -33,6 +33,7 @@ const initialState = {
 }
 
 const entry = (bvid: string): WatchHistoryEntry => ({
+  aid: 42,
   title: `Video ${bvid}`,
   cover: `https://example.com/${bvid}.jpg`,
   bvid,

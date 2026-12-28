@@ -30,6 +30,7 @@ export const DEFAULT_VIDEO_SEARCH_FILTERS: VideoSearchFilters = {
 /** One video result from the backend `search_videos` command. */
 export interface VideoSearchEntry {
   bvid: string
+  aid?: number | null
   /** Title with highlight tags already stripped by the backend. */
   title: string
   /** Cover URL (https). */
@@ -57,6 +58,8 @@ export interface PreviewTarget {
   title: string
   /** Multi-part page number (1-indexed); omitted plays the first page. */
   page?: number
+  /** Video avid; when present the dialog offers the favorite toggle. */
+  aid?: number | null
 }
 
 /**

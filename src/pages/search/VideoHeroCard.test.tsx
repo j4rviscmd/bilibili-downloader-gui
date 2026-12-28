@@ -1,6 +1,8 @@
+import { store } from '@/app/store'
+import { setUser } from '@/features/user/userSlice'
 import type { Video } from '@/features/video'
-import { renderWithProviders } from '@/test/test-utils'
-import { fireEvent, screen } from '@testing-library/react'
+import { mockInvoke, renderWithProviders } from '@/test/test-utils'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import VideoHeroCard from './VideoHeroCard'
@@ -53,5 +55,49 @@ describe('VideoHeroCard collection link', () => {
   it('omits the link without a handler', () => {
     renderWithProviders(<VideoHeroCard video={{ ...video, collection }} />)
     expect(screen.queryByTestId('collection-link')).not.toBeInTheDocument()
+  })
+})
+
+describe('VideoHeroCard favorite button', () => {
+  const loggedIn = {
+    code: 0,
+    message: '',
+    ttl: 0,
+    data: {
+      mid: 7,
+      uname: 'bilibili-user',
+      isLogin: true,
+      wbiImg: { imgUrl: '', subUrl: '' },
+    },
+    hasCookie: true,
+  }
+
+  it('renders a labeled star for a video with an aid, not for bangumi or a missing aid', async () => {
+    store.dispatch(setUser(loggedIn))
+    mockInvoke.mockResolvedValue([
+      { id: 11, title: 'Default', mediaCount: 1, isDefault: true, favState: 1 },
+    ])
+    const { unmount } = renderWithProviders(
+      <VideoHeroCard video={{ ...video, aid: 42 }} />,
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('favorite-button')).toHaveTextContent(
+        'favorite.added',
+      ),
+    )
+    expect(mockInvoke).toHaveBeenCalledWith('fetch_video_favorite_folders', {
+      mid: 7,
+      rid: 42,
+    })
+    unmount()
+
+    renderWithProviders(<VideoHeroCard video={video} />)
+    expect(screen.queryByTestId('favorite-button')).not.toBeInTheDocument()
+    unmount()
+
+    renderWithProviders(
+      <VideoHeroCard video={{ ...video, aid: 42, contentType: 'bangumi' }} />,
+    )
+    expect(screen.queryByTestId('favorite-button')).not.toBeInTheDocument()
   })
 })

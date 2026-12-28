@@ -21,7 +21,10 @@ export type FavoriteFolder = {
   title: string
   cover?: string | null
   mediaCount: number
+  /** Bilibili's per-account default folder (`attr` bit 1 clear). */
+  isDefault: boolean
   upper?: FavoriteFolderUpper | null
+  favState?: number | null
 }
 
 /**

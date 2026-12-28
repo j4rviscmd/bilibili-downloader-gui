@@ -28,6 +28,8 @@ type Props = {
   disabled?: boolean
   selected?: boolean
   onToggle?: () => void
+  /** Callback invoked when the remove-from-folder button is clicked */
+  onRemove?: (video: FavoriteVideo) => void
 }
 
 /**
@@ -51,6 +53,7 @@ function FavoriteItem({
   disabled,
   selected,
   onToggle,
+  onRemove,
 }: Props) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
@@ -72,6 +75,8 @@ function FavoriteItem({
 
   return (
     <div
+      data-testid="favorite-row"
+      data-bvid={video.bvid}
       className={cn(
         'border-border hover:bg-accent/50 group flex items-center gap-3 rounded-lg border p-3 transition-colors',
         isDeleted && 'opacity-60',
@@ -160,6 +165,19 @@ function FavoriteItem({
         </div>
       </div>
 
+      {onRemove && (
+        <Button
+          variant="ghost"
+          size="icon"
+          data-testid="favorite-remove"
+          title={t('favorite.removeFromFolder')}
+          aria-label={t('favorite.removeFromFolder')}
+          className="text-muted-foreground hover:bg-muted size-8 shrink-0"
+          onClick={() => onRemove(video)}
+        >
+          <StarOff size={16} aria-hidden />
+        </Button>
+      )}
       <TooltipProvider delayDuration={0}>
         <Tooltip>
           <TooltipTrigger asChild>

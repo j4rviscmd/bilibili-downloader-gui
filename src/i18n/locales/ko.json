@@ -906,7 +906,22 @@
     "videoDeleted": "삭제됨",
     "downloadConfirmTitle": "다운로드",
     "downloadConfirmMessage": "홈으로 이동하면 현재 입력이 지워집니다. 계속하시겠습니까?",
-    "defaultFolder": "기본"
+    "add": "즐겨찾기",
+    "added": "즐겨찾기 됨",
+    "addedToFolder": "\"{{folder}}\"에 추가했습니다",
+    "removeInList": "즐겨찾기 됨. 즐겨찾기 페이지에서 제거하세요.",
+    "favorited_star_label": "즐겨찾기 됨",
+    "pickerTitle": "즐겨찾기에 추가",
+    "pickerHint": "체크하면 추가, 해제하면 제거됩니다. 변경 사항은 즉시 적용됩니다",
+    "removeFromFolder": "즐겨찾기에서 제거",
+    "removeConfirmTitle": "즐겨찾기에서 제거할까요?",
+    "removeConfirmBody": "선택한 {{count}}개 항목을 \"{{folder}}\"에서 제거합니다. bilibili 즐겨찾기에서도 삭제됩니다. 다운로드된 파일은 유지됩니다.",
+    "removeConfirmAction": "제거",
+    "removed": "{{count}}개 항목을 제거했습니다",
+    "csrfMissing": "이 로그인 방식에서는 즐겨찾기를 변경할 수 없습니다. QR 로그인으로 다시 로그인해 주세요",
+    "limitReached": "이 폴더가 가득 찼습니다. 다른 폴더를 선택해 주세요",
+    "videoGone": "이 동영상이 존재하지 않거나 삭제되었습니다",
+    "failed": "즐겨찾기를 변경할 수 없습니다. 잠시 후 다시 시도해 주세요"
   },
   "playlist": {
     "kind_season": "모음",

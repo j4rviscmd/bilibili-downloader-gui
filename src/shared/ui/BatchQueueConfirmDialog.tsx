@@ -15,6 +15,7 @@ type Props = {
   count: number
   title?: ReactNode
   body?: ReactNode
+  confirmLabel?: ReactNode
   onCancel: () => void
   onConfirm: () => void
 }
@@ -23,6 +24,7 @@ export function BatchQueueConfirmDialog({
   count,
   title,
   body,
+  confirmLabel,
   onCancel,
   onConfirm,
 }: Props) {
@@ -59,10 +61,18 @@ export function BatchQueueConfirmDialog({
             {t('actions.cancel')}
           </AlertDialogCancel>
           <AlertDialogAction
-            data-testid="batch-queue-confirm-add"
+            /* Why: the download/playlist flows and their E2E specs still
+               target "batch-queue-confirm-add"; the generic id applies only
+               when confirmLabel overrides the label (favorites remove
+               dialog) */
+            data-testid={
+              confirmLabel
+                ? 'batch-queue-confirm-action'
+                : 'batch-queue-confirm-add'
+            }
             onClick={onConfirm}
           >
-            {t('batchQueue.confirm_add')}
+            {confirmLabel ?? t('batchQueue.confirm_add')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

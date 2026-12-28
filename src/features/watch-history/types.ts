@@ -5,6 +5,8 @@
  * with metadata about the viewing progress and video details.
  */
 export type WatchHistoryEntry = {
+  /** AID; 0 for non-archive (bangumi) entries */
+  aid: number
   /** Video title */
   title: string
   /** Thumbnail cover image URL */

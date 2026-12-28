@@ -5,6 +5,8 @@
  * the download callback (incl. the disabled tooltip wiring).
  */
 
+import { store } from '@/app/store'
+import { setUser } from '@/features/user/userSlice'
 import { renderWithProviders } from '@/test/test-utils'
 import { screen } from '@testing-library/react'
 import type { Mock } from 'vitest'
@@ -23,6 +25,7 @@ const toastSuccess = toast.success as unknown as Mock
 const entry: WatchHistoryEntry = {
   title: 'Watched Video',
   cover: 'https://img.example/cover.jpg',
+  aid: 42,
   bvid: 'BV1yy',
   cid: 1,
   page: 1,
@@ -119,5 +122,30 @@ describe('WatchHistoryItem', () => {
     expect(
       screen.getByRole('button', { name: 'watchHistory.download' }),
     ).toBeDisabled()
+  })
+})
+
+describe('WatchHistoryItem favorite button', () => {
+  const loggedIn = {
+    code: 0,
+    message: '',
+    ttl: 0,
+    data: {
+      mid: 7,
+      uname: 'bilibili-user',
+      isLogin: true,
+      wbiImg: { imgUrl: '', subUrl: '' },
+    },
+    hasCookie: true,
+  }
+
+  it('shows the star for archive entries only', () => {
+    store.dispatch(setUser(loggedIn))
+    const { unmount } = renderEntry({ aid: 42 })
+    expect(screen.getByTestId('favorite-button')).toBeInTheDocument()
+    unmount()
+
+    renderEntry({ aid: 0 })
+    expect(screen.queryByTestId('favorite-button')).not.toBeInTheDocument()
   })
 })

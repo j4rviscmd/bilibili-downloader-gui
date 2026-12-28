@@ -27,6 +27,7 @@ type Props = {
   disabled?: boolean
   selected?: ReadonlySet<number>
   onToggle?: (video: FavoriteVideo) => void
+  onRemove?: (video: FavoriteVideo) => void
 }
 
 /** Approximate height in pixels for each FavoriteItem (used for virtual scrolling). */
@@ -84,6 +85,7 @@ function FavoriteList({
   disabled,
   selected,
   onToggle,
+  onRemove,
 }: Props) {
   const { t } = useTranslation()
   // Why: `components` must keep a stable object identity — an inline literal
@@ -148,6 +150,7 @@ function FavoriteList({
             onToggle={
               onToggle && video.attr === 0 ? () => onToggle(video) : undefined
             }
+            onRemove={onRemove}
           />
         </div>
       )}

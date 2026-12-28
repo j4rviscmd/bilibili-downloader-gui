@@ -13,9 +13,12 @@ import {
   useFavorite,
 } from '@/features/favorite/hooks/useFavorite'
 import {
+  invalidateFolders,
   reset as resetFavorite,
   setFolders as seedFolders,
+  setCurrentPage,
   setSelectedFolder,
+  setVideos,
 } from '@/features/favorite/model/favoriteSlice'
 import type {
   FavoriteFolder,
@@ -34,8 +37,18 @@ vi.mock('@/shared/ui/toast', () => ({
 
 const toastError = toast.error as unknown as Mock
 
-const folderA: FavoriteFolder = { id: 10, title: 'Folder A', mediaCount: 1 }
-const folderB: FavoriteFolder = { id: 20, title: 'Folder B', mediaCount: 2 }
+const folderA: FavoriteFolder = {
+  id: 10,
+  title: 'Folder A',
+  mediaCount: 1,
+  isDefault: false,
+}
+const folderB: FavoriteFolder = {
+  id: 20,
+  title: 'Folder B',
+  mediaCount: 2,
+  isDefault: false,
+}
 
 const videoOf = (id: number): FavoriteVideo => ({
   id,
@@ -128,6 +141,61 @@ describe('useFavorite', () => {
       'fetch_favorite_folders',
       expect.anything(),
     )
+  })
+  it('refetches folders after the cache is invalidated', async () => {
+    mockCommands({
+      fetch_favorite_folders: [folderA],
+      fetch_favorite_videos: pageOf([1]),
+    })
+    const { result } = renderHookWithStore(() => useFavorite(42))
+    await waitFor(() => {
+      expect(result.current.folders).toHaveLength(1)
+    })
+    expect(mockInvoke).toHaveBeenCalledTimes(2)
+
+    act(() => {
+      store.dispatch(invalidateFolders())
+    })
+
+    await waitFor(() => {
+      expect(
+        vi
+          .mocked(mockInvoke)
+          .mock.calls.filter(([cmd]) => cmd === 'fetch_favorite_folders'),
+      ).toHaveLength(2)
+    })
+    expect(result.current.selectedFolderId).toBe(10)
+  })
+
+  it('reloads the selected folder videos when the folders are invalidated', async () => {
+    store.dispatch(seedFolders([folderA]))
+    store.dispatch(setSelectedFolder(10))
+    store.dispatch(
+      setVideos({ videos: [videoOf(1)], hasMore: false, totalCount: 1 }),
+    )
+    store.dispatch(setCurrentPage(2))
+    mockCommands({
+      fetch_favorite_folders: [folderA],
+      fetch_favorite_videos: pageOf([7, 8]),
+    })
+    renderHookWithStore(() => useFavorite(42))
+    await waitFor(() => {
+      expect(store.getState().favorite.folders).toHaveLength(1)
+    })
+
+    act(() => {
+      store.dispatch(invalidateFolders())
+    })
+
+    await waitFor(() => {
+      expect(
+        vi
+          .mocked(mockInvoke)
+          .mock.calls.filter(([cmd]) => cmd === 'fetch_favorite_videos'),
+      ).toHaveLength(2)
+    })
+    expect(store.getState().favorite.videos.map((v) => v.id)).toEqual([7, 8])
+    expect(store.getState().favorite.currentPage).toBe(1)
   })
 
   it('selectFolder clears videos and refetches for the new folder', async () => {

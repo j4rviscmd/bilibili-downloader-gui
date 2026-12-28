@@ -906,7 +906,22 @@
     "videoDeleted": "Eliminado",
     "downloadConfirmTitle": "Descargar",
     "downloadConfirmMessage": "Ir al inicio borrará tu entrada actual. ¿Continuar?",
-    "defaultFolder": "Predeterminado"
+    "add": "Favoritos",
+    "added": "En favoritos",
+    "addedToFolder": "Añadido a «{{folder}}»",
+    "removeInList": "En favoritos. Quítalo desde la página de favoritos.",
+    "favorited_star_label": "En favoritos",
+    "pickerTitle": "Añadir a favoritos",
+    "pickerHint": "Marca para añadir, desmarca para quitar. Los cambios se aplican de inmediato",
+    "removeFromFolder": "Quitar de favoritos",
+    "removeConfirmTitle": "¿Quitar de favoritos?",
+    "removeConfirmBody": "Se quitarán {{count}} elemento(s) seleccionados de «{{folder}}». También se eliminarán de tus favoritos de bilibili. Los archivos descargados se conservan.",
+    "removeConfirmAction": "Quitar",
+    "removed": "Se quitaron {{count}} elemento(s)",
+    "csrfMissing": "No se pueden modificar los favoritos con este método de inicio de sesión. Vuelve a iniciar sesión con el código QR",
+    "limitReached": "Esta carpeta está llena. Elige otra carpeta",
+    "videoGone": "Este vídeo no existe o ha sido eliminado",
+    "failed": "No se pudieron actualizar los favoritos. Inténtalo de nuevo más tarde"
   },
   "playlist": {
     "kind_season": "Colección",
