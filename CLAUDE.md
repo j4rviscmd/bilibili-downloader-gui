@@ -141,7 +141,8 @@ Write the spec while implementing, and name it in the hand-off report
 (or state why none applies, e.g. a pure refactor). Native file dialogs
 cannot be driven over WebDriver — answer the dialog plugin's commands at
 the IPC transport instead (see `delogo.local.e2e.ts`), rather than
-skipping the flow.
+skipping the flow. How to run, wait, clean up and debug these specs:
+`.claude/skills/local-e2e/SKILL.md`.
 
 ### External Processes (Windows Console Window)
 
