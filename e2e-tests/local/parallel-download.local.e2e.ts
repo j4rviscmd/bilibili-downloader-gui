@@ -13,6 +13,7 @@
 import { expect } from 'chai'
 
 import {
+  dismissThemeOnboardingIfPresent,
   setupDownloadEnv,
   submitVideoUrl,
   teardownDownloadEnv,
@@ -87,6 +88,10 @@ describe('local real API: parallel part downloads', () => {
 
   before(async () => {
     await waitForMainUI()
+    // Why: onPrepare seeds the pre-preset theme user, so the theme
+    // onboarding overlay would block WebDriver clicks in a standalone run
+    // (see .claude/skills/local-e2e/SKILL.md)
+    await dismissThemeOnboardingIfPresent()
     env = await setupDownloadEnv()
   })
 

@@ -12,6 +12,7 @@
 import { expect } from 'chai'
 
 import {
+  dismissThemeOnboardingIfPresent,
   saveScreenshot,
   submitVideoUrl,
   waitForMainUI,
@@ -98,6 +99,10 @@ async function submitDeepLinkAndVerify(): Promise<void> {
 describe('local real app: fresh-list ?p= deep links', () => {
   before(async () => {
     await waitForMainUI()
+    // Why: onPrepare seeds the pre-preset theme user, so the theme
+    // onboarding overlay would block WebDriver clicks in a standalone run
+    // (see .claude/skills/local-e2e/SKILL.md)
+    await dismissThemeOnboardingIfPresent()
   })
 
   it('deep-links from the empty hero to a freshly mounted list', async () => {

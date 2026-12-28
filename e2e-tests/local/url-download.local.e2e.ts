@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url'
 
 import {
   clickVisible,
+  dismissThemeOnboardingIfPresent,
   ensureScreenshotDir,
   readPersistedSettings,
   saveScreenshot,
@@ -322,6 +323,10 @@ describe('local real API: URL fetch to download', () => {
     ensureScreenshotDir()
     await browser.maximizeWindow()
     await waitForMainUI()
+    // Why: onPrepare seeds the pre-preset theme user, so the theme
+    // onboarding overlay would block WebDriver clicks in a standalone run
+    // (see .claude/skills/local-e2e/SKILL.md)
+    await dismissThemeOnboardingIfPresent()
     originalEmbedTags =
       await tauriInvoke<typeof originalEmbedTags>('get_settings')
     await tauriInvoke('patch_settings', {
@@ -757,7 +762,10 @@ describe('local real API: URL fetch to download', () => {
       await close.click()
       await browser.waitUntil(
         async () => !(await (await browser.$(S.DATA_PART_LIST)).isExisting()),
-        { timeout: 10_000 },
+        {
+          timeout: 10_000,
+          timeoutMsg: 'part list never closed after clearing the URL',
+        },
       )
     }
     const input = await browser.$(S.URL_INPUT)

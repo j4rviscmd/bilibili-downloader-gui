@@ -13,6 +13,7 @@
 
 import {
   clickVisible,
+  dismissThemeOnboardingIfPresent,
   saveScreenshot,
   setupDownloadEnv,
   submitVideoUrl,
@@ -27,6 +28,10 @@ const CM_VIDEO_URL = 'https://www.bilibili.com/video/BV1FV411d7u7'
 describe('local real app: history holds one entry per page', () => {
   before(async () => {
     await waitForMainUI()
+    // Why: onPrepare seeds the pre-preset theme user, so the theme
+    // onboarding overlay would block WebDriver clicks in a standalone run
+    // (see .claude/skills/local-e2e/SKILL.md)
+    await dismissThemeOnboardingIfPresent()
   })
 
   it('does not stack /settings entries when the settings nav is re-clicked', async () => {

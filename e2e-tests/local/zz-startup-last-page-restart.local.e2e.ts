@@ -1,11 +1,19 @@
 import { expect } from 'chai'
 
-import { saveScreenshot, waitForMainUI } from '../helpers/app.helpers'
+import {
+  dismissThemeOnboardingIfPresent,
+  saveScreenshot,
+  waitForMainUI,
+} from '../helpers/app.helpers'
 
 describe('local real app: last-opened startup page (restart)', () => {
   before(async function () {
     this.timeout(180_000)
     await waitForMainUI()
+    // Why: onPrepare seeds the pre-preset theme user, so the theme
+    // onboarding overlay would block WebDriver clicks in a standalone run
+    // (see .claude/skills/local-e2e/SKILL.md)
+    await dismissThemeOnboardingIfPresent()
   })
 
   it('boots on the page that was open last', async () => {

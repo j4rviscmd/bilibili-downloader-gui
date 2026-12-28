@@ -153,17 +153,17 @@ async function visibleText(selector: string): Promise<string> {
   }, selector)
 }
 
+// Why: the enabled check and click share one browser.execute — with two
+// round trips the button can turn disabled between them once rows settle on
+// their own (cancel-all: disabled={!summary.hasActive || summary.isMerging};
+// clear-finished: disabled={!hasSettled}; src/pages/downloads/index.tsx)
 async function clickIfEnabled(selector: string): Promise<void> {
-  const enabled = await browser.execute(
-    (sel) =>
-      Array.from(document.querySelectorAll(sel)).some(
-        (el) =>
-          el.getClientRects().length > 0 &&
-          !(el instanceof HTMLButtonElement && el.disabled),
-      ),
-    selector,
-  )
-  if (enabled) await clickVisible(selector)
+  await browser.execute((sel) => {
+    const el = Array.from(document.querySelectorAll(sel)).find(
+      (node) => node.getClientRects().length > 0,
+    )
+    if (el instanceof HTMLButtonElement && !el.disabled) el.click()
+  }, selector)
 }
 
 async function addButtonEnabled(): Promise<boolean> {
@@ -515,41 +515,31 @@ async function clearQueueOnDownloads(): Promise<void> {
     }
     return active === 0
   }
-  const buttonEnabled = (selector: string) =>
-    browser.execute((sel) => {
-      const el = Array.from(document.querySelectorAll(sel)).find(
-        (node) => node.getClientRects().length > 0,
-      )
-      return el instanceof HTMLButtonElement && !el.disabled
-    }, selector)
   // Why: cancel-all is disabled={!summary.hasActive || summary.isMerging}
   // (src/pages/downloads/index.tsx), so it never enables when the rows
-  // finish on their own; wait for either queue idle or a clickable button.
+  // finish on their own; poll the idle state and click only while the
+  // button is enabled.
   await browser.waitUntil(
-    async () =>
-      (await queueIdle()) || (await buttonEnabled(S.QUEUE_CANCEL_ALL)),
-    {
-      timeout: 180_000,
-      timeoutMsg: 'queue neither went idle nor became cancellable',
+    async () => {
+      if (await queueIdle()) return true
+      await clickIfEnabled(S.QUEUE_CANCEL_ALL)
+      return false
     },
+    { timeout: 180_000, timeoutMsg: 'queue never went idle' },
   )
-  await clickIfEnabled(S.QUEUE_CANCEL_ALL)
-  await browser.waitUntil(queueIdle, {
-    timeout: 180_000,
-    timeoutMsg: 'queue never went idle',
-  })
   // Why: clear-finished is disabled={!hasSettled} from Redux queue state
   // (src/pages/downloads/index.tsx), while visible rows can be momentarily
   // absent right after cancel-all; a one-shot visible-row check could skip
-  // the click, so wait for the bar to vanish or the state-derived button to
-  // enable.
+  // the click, so poll for the bar to vanish and click only while the
+  // state-derived button is enabled.
   await browser.waitUntil(
-    async () =>
-      (await visibleCount(S.QUEUE_BOTTOM_BAR)) === 0 ||
-      (await buttonEnabled(S.QUEUE_CLEAR_FINISHED)),
+    async () => {
+      if ((await visibleCount(S.QUEUE_BOTTOM_BAR)) === 0) return true
+      await clickIfEnabled(S.QUEUE_CLEAR_FINISHED)
+      return false
+    },
     { timeout: 30_000, timeoutMsg: 'clear-finished never became enabled' },
   )
-  await clickIfEnabled(S.QUEUE_CLEAR_FINISHED)
   await waitHidden(S.QUEUE_PART_ROW, 30_000, 'settled queue rows never cleared')
   // Why: the bottom bar collapses via AnimatedSection's 350ms spring
   // (src/shared/animate-ui/effects/animated-section.tsx), lingering in
@@ -571,6 +561,9 @@ describe('local real API: playlist screen', () => {
 
   before(async () => {
     await waitForMainUI()
+    // Why: onPrepare seeds the pre-preset theme user, so the theme
+    // onboarding overlay would block WebDriver clicks in a standalone run
+    // (see .claude/skills/local-e2e/SKILL.md)
     await dismissThemeOnboardingIfPresent()
     env = await setupDownloadEnv()
     batchTargetDir = path.join(env.outputDir, batchTargetDirName)
@@ -578,8 +571,11 @@ describe('local real API: playlist screen', () => {
     await stubFileDialog(batchTargetDir)
   })
 
+  // Why: cleanup errors must not be swallowed — a leaked queue fails the
+  // next test with an unrelated message and the real cause goes unreported;
+  // Mocha reports the hook failure and skips this spec's remaining tests
   afterEach(async () => {
-    await clearQueueOnDownloads().catch(() => undefined)
+    await clearQueueOnDownloads()
   })
 
   after(async () => {
@@ -1001,31 +997,35 @@ describe('local real API: playlist screen', () => {
       return scroller.scrollTop > 0
     }, S.PLAYLIST_VIEW)
     expect(scrolled, 'playlist list never scrolled').to.be.true
-    await browser.pause(300)
-
-    const pinned = await browser.execute(
-      (panel: string, view: string) => {
-        const el = document.querySelector(panel)
-        const scroller = document
-          .querySelector(view)
-          ?.querySelector('.overflow-y-auto')
-        if (
-          !(el instanceof HTMLElement) ||
-          !(scroller instanceof HTMLElement)
-        ) {
-          return false
-        }
-        const rect = el.getBoundingClientRect()
-        return (
-          Math.abs(rect.top - scroller.getBoundingClientRect().top) <= 1 &&
-          rect.height > 0 &&
-          rect.bottom <= window.innerHeight
-        )
+    await browser.waitUntil(
+      async () =>
+        browser.execute(
+          (panel: string, view: string) => {
+            const el = document.querySelector(panel)
+            const scroller = document
+              .querySelector(view)
+              ?.querySelector('.overflow-y-auto')
+            if (
+              !(el instanceof HTMLElement) ||
+              !(scroller instanceof HTMLElement)
+            ) {
+              return false
+            }
+            const rect = el.getBoundingClientRect()
+            return (
+              Math.abs(rect.top - scroller.getBoundingClientRect().top) <= 1 &&
+              rect.height > 0 &&
+              rect.bottom <= window.innerHeight
+            )
+          },
+          S.PLAYLIST_BATCH_PANEL,
+          S.PLAYLIST_VIEW,
+        ),
+      {
+        timeout: 5_000,
+        timeoutMsg: 'batch settings are not pinned under the URL bar',
       },
-      S.PLAYLIST_BATCH_PANEL,
-      S.PLAYLIST_VIEW,
     )
-    expect(pinned, 'batch settings are not pinned under the URL bar').to.be.true
     await saveScreenshot('playlist', 'batch-settings-scrolled')
   })
 
@@ -1196,8 +1196,14 @@ describe('local real API: playlist screen', () => {
     await waitVisible(S.TOAST, 10_000, 'no new toast for the duplicate add')
 
     await gotoDownloads()
-    await browser.pause(500)
-    expect((await queueRowIds()).filter((id) => id === bvid).length).to.equal(1)
+    await browser.waitUntil(
+      async () =>
+        (await queueRowIds()).filter((id) => id === bvid).length === 1,
+      {
+        timeout: 10_000,
+        timeoutMsg: 'duplicate add did not leave exactly one row',
+      },
+    )
     await clearQueueOnDownloads()
   })
 
@@ -1439,7 +1445,10 @@ describe('local real API: playlist screen', () => {
     await clickVisible(S.CLEAR_URL)
     await browser.waitUntil(
       async () => !(await (await browser.$(S.DATA_PART_LIST)).isExisting()),
-      { timeout: 10_000 },
+      {
+        timeout: 10_000,
+        timeoutMsg: 'part list never closed after clearing the URL',
+      },
     )
     await submitSearchUrl(MEMBER_VIDEO_URL)
     // Why: location.search gains the BV id only after the search page fully
@@ -1495,7 +1504,10 @@ describe('local real API: playlist screen', () => {
     await clickVisible(S.CLEAR_URL)
     await browser.waitUntil(
       async () => !(await (await browser.$(S.DATA_PART_LIST)).isExisting()),
-      { timeout: 10_000 },
+      {
+        timeout: 10_000,
+        timeoutMsg: 'part list never closed after clearing the URL',
+      },
     )
     await submitSearchUrl(MEMBER_VIDEO_URL)
     // Why: location.search gains the BV id only after the search page fully

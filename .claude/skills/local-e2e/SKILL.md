@@ -37,9 +37,14 @@ local/<name>.local.e2e.ts` from the repo root.
   restores `settings.json` / `login_state.json` at run scope; back up
   `history.json` beside them before a download-heavy run if your history
   matters.
-- `before` starts with `waitForMainUI()`; call
-  `dismissThemeOnboardingIfPresent()` when the onboarding dialog may be
-  present (`onPrepare` seeds the legacy theme user).
+- Every spec's `before` calls `waitForMainUI()` and then
+  `dismissThemeOnboardingIfPresent()`, so it also passes standalone.
+  `onPrepare` seeds the pre-preset theme user, so the theme onboarding
+  dialog opens on every fresh launch and its overlay blocks real WebDriver
+  clicks (`element.click()`); before every spec dismissed it itself, the
+  suite only worked because `00-theme-onboarding` ran first. The
+  exceptions are the specs that test that flow itself: `00-first-run`,
+  `00-theme-onboarding` and `01-theme-onboarding-restart`.
 
 ## Selectors
 
@@ -81,19 +86,23 @@ Wait for the goal state, not for a means:
   they have nothing to do or a background step runs: cancel-all is
   `disabled={!summary.hasActive || summary.isMerging}`
   (`src/pages/downloads/index.tsx`), clear-finished is
-  `disabled={!hasSettled}` (Redux state). Wait for
-  `goal || affordanceEnabled`, then click only if enabled:
+  `disabled={!hasSettled}` (Redux state). Poll the goal state and click the
+  affordance inside the same poll, only while it is enabled — one loop
+  instead of "wait, then click" (two round trips can let the button turn
+  disabled in between):
   ```ts
   await browser.waitUntil(
-    async () =>
-      (await visibleCount(S.QUEUE_BOTTOM_BAR)) === 0 ||
-      (await buttonEnabled(S.QUEUE_CLEAR_FINISHED)),
+    async () => {
+      if ((await visibleCount(S.QUEUE_BOTTOM_BAR)) === 0) return true
+      await clickIfEnabled(S.QUEUE_CLEAR_FINISHED)
+      return false
+    },
     { timeout: 30_000, timeoutMsg: 'clear-finished never became enabled' },
   )
-  await clickIfEnabled(S.QUEUE_CLEAR_FINISHED)
   ```
-  `visibleCount`, `buttonEnabled` and `clickIfEnabled` are local helpers,
-  not shared exports: `playlist.local.e2e.ts` defines them and imports `S`
+  `visibleCount` and `clickIfEnabled` (an atomic find + `disabled` check +
+  `click()` in one `browser.execute`) are local helpers, not shared
+  exports: `list-batch-queue.local.e2e.ts` defines them and imports `S`
   from `e2e-tests/helpers/selectors.ts`. Copy the helper definitions from
   that spec.
 - A one-shot snapshot right after an action is not a wait. Reading
@@ -108,6 +117,11 @@ Wait for the goal state, not for a means:
 - Prefer a state wait over a fixed `pause`. Some existing specs pause
   briefly around menu open/close or for a screenshot to settle; keep new
   pauses to animation or screenshot timing only.
+- Never `pause` and then assert a state you are waiting _for_. Wait for it
+  (`waitUntil` until the count, position or status equals the expected
+  value), then assert only what the wait cannot express. Right before an
+  assertion, a fixed `pause` is correct only for a "stays open / stays
+  absent" check (a longer pause makes the test stricter).
 - Always pass a `timeoutMsg` that names the condition and the selector.
   Timeouts are a safety net: if a longer timeout would fix it, the
   condition is wrong.
@@ -128,6 +142,13 @@ Wait for the goal state, not for a means:
 - Every test ends with the queue idle (`pending`/`running`/`cancelling`
   gone), Clear finished clicked, and the bottom bar unmounted;
   `afterEach` / `after` restores settings, history and login state.
+- Never swallow a cleanup error (`.catch(() => undefined)` on the
+  `afterEach` cleanup): the leaked queue or settings fail the _next_ test
+  with an unrelated message and the real cause goes unreported. Let the
+  hook fail — Mocha reports the hook failure and skips the remaining tests
+  of that spec, so read the hook error first. A best-effort
+  `patch_settings` restore in `after` is fine: the config restores
+  `settings.json` from its backup.
 - Screenshots go through `saveScreenshot(category, name)` into
   `e2e-tests/screenshots/<category>/` (gitignored).
 

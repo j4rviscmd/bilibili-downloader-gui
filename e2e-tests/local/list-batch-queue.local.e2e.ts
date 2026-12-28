@@ -19,6 +19,7 @@ import { expect } from 'chai'
 
 import {
   clickVisible,
+  dismissThemeOnboardingIfPresent,
   pressSelectAllChord,
   saveScreenshot,
   setupDownloadEnv,
@@ -40,17 +41,36 @@ async function visibleCount(selector: string): Promise<number> {
   )
 }
 
+// Why: the enabled check and click share one browser.execute — with two
+// round trips the button can turn disabled between them once rows settle on
+// their own (cancel-all: disabled={!summary.hasActive || summary.isMerging};
+// clear-finished: disabled={!hasSettled}; src/pages/downloads/index.tsx)
 async function clickIfEnabled(selector: string): Promise<void> {
-  const enabled = await browser.execute(
-    (sel) =>
-      Array.from(document.querySelectorAll(sel)).some(
-        (el) =>
-          el.getClientRects().length > 0 &&
-          !(el instanceof HTMLButtonElement && el.disabled),
-      ),
-    selector,
+  await browser.execute((sel) => {
+    const el = Array.from(document.querySelectorAll(sel)).find(
+      (node) => node.getClientRects().length > 0,
+    )
+    if (el instanceof HTMLButtonElement && !el.disabled) el.click()
+  }, selector)
+}
+
+// Why: one poll checks the goal state and clicks only while the affordance
+// is enabled — a "wait for enabled, then click" order times out when rows
+// settle on their own and disable the button first (extends #1111/#1113)
+async function clickUntil(
+  done: () => Promise<boolean>,
+  selector: string,
+  timeout: number,
+  message: string,
+): Promise<void> {
+  await browser.waitUntil(
+    async () => {
+      if (await done()) return true
+      await clickIfEnabled(selector)
+      return false
+    },
+    { timeout, timeoutMsg: message },
   )
-  if (enabled) await clickVisible(selector)
 }
 
 /**
@@ -115,6 +135,14 @@ async function queueRows(
 
 const SETTLED = ['done', 'cancelled', 'error']
 
+async function pickedSettled(only: string[]): Promise<boolean> {
+  const settled = await queueRows(only)
+  return (
+    settled.length === only.length &&
+    settled.every((r) => SETTLED.includes(r.status))
+  )
+}
+
 /**
  * Opens the list page, selects `count` rows, adds them to the queue and
  * verifies the /downloads rows land in list order; then cancels and clears.
@@ -177,39 +205,36 @@ async function addRowsAndExpectQueueOrder(
   await saveScreenshot('list-batch-queue', `${shot}-queue`)
 
   if (unfinished.length > 0) {
-    await clickVisible(S.QUEUE_CANCEL_ALL)
-    await browser.waitUntil(
-      async () => {
-        const settled = await queueRows(picked)
-        return (
-          settled.length === picked.length &&
-          settled.every((r) => SETTLED.includes(r.status))
-        )
-      },
-      {
-        timeout: 60_000,
-        timeoutMsg: 'picked rows never settled after cancel-all',
-      },
+    await clickUntil(
+      () => pickedSettled(picked),
+      S.QUEUE_CANCEL_ALL,
+      180_000,
+      'picked rows never settled after cancel-all',
     )
   }
   await clickVisible(S.QUEUE_CLEAR_FINISHED)
 }
 
+async function queueIdle(): Promise<boolean> {
+  return (
+    (await visibleCount(`${S.QUEUE_BOTTOM_BAR} [data-slot="avatar"]`)) === 0
+  )
+}
+
 async function cleanupQueue(): Promise<void> {
   await clickVisible('[data-testid="nav-downloads"]')
-  if ((await visibleCount(`${S.QUEUE_BOTTOM_BAR} [data-slot="avatar"]`)) > 0) {
-    await clickIfEnabled(S.QUEUE_CANCEL_ALL)
-    await browser.waitUntil(
-      async () =>
-        (await visibleCount(`${S.QUEUE_BOTTOM_BAR} [data-slot="avatar"]`)) ===
-        0,
-      {
-        timeout: 120_000,
-        timeoutMsg: 'queue never went idle after test cleanup',
-      },
-    )
-  }
-  await clickIfEnabled(S.QUEUE_CLEAR_FINISHED)
+  await clickUntil(
+    queueIdle,
+    S.QUEUE_CANCEL_ALL,
+    120_000,
+    'queue never went idle after test cleanup',
+  )
+  await clickUntil(
+    async () => (await visibleCount(S.QUEUE_BOTTOM_BAR)) === 0,
+    S.QUEUE_CLEAR_FINISHED,
+    30_000,
+    'clear-finished never became enabled',
+  )
   // Why: the bottom bar collapses via AnimatedSection's 350ms spring
   // (src/shared/animate-ui/effects/animated-section.tsx), lingering in
   // layout ~350-400ms after the click; the large-queue spec below asserts
@@ -228,6 +253,10 @@ describe('local real API: list-page batch queueing', () => {
 
   before(async () => {
     await waitForMainUI()
+    // Why: onPrepare seeds the pre-preset theme user, so the theme
+    // onboarding overlay would block WebDriver clicks in a standalone run
+    // (see .claude/skills/local-e2e/SKILL.md)
+    await dismissThemeOnboardingIfPresent()
     env = await setupDownloadEnv()
   })
 
@@ -320,15 +349,11 @@ describe('local real API: list-page batch queueing', () => {
     expect(rendered).to.be.below(selectable)
     await saveScreenshot('list-batch-queue', 'history-large-queue')
 
-    await clickVisible(S.QUEUE_CANCEL_ALL)
-    await browser.waitUntil(
-      async () =>
-        (await visibleCount(`${S.QUEUE_BOTTOM_BAR} [data-slot="avatar"]`)) ===
-        0,
-      {
-        timeout: 120_000,
-        timeoutMsg: 'queue never went idle after cancel-all',
-      },
+    await clickUntil(
+      queueIdle,
+      S.QUEUE_CANCEL_ALL,
+      120_000,
+      'queue never went idle after cancel-all',
     )
     await clickVisible(S.QUEUE_CLEAR_FINISHED)
   })

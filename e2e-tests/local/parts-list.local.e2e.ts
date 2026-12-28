@@ -16,6 +16,7 @@
 import { expect } from 'chai'
 
 import {
+  dismissThemeOnboardingIfPresent,
   pressSelectAllChord,
   saveScreenshot,
   submitVideoUrl,
@@ -131,6 +132,10 @@ async function partChecked(index: number): Promise<boolean> {
 describe('local real app: virtualized parts list', () => {
   before(async () => {
     await waitForMainUI()
+    // Why: onPrepare seeds the pre-preset theme user, so the theme
+    // onboarding overlay would block WebDriver clicks in a standalone run
+    // (see .claude/skills/local-e2e/SKILL.md)
+    await dismissThemeOnboardingIfPresent()
   })
 
   it('renders all parts in one virtualized list without a pager or page toggle', async () => {

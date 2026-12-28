@@ -18,6 +18,7 @@
 import { expect } from 'chai'
 
 import {
+  dismissThemeOnboardingIfPresent,
   saveScreenshot,
   tauriInvoke,
   waitForMainUI,
@@ -31,6 +32,10 @@ describe('local real app: AppBar user name copy', () => {
   before(async function () {
     this.timeout(180_000)
     await waitForMainUI()
+    // Why: onPrepare seeds the pre-preset theme user, so the theme
+    // onboarding overlay would block WebDriver clicks in a standalone run
+    // (see .claude/skills/local-e2e/SKILL.md)
+    await dismissThemeOnboardingIfPresent()
   })
 
   it('copies the full user name from the tooltip', async () => {

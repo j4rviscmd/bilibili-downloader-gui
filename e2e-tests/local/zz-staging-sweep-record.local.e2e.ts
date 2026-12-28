@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import {
+  dismissThemeOnboardingIfPresent,
   E2E_DOWNLOAD_DIR,
   tauriInvoke,
   waitForMainUI,
@@ -23,6 +24,10 @@ describe('local real app: staging sweep in playlist folders (record)', () => {
   before(async function () {
     this.timeout(180_000)
     await waitForMainUI()
+    // Why: onPrepare seeds the pre-preset theme user, so the theme
+    // onboarding overlay would block WebDriver clicks in a standalone run
+    // (see .claude/skills/local-e2e/SKILL.md)
+    await dismissThemeOnboardingIfPresent()
   })
 
   it('plants staging leftovers in a subfolder of the download dir', async () => {
