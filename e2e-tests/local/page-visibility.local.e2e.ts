@@ -108,6 +108,15 @@ describe('local real app: page-visibility toggles', () => {
     await dismissThemeOnboardingIfPresent()
   })
 
+  afterEach(async () => {
+    for (const { key, selector } of TOOL_SWITCHES) {
+      const current = await disabledPages()
+      if (!current.includes(key)) continue
+      await setSwitch(selector, true)
+      await waitForDisabledPages(current.filter((k) => k !== key))
+    }
+  })
+
   it('boots with every testid nav item and an empty disabledPages', async () => {
     for (const sel of [NAV_POPULAR, NAV_SEARCH, NAV_DOWNLOADS, NAV_HISTORY]) {
       await (await browser.$(sel)).waitForExist({ timeout: 15_000 })
@@ -152,12 +161,5 @@ describe('local real app: page-visibility toggles', () => {
     expect(await (await browser.$(NAV_SEARCH)).isExisting()).to.be.true
     expect(await (await browser.$(NAV_DOWNLOADS)).isExisting()).to.be.true
     await saveScreenshot('page-visibility', 'tool-group-hidden')
-
-    // Suite convention: leave the real settings.json as found.
-    for (const { key, selector } of TOOL_SWITCHES) {
-      await setSwitch(selector, true)
-      hidden.splice(hidden.indexOf(key), 1)
-      await waitForDisabledPages(hidden)
-    }
   })
 })
