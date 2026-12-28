@@ -34,16 +34,20 @@ const NAV_SETTINGS = '[data-testid="nav-settings"]'
 /** Page-visibility switch ids (GeneralSection: page-visibility-<key>). */
 const HISTORY_SWITCH = '#page-visibility-history[role="switch"]'
 
-/** All seven tool-page switches (the only sidebar group with no required
- * member — hiding all seven proves the group label drops out too). */
+/** All seven tool-page switches: the disabledPages key they persist and
+ * their switch selector (the only sidebar group with no required member —
+ * hiding all seven proves the group label drops out too). */
 const TOOL_SWITCHES = [
-  '#page-visibility-trim[role="switch"]',
-  '#page-visibility-concat[role="switch"]',
-  '#page-visibility-audio[role="switch"]',
-  '#page-visibility-resolution[role="switch"]',
-  '#page-visibility-rotation[role="switch"]',
-  '#page-visibility-gif[role="switch"]',
-  '#page-visibility-delogo[role="switch"]',
+  { key: '/trim', selector: '#page-visibility-trim[role="switch"]' },
+  { key: '/concat', selector: '#page-visibility-concat[role="switch"]' },
+  { key: '/audio', selector: '#page-visibility-audio[role="switch"]' },
+  {
+    key: '/resolution',
+    selector: '#page-visibility-resolution[role="switch"]',
+  },
+  { key: '/rotation', selector: '#page-visibility-rotation[role="switch"]' },
+  { key: '/gif', selector: '#page-visibility-gif[role="switch"]' },
+  { key: '/delogo', selector: '#page-visibility-delogo[role="switch"]' },
 ]
 
 /** Reads the persisted disabledPages list. */
@@ -135,23 +139,25 @@ describe('local real app: page-visibility toggles', () => {
   })
 
   it('hiding every tool page drops the whole group and persists', async () => {
-    for (const sel of TOOL_SWITCHES) await setSwitch(sel, false)
-    await waitForDisabledPages([
-      '/trim',
-      '/concat',
-      '/audio',
-      '/resolution',
-      '/rotation',
-      '/gif',
-      '/delogo',
-    ])
+    const hidden: string[] = []
+    for (const { key, selector } of TOOL_SWITCHES) {
+      await setSwitch(selector, false)
+      hidden.push(key)
+      // Wait for each toggle to be persisted before clicking the next:
+      // a settings.json re-read landing mid-sequence used to clobber the
+      // earlier toggles in the store.
+      await waitForDisabledPages(hidden)
+    }
     // Core groups stay reachable while the tool group is fully gone.
     expect(await (await browser.$(NAV_SEARCH)).isExisting()).to.be.true
     expect(await (await browser.$(NAV_DOWNLOADS)).isExisting()).to.be.true
     await saveScreenshot('page-visibility', 'tool-group-hidden')
 
     // Suite convention: leave the real settings.json as found.
-    for (const sel of TOOL_SWITCHES) await setSwitch(sel, true)
-    await waitForDisabledPages([])
+    for (const { key, selector } of TOOL_SWITCHES) {
+      await setSwitch(selector, true)
+      hidden.splice(hidden.indexOf(key), 1)
+      await waitForDisabledPages(hidden)
+    }
   })
 })
