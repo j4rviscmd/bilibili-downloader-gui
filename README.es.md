@@ -114,6 +114,7 @@ Extrae el ZIP completo antes de ejecutar el programa. Ambas ediciones requieren 
 - **Historial de visualización** - Descarga videos directamente de tu historial de visualización de Bilibili; selecciona varios y añádelos a la cola de descargas de una vez
 - **Búsqueda de videos** - Busca videos de Bilibili por palabra clave dentro de la app (sin iniciar sesión), afina con filtros de orden/duración/categoría y pasa directo a la configuración de descarga
 - **Feed popular** - Explora el feed de videos populares y tus recomendaciones personalizadas "Para ti"
+- **Exportación de subtítulos** - Guarda los subtítulos de un video como archivos SRT por idioma sin descargar el video; los subtítulos de IA requieren iniciar sesión en Bilibili
 - **Vista previa en la app** - Reproduce videos desde las miniaturas de búsqueda para comprobar el contenido antes de descargar
 - **Expansión automática de URL corta** - Los enlaces cortos de b23.tv se expanden automáticamente a la URL completa del video
 

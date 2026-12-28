@@ -115,6 +115,7 @@ Extrayez l'intégralité du ZIP avant d'exécuter le programme. Les deux éditio
 - **Historique de visionnage** - Téléchargez des vidéos directement depuis votre historique de visionnage Bilibili ; sélectionnez-en plusieurs et ajoutez-les à la file de téléchargement en une fois
 - **Recherche de vidéos** - Recherchez des vidéos Bilibili par mot-clé dans l'application (sans connexion), affinez avec des filtres de tri/durée/catégorie et passez directement au réglage du téléchargement
 - **Flux populaire** - Parcourez le flux de vidéos populaires et vos recommandations personnalisées « Pour vous »
+- **Export de sous-titres** - Enregistrez les sous-titres d'une vidéo en fichiers SRT par langue sans télécharger la vidéo ; les sous-titres IA nécessitent une connexion à Bilibili
 - **Aperçu intégré** - Lisez des vidéos depuis les miniatures de recherche pour vérifier le contenu avant de télécharger
 - **Expansion automatique d'URL courte** - Les liens courts b23.tv s'étendent automatiquement en URL vidéo complète
 
