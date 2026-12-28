@@ -122,6 +122,13 @@ Wait for the goal state, not for a means:
 - Prefer a state wait over a fixed `pause`. Some existing specs pause
   briefly around menu open/close or for a screenshot to settle; keep new
   pauses to animation or screenshot timing only.
+- Settings-page toggles: wait for each click to persist (`get_settings`)
+  before clicking the next. The page re-reads `settings.json` whenever it
+  becomes visible (`src/pages/settings/index.tsx`), and a late re-read used
+  to land between rapid clicks and drop the earlier toggles from the
+  store. `page-visibility.local.e2e.ts` waits the `disabledPages` list
+  after every click; the store-side guard is in
+  `src/features/settings/useSettings.ts`.
 - Never `pause` and then assert a state you are waiting _for_. Wait for it
   (`waitUntil` until the count, position or status equals the expected
   value), then assert only what the wait cannot express. Right before an

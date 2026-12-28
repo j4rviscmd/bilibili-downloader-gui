@@ -68,6 +68,49 @@ describe('useSettings', () => {
       expect(store.getState().settings.dlOutputPath).toBe('/downloads')
       expect(store.getState().settings.language).toBe('ja')
     })
+
+    it('keeps a local patch dispatched while the refresh is in flight', async () => {
+      let resolveGet!: (value: unknown) => void
+      mockInvoke.mockImplementation((cmd: string) => {
+        if (cmd === 'get_settings') {
+          return new Promise((resolve) => {
+            resolveGet = resolve
+          })
+        }
+        return Promise.resolve(undefined)
+      })
+      const { result } = renderHookWithStore(() => useSettings())
+
+      const refresh = result.current.getSettings()
+      await result.current.updateSettings({ disabledPages: ['/gif'] })
+      resolveGet({ ...backendSettings, disabledPages: [] })
+      const fetched = await refresh
+
+      expect(store.getState().settings.disabledPages).toEqual(['/gif'])
+      expect(fetched.disabledPages).toEqual(['/gif'])
+    })
+
+    it('keeps a patch that is still in flight when the refresh returns', async () => {
+      let resolvePatch!: () => void
+      mockInvoke.mockImplementation((cmd: string) => {
+        if (cmd === 'patch_settings') {
+          return new Promise<void>((resolve) => {
+            resolvePatch = resolve
+          })
+        }
+        if (cmd === 'get_settings') {
+          return Promise.resolve({ ...backendSettings, disabledPages: [] })
+        }
+        return Promise.resolve(undefined)
+      })
+      const { result } = renderHookWithStore(() => useSettings())
+
+      const save = result.current.updateSettings({ disabledPages: ['/gif'] })
+      await result.current.getSettings()
+      expect(store.getState().settings.disabledPages).toEqual(['/gif'])
+      resolvePatch()
+      await save
+    })
   })
 
   describe('updateSettings', () => {

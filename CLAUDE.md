@@ -142,7 +142,9 @@ Write the spec while implementing, and name it in the hand-off report
 cannot be driven over WebDriver — answer the dialog plugin's commands at
 the IPC transport instead (see `delogo.local.e2e.ts`), rather than
 skipping the flow. How to run, wait, clean up and debug these specs:
-`.claude/skills/local-e2e/SKILL.md`.
+`.claude/skills/local-e2e/SKILL.md`. Whenever fixing or adding a spec
+uncovers a new cause of flakiness, a wait pattern, or a diagnostic rule,
+write it into that skill in the same change — do not wait to be asked.
 
 ### External Processes (Windows Console Window)
 

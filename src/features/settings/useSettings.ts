@@ -38,6 +38,13 @@ import { useCallback } from 'react'
  * await saveByForm({ theme: 'dark' }, true)
  * ```
  */
+// Why: the settings page re-reads settings.json whenever it becomes
+// visible, so a refresh can overlap a local patch (page-visibility
+// toggles, quick theme switch). Applying the older snapshot would revert
+// the field the user just changed (issue #560 became-visible refresh).
+let editSeq = 0
+let inFlightPatches = 0
+
 export const useSettings = () => {
   const settings = useSelector((state) => state.settings)
 
@@ -126,6 +133,8 @@ export const useSettings = () => {
   const updateSettings = async (patch: SettingsPatch): Promise<boolean> => {
     let isSuccessful = false
 
+    editSeq++
+    inFlightPatches++
     try {
       store.dispatch(setSettings(patch))
       await callPatchSettings(patch)
@@ -133,6 +142,12 @@ export const useSettings = () => {
     } catch (e) {
       isSuccessful = false
       throw Error(String(e))
+    } finally {
+      // Why: bumping editSeq again here invalidates a getSettings() that
+      // began while this patch was in flight and returned after the patch
+      // completed (issue #560 became-visible refresh).
+      editSeq++
+      inFlightPatches--
     }
 
     return isSuccessful
@@ -165,13 +180,22 @@ export const useSettings = () => {
   /**
    * Fetches settings from the backend and updates Redux store.
    *
-   * @returns The fetched settings object
+   * Keeps the local store when a patch overlapped the fetch: the fetched
+   * snapshot may predate a patch dispatched or still in flight, and
+   * applying it would drop that patch from the store.
+   *
+   * @returns The fetched settings object, or the current store settings
+   *   when the fetch was skipped as stale
    */
   // Why useCallback: the settings page's became-visible refresh effect
   // depends on this reference; an unstable one would re-run the fetch on
   // every render.
   const getSettings = useCallback(async (): Promise<Settings> => {
+    const seqAtStart = editSeq
     const settings = await callGetSettings()
+    if (editSeq !== seqAtStart || inFlightPatches > 0) {
+      return store.getState().settings
+    }
     store.dispatch(setSettings(settings))
 
     return settings
