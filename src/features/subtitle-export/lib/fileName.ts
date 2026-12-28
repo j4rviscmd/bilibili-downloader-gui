@@ -2,5 +2,6 @@ export function buildSubtitleFileName(
   defaultTitle: string,
   lan: string,
 ): string {
-  return `${defaultTitle}.${lan}.srt`
+  const safeTitle = defaultTitle.replace(/[\\/:*?"<>|]/g, '-')
+  return `${safeTitle}.${lan}.srt`
 }

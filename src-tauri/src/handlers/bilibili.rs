@@ -4960,9 +4960,17 @@ async fn export_subtitle_with(
     max_duration_secs: Option<f64>,
 ) -> Result<String, String> {
     let output_path = validate_subtitle_export_target(output_dir, file_name)?;
-    if output_path.exists() {
-        return Err("ERR::FILE_EXISTS".to_string());
-    }
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&output_path)
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                "ERR::FILE_EXISTS".to_string()
+            } else {
+                format!("Failed to create output file: {e}")
+            }
+        })?;
     let progress: Option<&SubtitleTracks<tauri::Wry>> = None;
     download_subtitle_with_retry(
         client,
@@ -6827,6 +6835,48 @@ pub(crate) mod tests {
         .unwrap_err();
         assert_eq!(err, "ERR::FILE_EXISTS");
         assert_eq!(std::fs::read_to_string(&existing).unwrap(), "KEEP");
+    }
+    #[tokio::test]
+    async fn export_subtitle_with_racing_same_names_claims_one_winner() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({
+                        "body": [{"from": 0.0, "to": 2.5, "content": "hello"}]
+                    }))
+                    .set_delay(std::time::Duration::from_millis(100)),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        let dir = tempfile::tempdir().unwrap();
+        let output_dir = dir.path().to_str().unwrap().to_string();
+        let url = server.uri();
+        let client = Client::new();
+        let (a, b) = tokio::join!(
+            export_subtitle_with(&client, &output_dir, &url, "title.zh-CN.srt", None),
+            export_subtitle_with(&client, &output_dir, &url, "title.zh-CN.srt", None),
+        );
+        let results = [a, b];
+        assert_eq!(
+            results.iter().filter(|r| r.is_ok()).count(),
+            1,
+            "exactly one winner"
+        );
+        for r in &results {
+            if let Err(e) = r {
+                assert_eq!(e, "ERR::FILE_EXISTS");
+            }
+        }
+        let written = results.iter().find_map(|r| r.as_ref().ok()).unwrap();
+        assert!(std::fs::read_to_string(written).unwrap().contains("hello"));
+        assert_eq!(
+            std::fs::read_dir(dir.path()).unwrap().count(),
+            1,
+            "the loser must not leave a file behind"
+        );
+        server.verify().await;
     }
 
     #[tokio::test]

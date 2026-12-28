@@ -60,20 +60,22 @@ shapes seen 2026-12-29:
 
 - `browser.getUrl()` right after the click still reports the old route
   (`expect(getUrl()).to.include('/search?url=')` failed while the app was
-  mid-transition). Poll with `browser.waitUntil(() => getUrl().includes(...))`
-  instead of asserting once.
+  mid-transition). Poll with
+  `browser.waitUntil(async () => (await getUrl()).includes(...))` — the
+  promise needs awaiting — instead of asserting once.
 - The destination page's DOM is mounted even while hidden (display:none),
   so `waitForExist` passes against the hidden copy. Acting on it before the
   transition commits resolves `setSearchParams({})` against the OLD pathname
   (`/downloads`), pushing the app back to the page it just left — the × close
   after a sidebar "URL取得" click snapped the app to `/downloads`. After any
   click that changes the route, wait for the destination page to be shown
-  (`waitForDisplayed` on one of its elements) or for `getUrl()` to include
-  the route before interacting.
+  (`waitForDisplayed` on one of its elements) before interacting; a
+  `getUrl()` wait only proves the URL changed, so use it for URL assertions,
+  not as readiness proof.
 
 The `afterTest` hook prints `[e2e-local] failure url: <webview url>` and
-saves `e2e-tests/screenshots/failures/<spec>-<test>-failed.png`; check which
-route the app ended on before suspecting the page logic.
+saves `e2e-tests/screenshots/failures/<spec>-<test>.png`; check which route
+the app ended on before suspecting the page logic.
 
 ## Dialogs and settings patches
 

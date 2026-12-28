@@ -14,7 +14,7 @@ import type { SubtitleInfo } from '@/shared/queue'
 import { toast } from '@/shared/ui/toast'
 import { invoke } from '@tauri-apps/api/core'
 import type { TFunction } from 'i18next'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { exportSubtitle } from '../api/subtitleExportApi'
@@ -103,6 +103,7 @@ export function useSubtitleExport(): UseSubtitleExportResult {
   )
   const loadSeq = useRef(0)
   const bvidRef = useRef<string | null>(null)
+  const outputDirRef = useRef<string | null>(null)
 
   const fetchPartSubtitles = useCallback(
     async (bvid: string, cid: number, seq: number) => {
@@ -254,6 +255,12 @@ export function useSubtitleExport(): UseSubtitleExportResult {
 
   const outputDir = outputDirOverride ?? dlOutputPath
 
+  useEffect(() => {
+    outputDirRef.current = outputDir
+    setResults({})
+    setSummary(null)
+  }, [outputDir])
+
   const handlePickOutputDir = useCallback(async () => {
     const dir = await openDirectoryDialog('search.output_dir_picker', outputDir)
     if (dir) setOutputDirOverride(dir)
@@ -273,6 +280,7 @@ export function useSubtitleExport(): UseSubtitleExportResult {
       })
     })
     if (targets.length === 0) return
+    const saveDir = outputDir
     setSaveStatus('saving')
     setResults((prev) => {
       const next = { ...prev }
@@ -292,6 +300,7 @@ export function useSubtitleExport(): UseSubtitleExportResult {
       ),
     )
     setResults((prev) => {
+      if (outputDirRef.current !== saveDir) return prev
       const next = { ...prev }
       settled.forEach((outcome, i) => {
         const { row, sub } = targets[i]
@@ -317,7 +326,7 @@ export function useSubtitleExport(): UseSubtitleExportResult {
     })
     if (saved > 0) toast.success(text)
     else toast.error(text)
-    setSummary(text)
+    if (outputDirRef.current === saveDir) setSummary(text)
     setSaveStatus('done')
   }, [parts, results, outputDir, t])
 

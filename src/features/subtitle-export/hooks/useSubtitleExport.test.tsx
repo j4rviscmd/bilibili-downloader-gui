@@ -342,6 +342,66 @@ describe('useSubtitleExport', () => {
     expect(result.current.parts[0].selectedLans).toEqual(['zh-CN', 'en'])
   })
 
+  it('clears saved results when the output directory changes', async () => {
+    stubInvoke({ subsByCid: { 11: SUBS_P1 } })
+    const { result, store } = renderHookWithStore(() => useSubtitleExport())
+    await load(result)
+    await act(async () => {
+      await result.current.handleSave()
+    })
+    expect(result.current.savedCount).toBe(2)
+    expect(result.current.canSave).toBe(false)
+    vi.mocked(open).mockResolvedValue('/tmp/out')
+    await act(async () => {
+      await result.current.handlePickOutputDir()
+    })
+    expect(result.current.outputDir).toBe('/tmp/out')
+    expect(result.current.savedCount).toBe(0)
+    expect(result.current.canSave).toBe(true)
+    act(() => result.current.handleResetOutputDir())
+    expect(result.current.outputDir).toBe(
+      store.getState().settings.dlOutputPath,
+    )
+    expect(result.current.savedCount).toBe(0)
+  })
+
+  it('discards an in-flight save when the output directory changes', async () => {
+    // Repo tsconfig lib predates ES2024, so Promise.withResolvers is
+    // unavailable; the executor form stores the resolver instead.
+    let resolveGate!: (path: string) => void
+    const gate = new Promise<string>((resolve) => {
+      resolveGate = resolve
+    })
+    mockInvoke.mockImplementation(
+      (cmd: string, args: Record<string, unknown>) => {
+        if (cmd === 'fetch_video_info') return Promise.resolve(VIDEO)
+        if (cmd === 'fetch_subtitles_for_part') {
+          return Promise.resolve(Number(args.cid) === 11 ? SUBS_P1 : [])
+        }
+        if (cmd === 'export_subtitle') return gate
+        return Promise.resolve(undefined)
+      },
+    )
+    const { result } = renderHookWithStore(() => useSubtitleExport())
+    await load(result)
+    let saving!: Promise<void>
+    act(() => {
+      saving = result.current.handleSave()
+    })
+    expect(result.current.saveStatus).toBe('saving')
+    vi.mocked(open).mockResolvedValue('/tmp/out')
+    await act(async () => {
+      await result.current.handlePickOutputDir()
+    })
+    await act(async () => {
+      resolveGate('C:\\out\\T P1.zh-CN.srt')
+      await saving
+    })
+    expect(result.current.savedCount).toBe(0)
+    expect(result.current.summary).toBeNull()
+    expect(result.current.saveStatus).toBe('done')
+  })
+
   it('picking an output dir overrides the default and reset restores it', async () => {
     stubInvoke({ subsByCid: { 11: SUBS_P1 } })
     vi.mocked(open).mockResolvedValue('/tmp/out')

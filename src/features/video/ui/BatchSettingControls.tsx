@@ -389,10 +389,12 @@ export function OutputDirPicker({
   value,
   onPick,
   onReset,
+  disabled = false,
 }: {
   value: string
   onPick: () => Promise<void>
   onReset?: () => void
+  disabled?: boolean
 }) {
   const { t } = useTranslation()
   return (
@@ -404,8 +406,9 @@ export function OutputDirPicker({
         <button
           type="button"
           data-testid="batch-output-dir-button"
+          disabled={disabled}
           onClick={() => void onPick()}
-          className="bg-card hover:bg-muted inline-flex h-10 max-w-70 items-center gap-1.5 rounded-lg border px-3 text-left text-[12px] font-semibold transition-colors"
+          className="bg-card hover:bg-muted inline-flex h-10 max-w-70 items-center gap-1.5 rounded-lg border px-3 text-left text-[12px] font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50"
         >
           <FolderOpen className="size-3.5 shrink-0 opacity-60" aria-hidden />
           <span className="truncate font-mono text-[11px] font-normal">
@@ -416,8 +419,9 @@ export function OutputDirPicker({
           <button
             type="button"
             data-testid="batch-output-dir-reset"
+            disabled={disabled}
             onClick={onReset}
-            className="text-muted-foreground hover:text-foreground text-[11px] font-medium underline"
+            className="text-muted-foreground hover:text-foreground text-[11px] font-medium underline disabled:pointer-events-none disabled:opacity-50"
           >
             {t('search.output_dir_reset')}
           </button>

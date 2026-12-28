@@ -53,6 +53,7 @@ function PartRowItem({
       <div className="flex items-center gap-3">
         <Checkbox
           data-testid={`subtitle-export-part-${row.cid}`}
+          aria-label={`P${row.page} ${row.part}`}
           checked={row.selected}
           disabled={disabled || loading || noSubtitles || failed}
           onCheckedChange={() => onTogglePart(row.cid)}
@@ -99,12 +100,16 @@ function PartRowItem({
               <div key={sub.lan} className="flex flex-col gap-0.5">
                 <div className="flex min-h-[22px] items-center gap-2">
                   <Checkbox
+                    id={`subtitle-export-lan-${row.cid}-${sub.lan}`}
                     data-testid={`subtitle-export-lan-${row.cid}-${sub.lan}`}
                     checked={row.selectedLans.includes(sub.lan)}
                     disabled={disabled}
                     onCheckedChange={() => onToggleLan(row.cid, sub.lan)}
                   />
-                  <Label className="flex items-center gap-1">
+                  <Label
+                    htmlFor={`subtitle-export-lan-${row.cid}-${sub.lan}`}
+                    className="flex items-center gap-1"
+                  >
                     {sub.lanDoc}
                     {sub.isAi && <AiBadge />}
                   </Label>
@@ -250,6 +255,7 @@ export function SubtitleExportForm() {
             value={outputDir}
             onPick={handlePickOutputDir}
             onReset={outputDirOverridden ? handleResetOutputDir : undefined}
+            disabled={isSaving}
           />
         </div>
         <p className="text-muted-foreground mt-2 text-xs select-text">
