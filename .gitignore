@@ -38,6 +38,9 @@ docs/superpowers/
 
 # E2E test artifacts
 e2e-tests/screenshots/
+# Why: local E2E run logs (e2e-tests/helpers/runLog.ts) are per-run artifacts,
+# never git assets.
+e2e-tests/.logs/
 
 # Local references (API docs, etc.)
 references/
