@@ -538,13 +538,18 @@ async function clearQueueOnDownloads(): Promise<void> {
     timeout: 180_000,
     timeoutMsg: 'queue never went idle',
   })
-  if ((await visibleCount(S.QUEUE_PART_ROW)) > 0) {
-    await browser.waitUntil(async () => buttonEnabled(S.QUEUE_CLEAR_FINISHED), {
-      timeout: 30_000,
-      timeoutMsg: 'clear-finished never became enabled',
-    })
-    await clickVisible(S.QUEUE_CLEAR_FINISHED)
-  }
+  // Why: clear-finished is disabled={!hasSettled} from Redux queue state
+  // (src/pages/downloads/index.tsx), while visible rows can be momentarily
+  // absent right after cancel-all; a one-shot visible-row check could skip
+  // the click, so wait for the bar to vanish or the state-derived button to
+  // enable.
+  await browser.waitUntil(
+    async () =>
+      (await visibleCount(S.QUEUE_BOTTOM_BAR)) === 0 ||
+      (await buttonEnabled(S.QUEUE_CLEAR_FINISHED)),
+    { timeout: 30_000, timeoutMsg: 'clear-finished never became enabled' },
+  )
+  await clickIfEnabled(S.QUEUE_CLEAR_FINISHED)
   await waitHidden(S.QUEUE_PART_ROW, 30_000, 'settled queue rows never cleared')
   // Why: the bottom bar collapses via AnimatedSection's 350ms spring
   // (src/shared/animate-ui/effects/animated-section.tsx), lingering in
