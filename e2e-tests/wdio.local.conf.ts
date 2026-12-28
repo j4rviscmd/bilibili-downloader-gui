@@ -28,6 +28,7 @@ import {
   E2E_DOWNLOAD_DIR,
   SETTINGS_PATH,
 } from './helpers/app.helpers'
+import { startRunLogCapture } from './helpers/runLog'
 import {
   config as baseConfig,
   killTree,
@@ -42,6 +43,7 @@ const projectRoot = path.resolve(__dirname, '..')
 let viteProcess: ChildProcess | undefined
 let tauriWebdriverProcess: ChildProcess | undefined
 let preflightPassed = false
+let stopLogCapture: (() => Promise<void>) | undefined
 
 /**
  * Rejects when something already listens on the port. Probes both the
@@ -329,6 +331,9 @@ export const config = {
 
   async onPrepare() {
     try {
+      // Why: must run inside this try so a log setup failure becomes a
+      // SevereServiceError and aborts before wdio spawns workers.
+      stopLogCapture = startRunLogCapture(path.join(__dirname, '.logs'))
       // Preflight BEFORE spawning anything: vite (1420), tauri-webdriver
       // (4444) and the app-side webdriver plugin bridge (4445).
       await assertPortFree(1420, 'Vite dev server')
@@ -462,6 +467,9 @@ export const config = {
     } catch (err) {
       console.error('[e2e-local] download dir cleanup failed:', err)
     }
+    // Why: capture starts before preflight, so stop unconditionally — onComplete
+    // runs even when onPrepare aborts.
+    await stopLogCapture?.()
     if (releaseError !== undefined) {
       throw releaseError
     }
