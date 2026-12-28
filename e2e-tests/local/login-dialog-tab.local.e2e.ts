@@ -16,6 +16,7 @@
 import { expect } from 'chai'
 
 import {
+  dismissThemeOnboardingIfPresent,
   navigateToUrlFetchPage,
   saveScreenshot,
   tauriInvoke,
@@ -56,6 +57,10 @@ describe('local real app: login dialog opens on the login method', () => {
   before(async function () {
     this.timeout(180_000)
     await waitForMainUI()
+    // Why: onPrepare seeds the pre-preset theme user, so the theme
+    // onboarding overlay would block WebDriver clicks in a standalone run
+    // (see .claude/skills/local-e2e/SKILL.md)
+    await dismissThemeOnboardingIfPresent()
   })
 
   it('boots logged out with the seeded manual method', async () => {

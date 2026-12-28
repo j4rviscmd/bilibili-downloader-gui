@@ -7,6 +7,7 @@
 import { expect } from 'chai'
 
 import {
+  dismissThemeOnboardingIfPresent,
   FONT_TRIGGER,
   gotoFontRow,
   readAppliedFont,
@@ -22,6 +23,10 @@ describe('local real app: persisted font family (restart)', () => {
   before(async function () {
     this.timeout(180_000)
     await waitForMainUI()
+    // Why: onPrepare seeds the pre-preset theme user, so the theme
+    // onboarding overlay would block WebDriver clicks in a standalone run
+    // (see .claude/skills/local-e2e/SKILL.md)
+    await dismissThemeOnboardingIfPresent()
   })
 
   it('applies the persisted font family at boot', async () => {

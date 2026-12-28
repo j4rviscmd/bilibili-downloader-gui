@@ -8,6 +8,7 @@
  */
 
 import {
+  dismissThemeOnboardingIfPresent,
   FONT_TRIGGER,
   gotoFontRow,
   readPersistedSettings,
@@ -22,6 +23,10 @@ describe('local real app: persisted font family (record)', () => {
   before(async function () {
     this.timeout(180_000)
     await waitForMainUI()
+    // Why: onPrepare seeds the pre-preset theme user, so the theme
+    // onboarding overlay would block WebDriver clicks in a standalone run
+    // (see .claude/skills/local-e2e/SKILL.md)
+    await dismissThemeOnboardingIfPresent()
   })
 
   it('picks M PLUS 1 and persists it', async () => {

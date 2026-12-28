@@ -28,6 +28,7 @@ import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  dismissThemeOnboardingIfPresent,
   ensureScreenshotDir,
   saveScreenshot,
   setupDownloadEnv,
@@ -385,6 +386,10 @@ describe('local real API: default subtitle mode setting', () => {
     ensureScreenshotDir()
     await browser.maximizeWindow()
     await waitForMainUI()
+    // Why: onPrepare seeds the pre-preset theme user, so the theme
+    // onboarding overlay would block WebDriver clicks in a standalone run
+    // (see .claude/skills/local-e2e/SKILL.md)
+    await dismissThemeOnboardingIfPresent()
     const s = await subtitleSettings()
     originalMode = s.mode
     originalLans = s.lans

@@ -1,4 +1,5 @@
 import {
+  dismissThemeOnboardingIfPresent,
   readPersistedSettings,
   saveScreenshot,
   tauriInvoke,
@@ -14,6 +15,10 @@ describe('local real app: last-opened startup page (record)', () => {
   before(async function () {
     this.timeout(180_000)
     await waitForMainUI()
+    // Why: onPrepare seeds the pre-preset theme user, so the theme
+    // onboarding overlay would block WebDriver clicks in a standalone run
+    // (see .claude/skills/local-e2e/SKILL.md)
+    await dismissThemeOnboardingIfPresent()
   })
 
   it('records the open page and switches the startup page to it', async () => {
