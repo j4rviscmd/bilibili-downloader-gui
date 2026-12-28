@@ -894,22 +894,36 @@ describe('local real API: URL fetch to download', () => {
     // entry, so the loaded video reappears instead of the hero. Close
     // it via the compact bar's x (pushes the bare entry) to reach the
     // video-free hero whose recent list this test exercises.
+    // The route change is a React transition, and the /search DOM stays
+    // mounted (display:none) while another page is active: waitForExist
+    // passes against the hidden copy, and clicking its x before the
+    // transition commits resolves setSearchParams({}) against the OLD
+    // pathname — observed 2026-12-29 as the app snapping back to
+    // /downloads under full-suite load. Wait for the page to be shown.
     const close = await browser.$('[data-testid="clear-url"]')
-    await close.waitForExist({ timeout: 10_000 })
+    await close.waitForDisplayed({ timeout: 15_000 })
     await close.click()
     const recent = await browser.$('[data-recent-urls]')
-    await recent.waitForExist({ timeout: 15_000 })
+    await recent.waitForDisplayed({ timeout: 15_000 })
     const rows = await recent.$$('button[data-url]')
     expect(rows.length, 'recent URL rows (CM + subtitle video)').to.be.at.least(
       2,
     )
-    const cmRow = await browser.$(
-      '[data-recent-urls] button[data-url*="BV1FV411d7u7"]',
+    const cmRow = '[data-recent-urls] button[data-url*="BV1FV411d7u7"]'
+    await browser.waitUntil(
+      async () => {
+        if ((await browser.$$(S.DATA_PART_LIST)).length > 0) return true
+        await browser.execute((sel: string) => {
+          ;(document.querySelector(sel) as HTMLElement | null)?.click()
+        }, cmRow)
+        return false
+      },
+      {
+        timeout: 30_000,
+        interval: 500,
+        timeoutMsg: `refetch from the recent list (${cmRow}) never showed ${S.DATA_PART_LIST}`,
+      },
     )
-    await cmRow.waitForExist({ timeout: 10_000 })
-    await cmRow.click()
-    const list = await browser.$(S.DATA_PART_LIST)
-    await list.waitForExist({ timeout: 30_000 })
     await saveScreenshot('local', '10-refetch')
   })
 

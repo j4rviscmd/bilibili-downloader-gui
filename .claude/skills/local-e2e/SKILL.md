@@ -51,6 +51,46 @@ local/<name>.local.e2e.ts` from the repo root.
   spec alone fails on its premise. Run the pair in order or use
   `npm run test:local`.
 
+## Route changes are transitions
+
+`navigate()` / `setSearchParams()` in the declarative router commit through
+`React.startTransition`, so the location changes a few frames LATER than the
+click — under full-suite load that window grows past 40 ms. Two failure
+shapes seen 2026-12-29:
+
+- `browser.getUrl()` right after the click still reports the old route
+  (`expect(getUrl()).to.include('/search?url=')` failed while the app was
+  mid-transition). Poll with
+  `browser.waitUntil(async () => (await getUrl()).includes(...))` — the
+  promise needs awaiting — instead of asserting once.
+- The destination page's DOM is mounted even while hidden (display:none),
+  so `waitForExist` passes against the hidden copy. Acting on it before the
+  transition commits resolves `setSearchParams({})` against the OLD pathname
+  (`/downloads`), pushing the app back to the page it just left — the × close
+  after a sidebar "URL取得" click snapped the app to `/downloads`. After any
+  click that changes the route, wait for the destination page to be shown
+  (`waitForDisplayed` on one of its elements) before interacting; a
+  `getUrl()` wait only proves the URL changed, so use it for URL assertions,
+  not as readiness proof.
+
+The `afterTest` hook prints `[e2e-local] failure url: <webview url>` and
+saves `e2e-tests/screenshots/failures/<spec>-<test>.png`; check which route
+the app ended on before suspecting the page logic.
+
+## Dialogs and settings patches
+
+- Native dialogs cannot be driven over WebDriver: answer the dialog plugin's
+  commands at the IPC transport with `stubFileDialogs(openPath, savePath)`
+  from `helpers/app.helpers.ts` (overrides `window.fetch` for the whole
+  session, so call it once in the spec's `before`; `open` returns the given
+  path and `save` the given path). Used by `delogo.local.e2e.ts` and
+  `subtitle-export.local.e2e.ts`.
+- `setupDownloadEnv()` patches `dlOutputPath` in the backend settings file,
+  not in the running app's store. A page that reads
+  `settings.dlOutputPath` from the store keeps the old value until its own
+  settings re-read; either pick the E2E folder through the page's folder
+  picker (the dialog stub returns it) or wait for a settings refresh.
+
 ## Selectors
 
 - Structural selectors only (`data-testid`, ids, `data-status`). The run

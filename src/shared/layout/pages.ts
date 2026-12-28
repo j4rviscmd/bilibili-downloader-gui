@@ -17,12 +17,14 @@ import { ResolutionContent } from '@/pages/resolution'
 import { RotationContent } from '@/pages/rotation'
 import { SearchContent } from '@/pages/search'
 import { SettingsContent } from '@/pages/settings'
+import { SubtitleExportContent } from '@/pages/subtitle-export'
 import { TrimContent } from '@/pages/trim'
 import { VideoSearchContent } from '@/pages/video-search'
 import { WatchHistoryContent } from '@/pages/watch-history'
 import type { LucideIcon } from 'lucide-react'
 import {
   Archive,
+  Captions,
   Combine,
   Download as DownloadIcon,
   Eraser,
@@ -191,6 +193,14 @@ export const PAGE_DEFS: readonly PageDef[] = [
     icon: Eraser,
     groupId: 'tool',
     testId: 'nav-delogo',
+  },
+  {
+    routes: [{ path: '/subtitle-export', Component: SubtitleExportContent }],
+    labelKey: 'nav.subtitleExport',
+    ariaKey: 'nav.aria.subtitleExport',
+    icon: Captions,
+    groupId: 'tool',
+    testId: 'nav-subtitle-export',
   },
   {
     routes: [{ path: '/settings', Component: SettingsContent }],

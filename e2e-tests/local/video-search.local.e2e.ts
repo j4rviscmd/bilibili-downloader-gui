@@ -113,34 +113,47 @@ async function waitForDisplayedCards(
  * re-renders. Structure: card button = each li's FIRST button (the
  * sibling preview button is second); the m:ss/h:mm:ss chip is the only
  * span inside the thumbnail box (button > span > span).
+ *
+ * Polls until the click lands: the visible grid can be missing for a
+ * moment (results still loading, or a re-run of the keyword swapping the
+ * cards back to the skeleton), so a first miss retries instead of
+ * failing the test (observed 2026-12-29 under full-suite load).
  */
-async function openShortResultCard(): Promise<string> {
-  return browser.execute((maxSeconds: number) => {
-    const grid = [
-      ...document.querySelectorAll<HTMLElement>(
-        '[data-testid="video-card-grid"]',
-      ),
-    ].find((g) => g.offsetParent !== null)
-    if (!grid) throw new Error('no visible card grid')
-    const cardBtns = [
-      ...grid.querySelectorAll<HTMLElement>('li > button:first-of-type'),
-    ]
-    if (!cardBtns.length) throw new Error('no result cards')
-    const seconds = (btn: HTMLElement): number | null => {
-      const chip = btn.querySelector(':scope > span > span')
-      const parts = (chip?.textContent ?? '').trim().split(':').map(Number)
-      if (parts.some((v) => Number.isNaN(v))) return null
-      return parts.reduce((acc, v) => acc * 60 + v, 0)
-    }
-    const pick =
-      cardBtns.find((btn) => {
-        const s = seconds(btn)
-        return s !== null && s <= maxSeconds
-      }) ?? cardBtns[0]
-    const title = pick.getAttribute('aria-label') ?? ''
-    pick.click()
-    return title
-  }, MAX_PICK_SECONDS)
+async function openShortResultCard(timeout = 30_000): Promise<string> {
+  let title: string | null = null
+  await browser.waitUntil(
+    async () => {
+      title = await browser.execute((maxSeconds: number): string | null => {
+        const grid = [
+          ...document.querySelectorAll<HTMLElement>(
+            '[data-testid="video-card-grid"]',
+          ),
+        ].find((g) => g.offsetParent !== null)
+        if (!grid) return null
+        const cardBtns = [
+          ...grid.querySelectorAll<HTMLElement>('li > button:first-of-type'),
+        ]
+        if (!cardBtns.length) return null
+        const seconds = (btn: HTMLElement): number | null => {
+          const chip = btn.querySelector(':scope > span > span')
+          const parts = (chip?.textContent ?? '').trim().split(':').map(Number)
+          if (parts.some((v) => Number.isNaN(v))) return null
+          return parts.reduce((acc, v) => acc * 60 + v, 0)
+        }
+        const pick =
+          cardBtns.find((btn) => {
+            const s = seconds(btn)
+            return s !== null && s <= maxSeconds
+          }) ?? cardBtns[0]
+        const picked = pick.getAttribute('aria-label') ?? ''
+        pick.click()
+        return picked
+      }, MAX_PICK_SECONDS)
+      return title !== null
+    },
+    { timeout, interval: 500, timeoutMsg: 'no visible result cards to open' },
+  )
+  return title ?? ''
 }
 
 /**
@@ -351,7 +364,12 @@ describe('local real API: keyword search to download', () => {
 
     // Note: a search card opens the SAME /search?url= download-setup route
     // as manual URL entry (url-download.local.e2e.ts asserts the same URL).
-    expect(await browser.getUrl()).to.include('/search?url=')
+    // The route change is a React transition: getUrl() right after the
+    // click still reports /video-search under load, so poll for it.
+    await browser.waitUntil(
+      async () => (await browser.getUrl()).includes('/search?url='),
+      { timeout: 15_000, timeoutMsg: 'expected navigation to /search?url=' },
+    )
     const list = await browser.$(S.DATA_PART_LIST)
     await list.waitForExist({ timeout: 30_000 })
     const cards = await browser.$$('[data-part-list] [data-part-index]')

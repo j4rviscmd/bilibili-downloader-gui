@@ -371,3 +371,47 @@ export const APPBAR_USER_COPY = '[data-testid="appbar-user-copy"]'
 export const LOGIN_TAB_FIREFOX = '[data-testid="login-tab-firefox"]'
 export const LOGIN_TAB_QR = '[data-testid="login-tab-qr"]'
 export const LOGIN_TAB_MANUAL = '[data-testid="login-tab-manual"]'
+
+// -- Subtitle Export --
+
+/** Sidebar navigation button for the subtitle export page (same
+ * i18n-proof testid rationale as NAV_SEARCH). */
+export const NAV_SUBTITLE_EXPORT = '[data-testid="nav-subtitle-export"]'
+
+export const SUBTITLE_EXPORT_URL = '[data-testid="subtitle-export-url"]'
+
+/** Loads the video and every part's subtitle lists. */
+export const SUBTITLE_EXPORT_LOAD = '[data-testid="subtitle-export-load"]'
+
+/** Part checkbox of the subtitle export page, per part cid. */
+export const SUBTITLE_EXPORT_PART = (cid: number) =>
+  `[data-testid="subtitle-export-part-${cid}"]`
+
+/** Language checkbox under a part, per part cid and language code. */
+export const SUBTITLE_EXPORT_LANGUAGE = (cid: number, lan: string) =>
+  `[data-testid="subtitle-export-lan-${cid}-${lan}"]`
+
+/** Clears the loaded video, the selection and the results. */
+export const SUBTITLE_EXPORT_CLEAR = '[data-testid="subtitle-export-clear"]'
+
+/** Output folder picker (the shared OutputDirPicker inside this page). */
+export const SUBTITLE_EXPORT_PICK_DIR =
+  '[data-testid="subtitle-export-output-dir"] [data-testid="batch-output-dir-button"]'
+
+/** Present once every part's subtitle list finished loading. */
+export const SUBTITLE_EXPORT_PARTS_READY =
+  '[data-testid="subtitle-export-parts"][data-loading="false"]'
+
+/** Primary action: writes one SRT per selected (part, language). */
+export const SUBTITLE_EXPORT_SAVE = '[data-testid="subtitle-export-save"]'
+
+/** Reveals the first saved file in the OS file manager. */
+export const SUBTITLE_EXPORT_REVEAL = '[data-testid="subtitle-export-reveal"]'
+
+/** Per-language result badge of a successfully written file. */
+export const SUBTITLE_EXPORT_RESULT_SAVED =
+  '[data-testid^="subtitle-export-result-"][data-status="saved"]'
+
+/** Per-language result badge of a failed file. */
+export const SUBTITLE_EXPORT_RESULT_FAILED =
+  '[data-testid^="subtitle-export-result-"][data-status="failed"]'

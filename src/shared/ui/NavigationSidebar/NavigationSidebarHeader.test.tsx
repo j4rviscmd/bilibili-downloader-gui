@@ -121,6 +121,7 @@ describe('NavigationSidebarHeader', () => {
       'nav.rotation',
       'nav.gif',
       'nav.delogo',
+      'nav.subtitleExport',
     ]
     for (const label of labels) {
       expect(screen.getByText(label)).toBeInTheDocument()
@@ -148,6 +149,7 @@ describe('NavigationSidebarHeader', () => {
           '/rotation',
           '/gif',
           '/delogo',
+          '/subtitle-export',
         ],
       }),
     )
