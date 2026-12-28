@@ -25,7 +25,7 @@ use tauri::{AppHandle, Manager, Theme, WebviewUrl, WebviewWindowBuilder};
 // Local E2E background mode: raw SW_SHOWNOACTIVATE show in reveal_without_focus
 // (same 0.62 crate copy tauri itself compiles).
 #[cfg(target_os = "windows")]
-use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE};
 
 const WINDOW_STATE_FILE: &str = "window-state.json";
 const DEFAULT_WIDTH: f64 = 980.0;
@@ -218,8 +218,10 @@ fn reveal_without_focus(window: &tauri::WebviewWindow) -> Result<(), String> {
         // steals keyboard focus on every call. SW_SHOWNOACTIVATE
         // displays the window (still required: a hidden webview
         // gets throttled) in its saved/maximized placement without
-        // activating it. Bypassing tao's VISIBLE flag is safe:
-        // tao's is_visible() reads IsWindowVisible live.
+        // activating it. Bypassing tao's VISIBLE flag is safe for
+        // visibility reads: tao's is_visible() reads IsWindowVisible
+        // live. It is NOT safe for hide(): tao's set_visible only acts
+        // on a flag diff, so hide-to-tray re-checks and calls hide_raw.
         let hwnd = window.hwnd().map_err(|e| format!("{e}"))?;
         unsafe {
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -232,6 +234,16 @@ fn reveal_without_focus(window: &tauri::WebviewWindow) -> Result<(), String> {
         // setup) means the app can never become active, so plain show()
         // cannot take keyboard/menu-bar focus from the foreground app.
         window.show().map_err(|e| format!("{e}"))
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[cfg_attr(coverage, coverage(off))]
+pub(crate) fn hide_raw(window: &tauri::Window) {
+    if let Ok(hwnd) = window.hwnd() {
+        unsafe {
+            let _ = ShowWindow(hwnd, SW_HIDE);
+        }
     }
 }
 

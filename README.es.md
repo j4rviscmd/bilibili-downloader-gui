@@ -103,7 +103,9 @@ Extrae el ZIP completo antes de ejecutar el programa. Ambas ediciones requieren 
 - **Concatenar** - Fusiona varios archivos MP4 en uno (recodificación automática si los códecs no coinciden)
 - **Extracción de audio** - Extrae audio de MP4 local a MP3/M4A con presets de bitrate
 - **Generador de GIF / WebM** - Convierte un clip MP4 local en un GIF animado (256 colores) o un WebM silencioso con presets de ancho/FPS
+- **Eliminación de logotipos y marcas de agua** - Borra logotipos de posición fija de videos MP4 locales dibujando uno o varios recuadros sobre un fotograma capturado (deshacer/rehacer; el video se recodifica)
 - **Rotar** - Rota videos MP4 locales 90/180/270 grados (solo metadatos y rápido, o recodificación precisa)
+- **Conversor de resolución** - Reduce videos MP4 locales a una altura preestablecida o personalizada (el ancho sigue la proporción; el video se recodifica y el audio se copia tal cual)
 
 ### Integración con Bilibili
 

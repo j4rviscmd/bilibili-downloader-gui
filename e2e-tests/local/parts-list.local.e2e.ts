@@ -16,8 +16,8 @@
 import { expect } from 'chai'
 
 import {
+  pressSelectAllChord,
   saveScreenshot,
-  SELECT_ALL_MODIFIER,
   submitVideoUrl,
   waitForMainUI,
 } from '../helpers/app.helpers'
@@ -213,7 +213,7 @@ describe('local real app: virtualized parts list', () => {
     await waitForPart(0)
 
     // Every part starts selected, so the first chord clears them all…
-    await browser.keys([SELECT_ALL_MODIFIER, 'a'])
+    await pressSelectAllChord()
     await scrollPartListTo('bottom')
     await waitForPart(40)
     await browser.waitUntil(async () => !(await partChecked(40)), {
@@ -222,7 +222,7 @@ describe('local real app: virtualized parts list', () => {
     })
 
     // …and the second chord selects every part again.
-    await browser.keys([SELECT_ALL_MODIFIER, 'a'])
+    await pressSelectAllChord()
     await browser.waitUntil(async () => partChecked(40), {
       timeout: 15_000,
       timeoutMsg: 'select-all did not reach the last part',

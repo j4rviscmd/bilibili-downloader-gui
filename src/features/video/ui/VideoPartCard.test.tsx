@@ -12,7 +12,15 @@ import {
   type PartQueueStatus,
 } from '@/features/video/hooks/usePartDownloadStatus'
 import { setBatchSettings, setInput } from '@/features/video/model/inputSlice'
-import type { Input, PartInput, Video } from '@/features/video/types'
+import { resetVideo, setVideo } from '@/features/video/model/videoSlice'
+import type {
+  AudioQuality,
+  Input,
+  PartInput,
+  SubtitleInfo,
+  Video,
+  VideoQuality,
+} from '@/features/video/types'
 import { TooltipProvider } from '@/shared/animate-ui/radix/tooltip'
 import { toast } from '@/shared/ui/toast'
 import {
@@ -171,6 +179,7 @@ function setup({
   onThumbnailClick = vi.fn(),
   page = 1,
 }: SetupOptions = {}) {
+  store.dispatch(setVideo(videoFixture ?? video))
   store.dispatch(
     setInput({
       url: '',
@@ -195,6 +204,40 @@ function setup({
       />
     </TooltipProvider>,
   )
+}
+
+/** Replaces the displayed video and its part 1 with another video's — the
+ * load path's setVideo + setInput — while a fetch is still in flight. */
+function loadOtherVideo() {
+  act(() => {
+    store.dispatch(setVideo(otherVideo))
+    store.dispatch(
+      setInput({
+        url: '',
+        partInputs: [
+          createPartInput({
+            cid: 222,
+            videoQualities: [{ id: 80, quality: '1080p' }],
+            audioQualities: [],
+            subtitles: [
+              {
+                lan: 'zh',
+                lanDoc: 'Chinese',
+                subtitleUrl: 'https://s.bcc',
+                isAi: false,
+              },
+            ],
+          }),
+        ],
+        pendingDownload: null,
+        batchSettings: {
+          videoQuality: null,
+          audioQuality: null,
+          subtitle: null,
+        },
+      } satisfies Input),
+    )
+  })
 }
 
 // --- Video fixtures for the extended tests below -----------------------------
@@ -258,10 +301,18 @@ const twoPartVideo: Video = {
   ],
 }
 
+/** Another video: one part, a different bvid and cid for page 1. */
+const otherVideo: Video = {
+  ...video,
+  bvid: 'BV1other000',
+  parts: [{ ...video.parts[0]!, cid: 222 }],
+}
+
 describe('VideoPartCard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     resetQueue()
+    store.dispatch(resetVideo())
   })
 
   it('renders the page badge, default title and duration overlay', () => {
@@ -1185,6 +1236,91 @@ describe('VideoPartCard', () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
+  it('drops fetch results that land after another video was loaded', async () => {
+    // A slow part (no subtitles: 3 attempts) must not overwrite the
+    // same-numbered part of the video loaded meanwhile. Manual deferred:
+    // tsconfig lib < es2024 has no Promise.withResolvers.
+    let resolveQualities!: (
+      v: [VideoQuality[], AudioQuality[], boolean],
+    ) => void
+    let resolveSubtitles!: (v: SubtitleInfo[]) => void
+    vi.mocked(fetchPartQualities).mockReturnValue(
+      new Promise((resolve) => {
+        resolveQualities = resolve
+      }),
+    )
+    vi.mocked(fetchSubtitlesForPart).mockReturnValue(
+      new Promise((resolve) => {
+        resolveSubtitles = resolve
+      }),
+    )
+    const { user } = setup()
+    await user.click(screen.getByRole('button', { name: /video.options/ }))
+
+    loadOtherVideo()
+    await act(async () => {
+      resolveQualities([[], [], false])
+      resolveSubtitles([])
+    })
+
+    const part = store.getState().input.partInputs[0]!
+    expect(part.videoQualities).toEqual([{ id: 80, quality: '1080p' }])
+    expect(part.subtitles).toHaveLength(1)
+  })
+
+  it('drops fetch failures that land after another video was loaded', async () => {
+    let rejectSubtitles!: (e: Error) => void
+    vi.mocked(fetchPartQualities).mockResolvedValue([[], [], false])
+    vi.mocked(fetchSubtitlesForPart).mockReturnValue(
+      new Promise((_, reject) => {
+        rejectSubtitles = reject
+      }),
+    )
+    const { user } = setup()
+    await user.click(screen.getByRole('button', { name: /video.options/ }))
+
+    loadOtherVideo()
+    await act(async () => {
+      rejectSubtitles(new Error('ERR::SUBTITLE_LOGIN_REQUIRED'))
+    })
+
+    expect(store.getState().input.partInputs[0]!.subtitles).toHaveLength(1)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('drops a failure that goes stale while the session refresh is awaited', async () => {
+    // ERR::UNAUTHORIZED awaits the cookie refresh before the failure is
+    // written back, so the part may have been replaced by then.
+    let finishRefresh!: (v: unknown) => void
+    mockInvoke.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRefresh = resolve
+        }),
+    )
+    store.dispatch(setUser(userState(true)))
+    try {
+      vi.mocked(fetchPartQualities).mockResolvedValue([[], [], false])
+      vi.mocked(fetchSubtitlesForPart).mockRejectedValue(
+        new Error('ERR::UNAUTHORIZED'),
+      )
+      const { user } = setup()
+      await user.click(screen.getByRole('button', { name: /video.options/ }))
+      await vi.waitFor(() =>
+        expect(mockInvoke).toHaveBeenCalledWith('refresh_cookie'),
+      )
+
+      loadOtherVideo()
+      await act(async () => {
+        finishRefresh({})
+      })
+
+      expect(store.getState().input.partInputs[0]!.subtitles).toHaveLength(1)
+    } finally {
+      store.dispatch(setUser(userState(false)))
+    }
+  })
+
   it('scrolls the card into view after opening the accordion', async () => {
     vi.mocked(fetchPartQualities).mockResolvedValue([
       [{ id: 80, quality: '1080p' }],
@@ -1194,6 +1330,7 @@ describe('VideoPartCard', () => {
     vi.mocked(fetchSubtitlesForPart).mockResolvedValue([])
     const scrollTo = vi.fn()
     Element.prototype.scrollTo = scrollTo
+    store.dispatch(setVideo(video))
     store.dispatch(
       setInput({
         url: '',

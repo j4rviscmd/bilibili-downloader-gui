@@ -181,6 +181,16 @@ function QualitiesFetchErrorWarning({
   )
 }
 
+// Why: a fetch can resolve after another video loads; partInputs slots are
+// keyed by part index, so a stale result must not overwrite the new video's
+// same-numbered part (VideoPartCard.test.tsx stale-fetch cases).
+const isDisplayedPart = (bvid: string, partIndex: number, cid: number) => {
+  const state = store.getState()
+  return (
+    state.video.bvid === bvid && state.input.partInputs[partIndex]?.cid === cid
+  )
+}
+
 /**
  * Video part configuration card component.
  *
@@ -463,6 +473,8 @@ const VideoPartCard = memo(function VideoPartCard({
    */
   const doFetchQualities = useCallback(
     async (partIndex: number, isBangumi: boolean, epId: number | undefined) => {
+      const isStale = () =>
+        !isDisplayedPart(video.bvid, partIndex, videoPart.cid)
       try {
         // Regular videos: [vq, aq, audioAbsent]; bangumi: [vq, aq, isPreview]
         // (bangumi manifests always carry audio when downloadable).
@@ -470,6 +482,7 @@ const VideoPartCard = memo(function VideoPartCard({
           isBangumi && epId
             ? await fetchBangumiPartQualities(epId, videoPart.cid)
             : await fetchPartQualities(video.bvid, videoPart.cid)
+        if (isStale()) return
         store.dispatch(
           setPartQualities({
             index: partIndex,
@@ -481,7 +494,12 @@ const VideoPartCard = memo(function VideoPartCard({
           }),
         )
       } catch (e) {
+        if (isStale()) return
         const message = await interceptInvokeError(store, e)
+        // Why: interceptInvokeError awaits the cookie refresh on
+        // ERR::UNAUTHORIZED, so the displayed video can change during the
+        // await before this failure is dispatched (VideoPartCard.test.tsx).
+        if (isStale()) return
         if (message) {
           logger.error('Failed to fetch qualities', message)
         }
@@ -507,16 +525,24 @@ const VideoPartCard = memo(function VideoPartCard({
    */
   const doFetchSubtitles = useCallback(
     async (partIndex: number) => {
+      const isStale = () =>
+        !isDisplayedPart(video.bvid, partIndex, videoPart.cid)
       try {
         const fetchedSubtitles = await fetchSubtitlesForPart(
           video.bvid,
           videoPart.cid,
         )
+        if (isStale()) return
         store.dispatch(
           setPartSubtitles({ index: partIndex, subtitles: fetchedSubtitles }),
         )
       } catch (e) {
+        if (isStale()) return
         const message = await interceptInvokeError(store, e)
+        // Why: interceptInvokeError awaits the cookie refresh on
+        // ERR::UNAUTHORIZED, so the displayed video can change during the
+        // await before this failure is dispatched (VideoPartCard.test.tsx).
+        if (isStale()) return
         if (message) {
           logger.error('Failed to fetch subtitles', message)
           // ERR::* codes map to localized messages; unknown raw errors

@@ -4,6 +4,11 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [react()],
+  // Why: Vite resolves tsconfig per transformed file; without this override,
+  // docs/*.ts imported by scripts/docs-*.test.ts pick up docs/tsconfig.json,
+  // whose "astro/tsconfigs/strict" extend requires docs/node_modules. Pointing
+  // at the app config keeps the CI test job free of docs deps.
+  tsconfig: './tsconfig.app.json',
   test: {
     environment: 'happy-dom',
     // Why: the font picker injects Google Fonts <link> stylesheets that

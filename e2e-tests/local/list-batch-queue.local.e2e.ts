@@ -18,8 +18,9 @@
 import { expect } from 'chai'
 
 import {
+  clickVisible,
+  pressSelectAllChord,
   saveScreenshot,
-  SELECT_ALL_MODIFIER,
   setupDownloadEnv,
   tauriInvoke,
   teardownDownloadEnv,
@@ -36,29 +37,6 @@ async function visibleCount(selector: string): Promise<number> {
         (el) => el.getClientRects().length > 0,
       ).length,
     selector,
-  )
-}
-
-/**
- * Clicks the first visible, enabled element matching `selector`, retrying
- * until the click lands (the element may not exist or be disabled yet).
- */
-async function clickVisible(selector: string): Promise<void> {
-  await browser.waitUntil(
-    async () =>
-      browser.execute((sel) => {
-        const el = Array.from(document.querySelectorAll(sel)).find(
-          (node) => node.getClientRects().length > 0,
-        )
-        if (!el) return false
-        if (el instanceof HTMLButtonElement && el.disabled) return false
-        ;(el as HTMLElement).click()
-        return true
-      }, selector),
-    {
-      timeout: 15_000,
-      timeoutMsg: `no visible, enabled ${selector}`,
-    },
   )
 }
 
@@ -261,7 +239,7 @@ describe('local real API: list-page batch queueing', () => {
       { timeout: 30_000, timeoutMsg: 'no selectable favorite rows' },
     )
 
-    await browser.keys([SELECT_ALL_MODIFIER, 'a'])
+    await pressSelectAllChord()
     await browser.waitUntil(
       async () => (await visibleCount(S.BATCH_BAR)) === 1,
       { timeout: 10_000, timeoutMsg: 'select-all never opened the batch bar' },
@@ -276,7 +254,7 @@ describe('local real API: list-page batch queueing', () => {
     expect(allChecked).to.equal(true)
     await saveScreenshot('list-batch-queue', 'favorites-select-all-shortcut')
 
-    await browser.keys([SELECT_ALL_MODIFIER, 'a'])
+    await pressSelectAllChord()
     await browser.waitUntil(
       async () => (await visibleCount(S.BATCH_BAR)) === 0,
       { timeout: 10_000, timeoutMsg: 'select-all never cleared the selection' },

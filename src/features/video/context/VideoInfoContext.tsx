@@ -440,9 +440,8 @@ export function VideoInfoProvider({ children }: VideoInfoProviderProps) {
    * drains sessions FIFO — searching/downloading stays possible while
    * earlier sessions run, and this enqueue lands at the queue's tail.
    *
-   * Parts whose `videoId`+`cid` are already active
-   * (pending/running/cancelling) are auto-excluded; when at least one was
-   * excluded, a toast reports the skipped count.
+   * Every enqueue toasts the added part count, matching the playlist and
+   * list-page batch entry points.
    */
   const download = useCallback(async () => {
     if (!isForm1Valid || !isForm2ValidAll) return
@@ -478,6 +477,8 @@ export function VideoInfoProvider({ children }: VideoInfoProviderProps) {
     store.dispatch(clearResolvedInfo())
 
     store.dispatch(enqueueSession({ videoId, videoTitle: video.title, parts }))
+
+    toast.success(t('batchQueue.added', { count: parts.length }))
 
     // Selection's job ends at enqueue: leave the checkboxes on and the
     // NEXT Download click would re-include the already-queued/running

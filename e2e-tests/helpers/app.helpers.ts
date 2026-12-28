@@ -125,6 +125,40 @@ export async function dismissThemeOnboardingIfPresent(): Promise<void> {
   )
 }
 
+// Why: an element reference taken before the history push goes stale: the URL
+// changes synchronously with the push, but the AppBar Back button enables only
+// when HistoryRouter applies the location update inside React.startTransition,
+// and HistoryNavButton swaps its DOM node at that commit. tauri-plugin-webdriver
+// then clicks the stale node via el.click(), which throws, but WebView2
+// ExecuteScript surfaces the exception as null on Windows, so the command
+// reports success — a silent no-op. Waiting for the enabled element and
+// searching + clicking inside one browser.execute avoids both problems
+// (issue #1088).
+// Note: prefer this over browser.$(...).click() for controls that appear or
+// enable only after a router transition (e.g. S.APPBAR_BACK).
+/**
+ * Clicks the first visible, enabled element matching `selector`, retrying
+ * until the click lands (the element may not exist or be disabled yet).
+ */
+export async function clickVisible(selector: string): Promise<void> {
+  await browser.waitUntil(
+    async () =>
+      browser.execute((sel) => {
+        const el = Array.from(document.querySelectorAll(sel)).find(
+          (node) => node.getClientRects().length > 0,
+        )
+        if (!el) return false
+        if (el instanceof HTMLButtonElement && el.disabled) return false
+        ;(el as HTMLElement).click()
+        return true
+      }, selector),
+    {
+      timeout: 15_000,
+      timeoutMsg: `no visible, enabled ${selector}`,
+    },
+  )
+}
+
 /**
  * Wait for the URL input field to be visible and
  * interactable.
@@ -159,13 +193,23 @@ export async function navigateToUrlFetchPage(): Promise<void> {
 }
 
 /**
- * Fills the URL input (assumes the URL page is on screen) and
- * blur-submits (the form fetches on blur — WKWebView's WebDriver does
- * not propagate focus changes, hence the explicit blur via JS), then
- * waits for the part list to render. Shared by the CI fixture specs
- * and the local-real specs (different URLs).
+ * Closes an already loaded video (its part list stays mounted during a
+ * same-video refetch, so the existence wait below would pass on the
+ * previous video's parts), fills the URL input (assumes the URL page is
+ * on screen) and blur-submits (the form fetches on blur — WKWebView's
+ * WebDriver does not propagate focus changes, hence the explicit blur
+ * via JS), then waits for the part list to render. Shared by the CI
+ * fixture specs and the local-real specs (different URLs).
  */
 export async function submitVideoUrl(url: string): Promise<void> {
+  const partList = await browser.$(S.DATA_PART_LIST)
+  const closed = await browser.execute((selector: string) => {
+    const button = document.querySelector(selector)
+    if (!(button instanceof HTMLElement)) return false
+    button.click()
+    return true
+  }, S.CLEAR_URL)
+  if (closed) await partList.waitForExist({ reverse: true, timeout: 10_000 })
   const input = await browser.$(S.URL_INPUT)
   await input.click()
   await input.setValue(url)
@@ -173,7 +217,6 @@ export async function submitVideoUrl(url: string): Promise<void> {
     const el = document.activeElement
     if (el instanceof HTMLElement) el.blur()
   })
-  const partList = await browser.$(S.DATA_PART_LIST)
   await partList.waitForExist({ timeout: 30_000 })
 }
 
@@ -190,9 +233,26 @@ export async function loadFixtureVideo(): Promise<void> {
   await submitVideoUrl(FIXTURE_VIDEO_URL)
 }
 
-/** Platform-native select-all modifier for WebdriverIO `browser.keys`. */
-export const SELECT_ALL_MODIFIER =
+/** Platform-native primary modifier (⌘/Ctrl) for WebdriverIO `browser.keys`. */
+export const PRIMARY_MODIFIER =
   process.platform === 'darwin' ? 'Meta' : 'Control'
+
+// Why: blur + clear-selection are part of the chord, not ceremony — the
+// app's select-all handlers bail on an editable target or an existing text
+// selection (the window.getSelection() guards in
+// src/shared/hooks/useListSelection.ts and
+// src/pages/search/BatchSettingsBar.tsx, kept so users can still select and
+// copy text), and a WebDriver-injected chord natively selects the page
+// anyway, so a leftover selection would make those guards swallow the next
+// chord.
+export async function pressSelectAllChord(): Promise<void> {
+  await browser.execute(() => {
+    const el = document.activeElement
+    if (el instanceof HTMLElement) el.blur()
+    window.getSelection()?.removeAllRanges()
+  })
+  await browser.keys([PRIMARY_MODIFIER, 'a'])
+}
 
 /** Fixed, visible E2E download dir; wiped per run (see setupDownloadEnv)
  * and shared with wdio.local.conf.ts's interrupted-run cleanup. */

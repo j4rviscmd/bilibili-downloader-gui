@@ -21,9 +21,12 @@ import { expect } from 'chai'
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import {
+  clickVisible,
   ensureScreenshotDir,
+  readPersistedSettings,
   saveScreenshot,
   setupDownloadEnv,
   submitVideoUrl,
@@ -40,8 +43,10 @@ const CM_VIDEO_URL = 'https://www.bilibili.com/video/BV1FV411d7u7'
 /** Real video with CC subtitles (soft/hard subtitle tests). */
 const SUBTITLE_VIDEO_URL = 'https://www.bilibili.com/video/BV1Ng4D6XE1Q'
 
-/** Real b23.tv short link (resolves to the subtitle video above). */
-const SHORT_VIDEO_URL = 'https://b23.tv/D6XE1Q'
+/** Real b23.tv short link (resolves to the CM video above). */
+// Why: BV-form short URL — generic b23.tv/<code> links stop returning
+// redirects when expanded twice within ~1s (PR #1076).
+const SHORT_VIDEO_URL = 'https://b23.tv/BV1FV411d7u7'
 
 /** Real bangumi episode URL (dispatches to the bangumi info API). */
 const BANGUMI_URL = 'https://www.bilibili.com/bangumi/play/ep742222'
@@ -484,7 +489,39 @@ describe('local real API: URL fetch to download', () => {
   // -- Phase 2: real download pipeline (playurl → CDN → ffmpeg merge) --
 
   it('enqueues all three parts and navigates to the queue', async () => {
+    const settings = await readPersistedSettings()
+    const lang =
+      typeof settings.language === 'string' ? settings.language : 'en'
+    const locale = JSON.parse(
+      fs.readFileSync(
+        path.resolve(
+          path.dirname(fileURLToPath(import.meta.url)),
+          '../../src/i18n/locales',
+          `${lang}.json`,
+        ),
+        'utf8',
+      ),
+    ) as { batchQueue: { added: string } }
+    const expectedToast = locale.batchQueue.added.replaceAll('{{count}}', '3')
+
+    await browser.waitUntil(
+      async () => (await browser.$$(S.TOAST)).length === 0,
+      { timeout: 15_000, timeoutMsg: 'earlier toasts never auto-closed' },
+    )
     await clickDownloadDock()
+    await browser.waitUntil(
+      async () => {
+        const toasts = await browser.$$(S.TOAST)
+        for (const toast of toasts) {
+          if ((await toast.getText()).trim() === expectedToast) return true
+        }
+        return false
+      },
+      {
+        timeout: 10_000,
+        timeoutMsg: `expected a queue-added toast matching "${expectedToast}"`,
+      },
+    )
 
     const bar = await browser.$(S.QUEUE_BOTTOM_BAR)
     await bar.waitForExist({ timeout: 15_000 })
@@ -707,12 +744,42 @@ describe('local real API: URL fetch to download', () => {
     await saveScreenshot('local', '09b-bangumi')
   })
 
-  it('loads the season list via an ss URL', async () => {
-    await loadRealVideo(BANGUMI_SEASON_URL)
-    const cards = await browser.$$('[data-part-list] [data-part-index]')
-    expect(cards.length, 'episode cards via ss URL').to.be.at.least(1)
-    const text = await cards[0].getText()
-    expect(text.trim(), 'episode card text').to.have.lengthOf.at.least(1)
+  it('rejects a bangumi season (ss) URL with a format error', async () => {
+    // The URL forms accept /bangumi/play/ep<N> only; a season (ss) link
+    // ends on the URL validation error and never loads a parts list.
+    const btn = await browser.$('[data-testid="nav-search"]')
+    await btn.waitForExist({ timeout: 15_000 })
+    await btn.click()
+    // Why: the previous ep test left its parts list mounted; close it so
+    // the absent-parts-list assertion below reflects the ss rejection.
+    const close = await browser.$('[data-testid="clear-url"]')
+    if (await close.isExisting()) {
+      await close.click()
+      await browser.waitUntil(
+        async () => !(await (await browser.$(S.DATA_PART_LIST)).isExisting()),
+        { timeout: 10_000 },
+      )
+    }
+    const input = await browser.$(S.URL_INPUT)
+    await input.waitForExist({ timeout: 10_000 })
+    await input.click()
+    await input.setValue(BANGUMI_SEASON_URL)
+    // Why: blur submits the form (surfacing the validation error), and
+    // WKWebView's WebDriver does not propagate focus changes, hence the
+    // explicit blur via JS.
+    await browser.execute(() => {
+      const el = document.activeElement
+      if (el instanceof HTMLElement) el.blur()
+    })
+    await (
+      await browser.$('[data-slot="form-message"]')
+    ).waitForExist({
+      timeout: 10_000,
+    })
+    expect(
+      await (await browser.$(S.DATA_PART_LIST)).isExisting(),
+      'parts list after an ss URL',
+    ).to.be.false
     await saveScreenshot('local', '09c-season-url')
   })
 
@@ -859,9 +926,7 @@ describe('local real API: URL fetch to download', () => {
     await list.waitForExist({ timeout: 30_000 })
     expect(await browser.getUrl()).to.include('/search?url=')
 
-    const back = await browser.$('[data-testid="history-back"]')
-    await back.waitForExist({ timeout: 10_000 })
-    await back.click()
+    await clickVisible(S.APPBAR_BACK)
     await browser.waitUntil(
       async () => (await browser.getUrl()).includes('/popular'),
       { timeout: 10_000, timeoutMsg: 'expected back to return to /popular' },
@@ -882,8 +947,7 @@ describe('local real API: URL fetch to download', () => {
     await bar.click()
     await bar.click()
 
-    const back = await browser.$('[data-testid="history-back"]')
-    await back.click()
+    await clickVisible(S.APPBAR_BACK)
     await browser.waitUntil(
       async () => !(await browser.getUrl()).includes('/downloads'),
       {

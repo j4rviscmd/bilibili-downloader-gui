@@ -238,15 +238,15 @@ export const translations: Record<Lang, Record<string, unknown>> = {
           "Download subtitles in up to 15 languages. Choose soft subtitles as separate files or hard-burn them into the video. AI-generated subtitles are also supported.",
         cdn: "Automatically selects the fastest server for you, with automatic retry on network errors. No more waiting on slow downloads.",
         batch:
-          "Download all parts of a multi-part video at once — pick the episodes you want from courses and series.",
+          "Download a whole series or collection at once — paste the link, pick the videos or parts you want, and add them in one go.",
         bangumi:
           "Download official Bilibili content including anime, dramas, and variety shows.",
         hires:
           "Dolby Atmos and Hi-Res Lossless audio quality support for the best listening experience.\nRequires Bilibili Premium membership.",
         localTools:
-          "Trim — lossless stream copy or re-encode\nConcat — merge multiple MP4 files (auto re-encode on codec mismatch)\nAudio Extract — export audio to MP3/M4A with bitrate presets",
+          "Trim — cut by start and end time\nConcat — merge multiple MP4 files into one\nAudio Extract — export to MP3/M4A\nGIF / WebM Generator — animated GIF or silent WebM clips\nRotate — 90/180/270° turns\nResolution Converter — downscale to a custom height\nLogo Watermark Removal — erase fixed-position logos",
         bilibili:
-          "Browse and download from your favorites and watch history, and auto-expand b23.tv short links.",
+          "Browse your favorites and watch history and queue several videos at once, open collection and series links in a batch screen, and auto-expand b23.tv short links.",
         autoupdate:
           "Built-in updater with signed release verification and release notes.",
         adfree: "No ads, no tracking, completely free.",
@@ -352,7 +352,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
     useCases: {
       title: "使い方の例",
       search: "探すのも保存も、アプリの中で",
-      batch: "アニメも講座も、まとめて保存",
+      batch: "アニメもコレクションも、まとめて保存",
       av: "字幕ごと、音だけでも保存",
       readGuide: "ガイドを読む",
     },
@@ -391,15 +391,15 @@ export const translations: Record<Lang, Record<string, unknown>> = {
           "最大15言語の字幕をダウンロード。字幕別ファイル(soft)または動画埋め込み(hard)を選択可能。AI生成字幕にも対応。",
         cdn: "最も高速なサーバーを自動で選択。ネットワークエラー時は自動でリトライします。遅いダウンロードで待たされるストレスから解放されます。",
         batch:
-          "シリーズや講座など、1本の動画の複数パートをまとめてダウンロード。欲しいエピソードだけ選べます。",
+          "シリーズやコレクションをまとめてダウンロード。リンクを貼るだけで、欲しい動画やパートを選んで一括追加できます。",
         bangumi:
           "Bilibiliの公式コンテンツ(アニメ、ドラマ、バラエティ番組など)をダウンロード。",
         hires:
           "Dolby Atmos、Hi-Res Lossless対応。最高品質の音声で楽しめます。\n利用にはBilibiliプレミアム会員が必要です。",
         localTools:
-          "トリム — ロスレスコピーまたは再エンコードで切り抜き\n結合 — 複数MP4を1つに統合(コーデック不一致時は再エンコード)\n音声抽出 — MP3/M4Aで書き出し、ビットレート選択可能",
+          "トリム — 好きな区間で切り抜き\n結合 — 複数のMP4を1つに統合\n音声抽出 — MP3/M4Aで書き出し\nGIF / WebM生成 — アニメーションGIFや無音WebMを作成\n回転 — 90/180/270度で回転\n解像度変換 — 指定した高さに縮小\nロゴ透かし削除 — 固定位置のロゴを消去",
         bilibili:
-          "お気に入りや視聴履歴の参照とダウンロード、b23.tv短縮URLの自動展開に対応。",
+          "お気に入りや視聴履歴から複数選んでまとめてキューに追加。コレクション・シリーズのリンクは一括画面で開きます。b23.tv短縮URLも自動展開。",
         autoupdate: "署名検証付きのアップデーターとリリースノートを内蔵。",
         adfree: "広告なし、トラッキングなし、完全無料。",
       },
@@ -503,7 +503,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
     useCases: {
       title: "使用场景",
       search: "搜索和保存，都在应用内完成",
-      batch: "番剧和课程，一次全部保存",
+      batch: "番剧和合集，一次全部保存",
       av: "带字幕保存，或只存音频",
       readGuide: "阅读指南",
     },
@@ -541,13 +541,14 @@ export const translations: Record<Lang, Record<string, unknown>> = {
           "支持最多15种语言的字幕下载。可选择软字幕（独立文件）或硬字幕（嵌入视频）。也支持AI生成字幕。",
         cdn: "自动选择最快的下载服务器，网络错误时自动重试。告别漫长的等待。",
         batch:
-          "一次性下载多P视频的各分P——课程、系列等内容，可自由勾选想要的剧集。",
+          "系列或合集一次全部下载。粘贴链接，勾选想要的视频或分P，一次性加入下载队列。",
         bangumi: "下载Bilibili番剧，包括动漫、电视剧和综艺等官方内容。",
         hires:
           "支持 Dolby Atmos 和 Hi-Res Lossless，享受最高品质音频。\n需要Bilibili大会员。",
         localTools:
-          "剪辑 — 无损流复制或重编码\n合并 — 将多个 MP4 合并为一个（编码不匹配时自动重编码）\n提取音频 — 导出为 MP3/M4A，可选比特率",
-        bilibili: "浏览并下载收藏夹和观看历史，并自动展开 b23.tv 短链接。",
+          "剪辑 — 按起止时间裁切\n合并 — 多个 MP4 合并为一个\n提取音频 — 导出为 MP3/M4A\nGIF / WebM 生成 — 生成动画 GIF 或无声 WebM\n旋转 — 90/180/270 度旋转\n分辨率转换 — 缩小到自定义高度\n去除logo水印 — 擦除固定位置的 logo",
+        bilibili:
+          "浏览收藏夹和观看历史，可多选后一次性加入下载队列；粘贴合集或系列链接可打开批量界面；自动展开 b23.tv 短链接。",
         autoupdate: "内置带签名验证的更新器和发布说明。",
         adfree: "无广告、无追踪、完全免费。",
       },
@@ -651,7 +652,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
     useCases: {
       title: "활용 예시",
       search: "검색도 저장도 앱 안에서",
-      batch: "시리즈와 강좌를 한 번에 저장",
+      batch: "시리즈와 모음을 한 번에 저장",
       av: "자막과 함께 또는 오디오만 저장",
       readGuide: "가이드 보기",
     },
@@ -690,15 +691,15 @@ export const translations: Record<Lang, Record<string, unknown>> = {
           "최대 15개 언어 자막을 다운로드하세요. 소프트 자막(별도 파일) 또는 하드 자막(비디오 내장) 선택 가능. AI 생성 자막도 지원합니다.",
         cdn: "가장 빠른 서버를 자동으로 선택하며, 네트워크 오류 시 자동으로 재시도합니다. 느린 다운로드로 기다릴 필요가 없습니다.",
         batch:
-          "시리즈·강좌 등 한 편의 영상에 포함된 여러 파트를 한 번에 다운로드. 원하는 에피소드만 골라 담을 수 있습니다.",
+          "시리즈나 모음을 한 번에 다운로드. 링크를 붙여넣고 원하는 영상이나 파트만 골라 일괄 추가하세요.",
         bangumi:
           "Bilibili 공식 콘텐츠(애니메이션, 드라마, 예능 프로그램 등)를 다운로드하세요.",
         hires:
           "Dolby Atmos, Hi-Res Lossless 지원으로 최고 품질의 음향을 경험하세요.\nBilibili 프리미엄 회원이 필요합니다.",
         localTools:
-          "자르기 — 무손실 스트림 복사 또는 재인코딩\n병합 — 여러 MP4를 하나로 통합(코덱 불일치 시 자동 재인코딩)\n오디오 추출 — MP3/M4A로 내보내기, 비트레이트 선택 가능",
+          "자르기 — 시작·종료 시간으로 자르기\n병합 — 여러 MP4를 하나로 통합\n오디오 추출 — MP3/M4A로 내보내기\nGIF / WebM 생성 — 애니메이션 GIF나 무음 WebM 생성\n회전 — 90/180/270도 회전\n해상도 변환 — 사용자 지정 높이로 축소\n로고 워터마크 제거 — 고정 위치 로고 지우기",
         bilibili:
-          "즐겨찾기와 시청 기록을 탐색하고 다운로드할 수 있으며, b23.tv 단축 URL을 자동으로 확장합니다.",
+          "즐겨찾기와 시청 기록에서 여러 개를 골라 한 번에 대기열에 추가할 수 있고, 모음·시리즈 링크는 일괄 화면으로 열립니다. b23.tv 단축 URL도 자동으로 확장합니다.",
         autoupdate: "서명 검증 업데이터와 릴리스 노트를 내장했습니다.",
         adfree: "광고 없음, 추적 없음, 완전 무료.",
       },
@@ -805,7 +806,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
     useCases: {
       title: "Qué puedes hacer",
       search: "Buscar y guardar sin salir de la app",
-      batch: "Guarda series y cursos de una vez",
+      batch: "Guarda series y colecciones de una vez",
       av: "Guarda con subtítulos o solo el audio",
       readGuide: "Leer la guía",
     },
@@ -844,15 +845,15 @@ export const translations: Record<Lang, Record<string, unknown>> = {
           "Descarga subtítulos en hasta 15 idiomas. Elige entre subtítulos suaves (archivos separados) o duros (incrustados en el video). También se admiten subtítulos generados por IA.",
         cdn: "Selecciona automáticamente el servidor más rápido para ti, con reintento automático ante errores de red. Olvídate de las descargas lentas.",
         batch:
-          "Descarga a la vez todas las partes de un vídeo multiparte: selecciona los episodios que quieras de cursos y series.",
+          "Descarga una serie o colección entera de una vez: pega el enlace, elige los vídeos o las partes que quieras y añádelos todos juntos.",
         bangumi:
           "Descarga contenido oficial de Bilibili, incluyendo anime, dramas y programas de variedades.",
         hires:
           "Compatibilidad con Dolby Atmos y Hi-Res Lossless para la mejor experiencia de audio.\nRequiere membresía Premium de Bilibili.",
         localTools:
-          "Recortar — copia de flujo sin pérdida o recodificación\nCombinar — une varios MP4 en uno (recodificación automática si hay inconsistencia de códec)\nExtracción de audio — exporta a MP3/M4A con preajustes de bitrate",
+          "Recortar — corta por tiempo de inicio y fin\nCombinar — une varios MP4 en uno\nExtracción de audio — exporta a MP3/M4A\nGenerador de GIF / WebM — GIF animado o WebM silencioso\nRotar — giros de 90/180/270°\nConversor de resolución — reduce a una altura personalizada\nEliminación de logotipos — borra logotipos de posición fija",
         bilibili:
-          "Explora y descarga desde tus favoritos y tu historial de visualización, y expande automáticamente los enlaces cortos de b23.tv.",
+          "Explora tus favoritos y tu historial de visualización y añade varios vídeos a la cola de una vez, abre enlaces de colecciones y series en una pantalla por lotes, y expande automáticamente los enlaces cortos de b23.tv.",
         autoupdate:
           "Actualizador integrado con verificación de versiones firmadas y notas de versión.",
         adfree: "Sin anuncios, sin rastreo, completamente gratis.",
@@ -998,15 +999,15 @@ export const translations: Record<Lang, Record<string, unknown>> = {
           "Téléchargez des sous-titres dans jusqu'à 15 langues. Choisissez entre sous-titres soft (fichiers séparés) ou hard (incrustés dans la vidéo). Les sous-titres générés par IA sont également pris en charge.",
         cdn: "Sélectionne automatiquement le serveur le plus rapide pour vous, avec réessai automatique en cas d'erreurs réseau. Finis les téléchargements lents.",
         batch:
-          "Téléchargez en une fois toutes les parties d'une vidéo multi-parties : choisissez les épisodes souhaités parmi les cours et séries.",
+          "Téléchargez une série ou une collection entière en une fois : collez le lien, choisissez les vidéos ou les parties voulues et ajoutez-les toutes ensemble.",
         bangumi:
           "Téléchargez du contenu officiel Bilibili, y compris anime, dramas et émissions de variétés.",
         hires:
           "Prise en charge Dolby Atmos et Hi-Res Lossless pour une expérience audio optimale.\nNécessite un abonnement Premium Bilibili.",
         localTools:
-          "Découpage — copie de flux sans perte ou réencodage\nFusion — regroupe plusieurs MP4 en un seul (réencodage automatique en cas d'incompatibilité de codec)\nExtraction audio — exportation en MP3/M4A avec présélection du débit binaire",
+          "Découpage — coupez par heure de début et de fin\nFusion — regroupe plusieurs MP4 en un seul\nExtraction audio — exportation en MP3/M4A\nGénérateur GIF / WebM — GIF animé ou WebM silencieux\nRotation — pivots de 90/180/270°\nConvertisseur de résolution — réduit à une hauteur personnalisée\nSuppression de logo — efface les logos à position fixe",
         bilibili:
-          "Parcourez et téléchargez depuis vos favoris et votre historique de visionnage, et développez automatiquement les liens courts b23.tv.",
+          "Parcourez vos favoris et votre historique de visionnage et ajoutez plusieurs vidéos à la file en une fois, ouvrez les liens de collections et de séries dans un écran par lot, et développez automatiquement les liens courts b23.tv.",
         autoupdate:
           "Metteur à jour intégré avec vérification des versions signées et notes de version.",
         adfree: "Sans publicité, sans suivi, totalement gratuit.",

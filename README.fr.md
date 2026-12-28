@@ -104,7 +104,9 @@ Extrayez l'intégralité du ZIP avant d'exécuter le programme. Les deux éditio
 - **Concaténation** - Fusionnez plusieurs fichiers MP4 en un seul (réencodage automatique si les codecs ne correspondent pas)
 - **Extraction audio** - Extrayez l'audio d'un MP4 local en MP3/M4A avec préréglages de débit
 - **Générateur GIF / WebM** - Transforme un clip MP4 local en GIF animé (256 couleurs) ou en WebM silencieux avec préréglages largeur/FPS
+- **Suppression de logo et de filigrane** - Effacez les logos à position fixe d'une vidéo MP4 locale en traçant un ou plusieurs cadres sur une image capturée (annuler/rétablir ; la vidéo est réencodée)
 - **Rotation** - Faites pivoter des vidéos MP4 locales de 90/180/270 degrés (métadonnées seules et rapide, ou réencodage précis)
+- **Convertisseur de résolution** - Réduisez les vidéos MP4 locales à une hauteur prédéfinie ou personnalisée (la largeur suit le rapport d'image ; la vidéo est réencodée et l'audio est copié tel quel)
 
 ### Intégration Bilibili
 
