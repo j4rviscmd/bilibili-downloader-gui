@@ -132,6 +132,7 @@ and remains available after an application update.
 - **Watch History** - Download videos directly from your Bilibili watch history; select several and add them to the download queue at once
 - **Video Search** - Search bilibili videos by keyword in the app (no login needed), refine with sort/duration/category filters, and jump straight to download setup
 - **Popular feed** - Browse the popular videos feed and your personalized "For You" recommendations
+- **Subtitle Export** - Save a video's subtitles as SRT files per language without downloading the video; AI subtitles require logging in to Bilibili
 - **In-app preview** - Play videos from search thumbnails to check content before downloading
 - **Short URL auto-expand** - b23.tv short links automatically expand to full video URLs
 

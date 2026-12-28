@@ -193,6 +193,7 @@ pub fn run() {
             fetch_video_info,
             fetch_bangumi_info,
             fetch_subtitles_for_part,
+            export_subtitle,
             fetch_part_qualities,
             fetch_bangumi_part_qualities,
             download_video,
@@ -709,6 +710,24 @@ async fn fetch_subtitles_for_part(
     bilibili::fetch_subtitles_for_part(&app, &bvid, cid)
         .await
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn export_subtitle(
+    app: AppHandle,
+    output_dir: String,
+    subtitle_url: String,
+    file_name: String,
+    max_duration_secs: Option<f64>,
+) -> Result<String, String> {
+    bilibili::export_subtitle(
+        &app,
+        &output_dir,
+        &subtitle_url,
+        &file_name,
+        max_duration_secs,
+    )
+    .await
 }
 
 /// Fetches available video and audio qualities for a specific part.

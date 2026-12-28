@@ -347,6 +347,46 @@ export async function teardownDownloadEnv(env: DownloadEnv): Promise<void> {
   fs.rmSync(env.outputDir, { recursive: true, force: true })
 }
 
+/**
+ * Answers `plugin:dialog|open` / `plugin:dialog|save` in-page for the rest
+ * of the session. Tauri's transport POSTs each command to
+ * `<ipc protocol>://localhost/<command>` and routes the JSON body back to
+ * the `Tauri-Callback` id, so a plain `Response` resolves the app's
+ * `open()` / `save()` like the native dialog would. WebDriver cannot drive
+ * native dialogs, so the local-real specs stub them here instead.
+ */
+export async function stubFileDialogs(
+  openPath: string,
+  savePath: string,
+): Promise<void> {
+  await browser.execute(
+    (openPath: string, savePath: string) => {
+      const w = window as unknown as { __e2eRealFetch?: typeof fetch }
+      const realFetch = (w.__e2eRealFetch ??= window.fetch.bind(window))
+      window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : input)
+        const isIpc =
+          url.protocol === 'ipc:' || url.hostname === 'ipc.localhost'
+        const command = decodeURIComponent(url.pathname.slice(1))
+        let stubbed: string | undefined
+        if (isIpc) {
+          if (command === 'plugin:dialog|open') stubbed = openPath
+          else if (command === 'plugin:dialog|save') stubbed = savePath
+        }
+        if (stubbed === undefined) return realFetch(input, init)
+        return new Response(JSON.stringify(stubbed), {
+          headers: {
+            'Tauri-Response': 'ok',
+            'content-type': 'application/json',
+          },
+        })
+      }
+    },
+    openPath,
+    savePath,
+  )
+}
+
 /** Window parking spot for the pending invoke result (see tauriInvoke). */
 type InvokeResultWindow = {
   __tauriInvokeResult?: { ok?: unknown; err?: string }

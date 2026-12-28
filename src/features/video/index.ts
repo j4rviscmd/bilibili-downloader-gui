@@ -8,7 +8,8 @@
  */
 
 // API functions
-export { fetchVideoInfo } from './api/fetchVideoInfo'
+export { expandShortUrl } from './api/expandShortUrl'
+export { fetchSubtitlesForPart, fetchVideoInfo } from './api/fetchVideoInfo'
 export { resolveQueueTarget } from './api/resolveQueueTarget'
 export {
   useFetchVideoInfoQuery,
@@ -58,12 +59,13 @@ export {
 } from './model/selectors'
 
 // Form schemas and utilities
+export { createConcurrencyLimiter } from './lib/concurrency'
 export {
   buildVideoFormSchema1,
   buildVideoFormSchema2,
   formSchema1,
 } from './lib/formSchema'
-export { normalizeFilename } from './lib/utils'
+export { extractContentId, normalizeFilename } from './lib/utils'
 
 // Constants
 export {

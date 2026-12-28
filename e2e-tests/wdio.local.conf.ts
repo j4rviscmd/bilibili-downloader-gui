@@ -27,6 +27,7 @@ import {
   APP_DATA_DIR,
   E2E_DOWNLOAD_DIR,
   SETTINGS_PATH,
+  saveScreenshot,
 } from './helpers/app.helpers'
 import { startRunLogCapture } from './helpers/runLog'
 import {
@@ -517,6 +518,27 @@ export const config = {
       pinLoginMethod('firefox')
     }
     loginStateRestore = undefined
+  },
+
+  // Failure triage: the webview URL (which route the page ended on) and a
+  // screenshot of the state the timed-out wait was staring at. Transient
+  // by nature, so the evidence must be captured before the session ends.
+  async afterTest(
+    test: { title?: string; file?: string },
+    _context: unknown,
+    result: { passed?: boolean },
+  ) {
+    if (result.passed) return
+    const label = `${path.basename(test.file ?? 'spec', '.ts')}-${(
+      test.title ?? 'test'
+    )
+      .replace(/[^a-z0-9]+/gi, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 80)}`
+    console.log(`[e2e-local] failure url: ${await browser.getUrl()}`)
+    await saveScreenshot('failures', label).catch((err) =>
+      console.warn('[e2e-local] failure screenshot skipped:', err),
+    )
   },
 
   // Real-network downloads + hard-subtitle burn-ins can each run for

@@ -4330,30 +4330,15 @@ enum SubtitleListOutcome {
     LoginRequired,
 }
 
-/// Total attempts for the subtitle list fetch: 1 try + 2 short retries.
-const SUBTITLE_LIST_MAX_ATTEMPTS: usize = 3;
-
-/// Base delay between subtitle-list attempts; grows linearly per attempt
-/// (1s, 2s) so tests exercising one retry stay fast.
-const SUBTITLE_LIST_RETRY_DELAY_SECS: u64 = 1;
-
-/// Fetches the subtitle list for a video part, retrying short-lived
-/// empty results (issue #872).
+/// Fetches the subtitle list for a video part with a single request.
 ///
-/// Bilibili's risk control intermittently serves `code == 0` with an
-/// empty `subtitles` array for logged-in sessions; the same request
-/// returns the full list seconds later. When the list comes back empty
-/// and the response does not flag `need_login_subtitle`, this retries a
-/// few times before giving up.
-///
-/// `need_login_subtitle: true` (or having no cookies at all) means the
-/// list would stay empty regardless of retries; that is reported as
-/// [`SubtitleListOutcome::LoginRequired`] so callers can tell it apart
+/// `need_login_subtitle: true` (or having no cookies at all) is reported
+/// as [`SubtitleListOutcome::LoginRequired`] so callers can tell it apart
 /// from a video that simply has no subtitles.
 ///
 /// Hard failures (WBI key fetch, transport, JSON parse, non-zero API
 /// code) soft-fail to an empty list, matching the previous behavior.
-async fn fetch_subtitles_with_retry(api: &BiliApi, bvid: &str, cid: i64) -> SubtitleListOutcome {
+async fn fetch_subtitle_list(api: &BiliApi, bvid: &str, cid: i64) -> SubtitleListOutcome {
     log::info!(
         "[BE] fetch_subtitles: starting for bvid={}, cid={}",
         bvid,
@@ -4384,145 +4369,113 @@ async fn fetch_subtitles_with_retry(api: &BiliApi, bvid: &str, cid: i64) -> Subt
             }
         };
 
-    for attempt in 1..=SUBTITLE_LIST_MAX_ATTEMPTS {
-        // Why re-sign every attempt: wts is baked into the signature, so
-        // replaying the first attempt's signed query would resend a stale
-        // timestamp on retries.
-        let (id_key, id_val) = wbi_video_param(bvid);
-        let mut params = BTreeMap::from([
-            (id_key.to_string(), id_val),
-            ("cid".to_string(), cid.to_string()),
-        ]);
-        let signature = crate::utils::wbi::generate_wbi_signature(&mut params, &mixin_key);
+    let (id_key, id_val) = wbi_video_param(bvid);
+    let mut params = BTreeMap::from([
+        (id_key.to_string(), id_val),
+        ("cid".to_string(), cid.to_string()),
+    ]);
+    let signature = crate::utils::wbi::generate_wbi_signature(&mut params, &mixin_key);
 
-        // Why: generate_wbi_signature already inserts wts into `params`
-        // (src-tauri/src/utils/wbi.rs) and this query is built from `params`, so
-        // pushing wts again would send the pair twice; wbi endpoints return
-        // v_voucher when wts/w_rid are missing or wrong
-        // (references/bilibili-api-docs/docs/misc/sign/wbi.md)
-        let mut query: Vec<(&str, String)> = params
-            .iter()
-            .map(|(k, v)| (k.as_str(), v.clone()))
-            .collect();
-        query.push(("w_rid", signature.w_rid));
+    // Why: generate_wbi_signature already inserts wts into `params`
+    // (src-tauri/src/utils/wbi.rs) and this query is built from `params`, so
+    // pushing wts again would send the pair twice; wbi endpoints return
+    // v_voucher when wts/w_rid are missing or wrong
+    // (references/bilibili-api-docs/docs/misc/sign/wbi.md)
+    let mut query: Vec<(&str, String)> = params
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.clone()))
+        .collect();
+    query.push(("w_rid", signature.w_rid));
 
-        // Transport errors (send failure or non-2xx status) both soft-fail here.
-        let response = match api.get_q("/x/player/wbi/v2", &query).await {
-            Ok(resp) => resp,
-            Err(e) => {
-                log::error!("[BE] fetch_subtitles: request failed: {e}");
-                return SubtitleListOutcome::Subtitles(Vec::new());
-            }
-        };
-
-        let body: PlayerV2ApiResponse = match response.json().await {
-            Ok(b) => b,
-            Err(e) => {
-                log::error!("[BE] fetch_subtitles: failed to parse JSON: {}", e);
-                return SubtitleListOutcome::Subtitles(Vec::new());
-            }
-        };
-
-        if body.code != 0 {
-            log::error!(
-                "[BE] fetch_subtitles: API error code={}, \
-                 message={:?}",
-                body.code,
-                body.message
-            );
+    // Transport errors (send failure or non-2xx status) both soft-fail here.
+    let response = match api.get_q("/x/player/wbi/v2", &query).await {
+        Ok(resp) => resp,
+        Err(e) => {
+            log::error!("[BE] fetch_subtitles: request failed: {e}");
             return SubtitleListOutcome::Subtitles(Vec::new());
         }
+    };
 
-        // need_login_subtitle distinguishes "login required" from "no
-        // subtitles": retrying cannot help, so surface the signal instead
-        // of an indistinguishable empty list (issue #872).
-        if body
-            .data
-            .as_ref()
-            .and_then(|d| d.need_login_subtitle)
-            .unwrap_or(false)
-        {
-            log::warn!(
-                "[BE] fetch_subtitles: need_login_subtitle=true for \
-                 bvid={}, cid={}: a valid login is required",
-                bvid,
-                cid
-            );
-            return SubtitleListOutcome::LoginRequired;
+    let body: PlayerV2ApiResponse = match response.json().await {
+        Ok(b) => b,
+        Err(e) => {
+            log::error!("[BE] fetch_subtitles: failed to parse JSON: {}", e);
+            return SubtitleListOutcome::Subtitles(Vec::new());
         }
+    };
 
-        let subtitles = body
-            .data
-            .and_then(|d| d.subtitle)
-            .and_then(|s| s.subtitles)
-            .unwrap_or_default();
-
-        if !subtitles.is_empty() {
-            log::info!(
-                "[BE] fetch_subtitles: retrieved {} subtitles for \
-                 bvid={}, cid={} (attempt {}/{})",
-                subtitles.len(),
-                bvid,
-                cid,
-                attempt,
-                SUBTITLE_LIST_MAX_ATTEMPTS
-            );
-            return SubtitleListOutcome::Subtitles(
-                subtitles
-                    .into_iter()
-                    .map(|item| {
-                        let is_ai = item.subtitle_url.contains("/ai_subtitle/");
-                        SubtitleDto {
-                            lan: item.lan,
-                            lan_doc: item.lan_doc,
-                            subtitle_url: item.subtitle_url,
-                            is_ai,
-                            ai_type: item.ai_type,
-                        }
-                    })
-                    .collect(),
-            );
-        }
-
-        if attempt < SUBTITLE_LIST_MAX_ATTEMPTS {
-            let delay = SUBTITLE_LIST_RETRY_DELAY_SECS * attempt as u64;
-            log::warn!(
-                "[BE] fetch_subtitles: attempt {}/{} returned an empty \
-                 list for bvid={}, cid={}; retrying in {}s",
-                attempt,
-                SUBTITLE_LIST_MAX_ATTEMPTS,
-                bvid,
-                cid,
-                delay
-            );
-            tokio::time::sleep(Duration::from_secs(delay)).await;
-        }
+    if body.code != 0 {
+        log::error!(
+            "[BE] fetch_subtitles: API error code={}, \
+             message={:?}",
+            body.code,
+            body.message
+        );
+        return SubtitleListOutcome::Subtitles(Vec::new());
     }
 
-    log::warn!(
-        "[BE] fetch_subtitles: empty list after {} attempts \
-         for bvid={}, cid={}",
-        SUBTITLE_LIST_MAX_ATTEMPTS,
+    // need_login_subtitle distinguishes "login required" from "no
+    // subtitles", so the signal is surfaced instead of an
+    // indistinguishable empty list (issue #872).
+    if body
+        .data
+        .as_ref()
+        .and_then(|d| d.need_login_subtitle)
+        .unwrap_or(false)
+    {
+        log::warn!(
+            "[BE] fetch_subtitles: need_login_subtitle=true for \
+             bvid={}, cid={}: a valid login is required",
+            bvid,
+            cid
+        );
+        return SubtitleListOutcome::LoginRequired;
+    }
+
+    let subtitles = body
+        .data
+        .and_then(|d| d.subtitle)
+        .and_then(|s| s.subtitles)
+        .unwrap_or_default();
+
+    log::info!(
+        "[BE] fetch_subtitles: retrieved {} subtitles for \
+         bvid={}, cid={}",
+        subtitles.len(),
         bvid,
         cid
     );
-    SubtitleListOutcome::Subtitles(Vec::new())
+
+    SubtitleListOutcome::Subtitles(
+        subtitles
+            .into_iter()
+            .map(|item| {
+                let is_ai = item.subtitle_url.contains("/ai_subtitle/");
+                SubtitleDto {
+                    lan: item.lan,
+                    lan_doc: item.lan_doc,
+                    subtitle_url: item.subtitle_url,
+                    is_ai,
+                    ai_type: item.ai_type,
+                }
+            })
+            .collect(),
+    )
 }
 
 /// Fetches available subtitles for a video part from the Player v2 API.
 ///
-/// Vec-returning wrapper over [`fetch_subtitles_with_retry`] for callers
+/// Vec-returning wrapper over [`fetch_subtitle_list`] for callers
 /// that continue silently without subtitles (the download path): a
 /// login-required result degrades to an empty vector, already logged by
 /// the inner function.
 ///
-/// - Uses `/x/player/wbi/v2` with WBI signature + Cookie authentication;
-///   retries short-lived empty lists (issue #872).
+/// - Uses `/x/player/wbi/v2` with WBI signature + Cookie authentication.
 /// - Requires login (SESSDATA cookie) to retrieve subtitle data.
 /// - Determines if subtitle is AI-generated via the URL path containing
 ///   `/ai_subtitle/`.
 pub(crate) async fn fetch_subtitles(api: &BiliApi, bvid: &str, cid: i64) -> Vec<SubtitleDto> {
-    match fetch_subtitles_with_retry(api, bvid, cid).await {
+    match fetch_subtitle_list(api, bvid, cid).await {
         SubtitleListOutcome::Subtitles(subs) => subs,
         SubtitleListOutcome::LoginRequired => Vec::new(),
     }
@@ -4550,8 +4503,8 @@ pub(crate) async fn fetch_subtitles(api: &BiliApi, bvid: &str, cid: i64) -> Vec<
 /// no cookies at all) — distinguishing it from a video that simply has
 /// no subtitles (issue #872).
 ///
-/// Uses the WBI-signed [`fetch_subtitles_with_retry`], which returns the
-/// full subtitle set in a single request, retrying short-lived empty lists.
+/// Uses the WBI-signed [`fetch_subtitle_list`], which returns the
+/// full subtitle set in a single request.
 pub async fn fetch_subtitles_for_part(
     app: &AppHandle,
     bvid: &str,
@@ -4565,7 +4518,7 @@ pub async fn fetch_subtitles_for_part(
     );
     let cookies = read_cookie(app)?.unwrap_or_default();
     let api = BiliApi::from_cookies(&cookies)?;
-    let subtitles = match fetch_subtitles_with_retry(&api, bvid, cid).await {
+    let subtitles = match fetch_subtitle_list(&api, bvid, cid).await {
         SubtitleListOutcome::Subtitles(subs) => subs,
         SubtitleListOutcome::LoginRequired => {
             return Err("ERR::SUBTITLE_LOGIN_REQUIRED".to_string());
@@ -4691,7 +4644,8 @@ const SUBTITLE_DOWNLOAD_TIMEOUT_SECS: u64 = 30;
 /// * `output_path` - Path to save the SRT file
 /// * `max_duration_secs` - Optional video duration cap (seconds). Cues whose
 ///   `to` exceeds this are clamped during SRT conversion (see [`bcc_to_srt`]).
-/// * `progress` - Per-track byte accounting fed with this track's bytes
+/// * `progress` - Per-track byte accounting fed with this track's bytes;
+///   `None` skips it (standalone export; the files are KB-scale)
 /// * `lan` - Language code identifying this track in `progress`
 ///
 /// # Errors
@@ -4707,7 +4661,7 @@ async fn download_subtitle<R: tauri::Runtime>(
     subtitle_url: &str,
     output_path: &std::path::Path,
     max_duration_secs: Option<f64>,
-    progress: &SubtitleTracks<R>,
+    progress: Option<&SubtitleTracks<R>>,
     lan: &str,
 ) -> Result<(), String> {
     let url = if subtitle_url.starts_with("//") {
@@ -4748,7 +4702,9 @@ async fn download_subtitle<R: tauri::Runtime>(
         return Err(format!("HTTP error {} for '{}'", response.status(), url));
     }
 
-    progress.set_total(lan, response.content_length()).await;
+    if let Some(progress) = progress {
+        progress.set_total(lan, response.content_length()).await;
+    }
 
     let mut body = Vec::new();
     while let Some(chunk) = response
@@ -4756,7 +4712,9 @@ async fn download_subtitle<R: tauri::Runtime>(
         .await
         .map_err(|e| format!("Failed to download subtitle '{}': {}", url, e))?
     {
-        progress.add(lan, chunk.len() as u64).await;
+        if let Some(progress) = progress {
+            progress.add(lan, chunk.len() as u64).await;
+        }
         body.extend_from_slice(&chunk);
     }
 
@@ -4768,7 +4726,9 @@ async fn download_subtitle<R: tauri::Runtime>(
     tokio::fs::write(output_path, srt_content)
         .await
         .map_err(|e| format!("Failed to write subtitle file: {}", e))?;
-    progress.finish(lan).await;
+    if let Some(progress) = progress {
+        progress.finish(lan).await;
+    }
 
     Ok(())
 }
@@ -4884,7 +4844,8 @@ impl<R: tauri::Runtime> SubtitleTracks<R> {
 /// * `output_path` - Output path for the converted SRT file
 /// * `max_duration_secs` - Optional video duration cap forwarded to
 ///   [`download_subtitle`] for SRT clamping.
-/// * `progress` - Per-track byte accounting fed with this track's bytes
+/// * `progress` - Per-track byte accounting fed with this track's bytes;
+///   `None` skips it (standalone export; the files are KB-scale)
 /// * `lan` - Language code identifying this track in `progress`
 ///
 /// # Returns
@@ -4900,7 +4861,7 @@ async fn download_subtitle_with_retry<R: tauri::Runtime>(
     subtitle_url: &str,
     output_path: &std::path::Path,
     max_duration_secs: Option<f64>,
-    progress: &SubtitleTracks<R>,
+    progress: Option<&SubtitleTracks<R>>,
     lan: &str,
 ) -> Result<(), String> {
     const MAX_RETRIES: usize = 3;
@@ -4909,7 +4870,9 @@ async fn download_subtitle_with_retry<R: tauri::Runtime>(
     for attempt in 0..MAX_RETRIES {
         // Why: each attempt re-fetches from byte 0 — without this, a failed
         // attempt's bytes would stay summed into the aggregate (issue #989).
-        progress.begin(lan).await;
+        if let Some(progress) = progress {
+            progress.begin(lan).await;
+        }
         match download_subtitle(
             client,
             subtitle_url,
@@ -4953,6 +4916,70 @@ async fn download_subtitle_with_retry<R: tauri::Runtime>(
         MAX_RETRIES,
         output_path.display(),
     ))
+}
+
+// Why: `file_name` is built frontend-side from the uploader-controlled
+// bilibili video title (`buildSubtitleFileName` embeds `defaultTitle`), so
+// it is treated as untrusted: only a bare `*.srt` name is accepted, keeping
+// separators / `..` / drive-colon tricks from escaping the output dir.
+fn validate_subtitle_export_target(output_dir: &str, file_name: &str) -> Result<PathBuf, String> {
+    let dir = Path::new(output_dir);
+    if !dir.is_dir() {
+        return Err("ERR::SUBTITLE_EXPORT_OUTPUT_DIR_INVALID".to_string());
+    }
+    let path = Path::new(file_name);
+    let mut components = path.components();
+    let bare_srt_name = !file_name.contains(['/', '\\', ':'])
+        && matches!(components.next(), Some(std::path::Component::Normal(_)))
+        && components.next().is_none()
+        && path.extension() == Some("srt".as_ref());
+    if !bare_srt_name {
+        return Err("ERR::SUBTITLE_EXPORT_INVALID_FILE_NAME".to_string());
+    }
+    Ok(dir.join(file_name))
+}
+
+async fn export_subtitle_with(
+    client: &Client,
+    output_dir: &str,
+    subtitle_url: &str,
+    file_name: &str,
+    max_duration_secs: Option<f64>,
+) -> Result<String, String> {
+    let output_path = validate_subtitle_export_target(output_dir, file_name)?;
+    if output_path.exists() {
+        return Err("ERR::FILE_EXISTS".to_string());
+    }
+    let progress: Option<&SubtitleTracks<tauri::Wry>> = None;
+    download_subtitle_with_retry(
+        client,
+        subtitle_url,
+        &output_path,
+        max_duration_secs,
+        progress,
+        "",
+    )
+    .await?;
+    Ok(output_path.to_string_lossy().into_owned())
+}
+
+pub async fn export_subtitle(
+    app: &AppHandle,
+    output_dir: &str,
+    subtitle_url: &str,
+    file_name: &str,
+    max_duration_secs: Option<f64>,
+) -> Result<String, String> {
+    let cookies = read_cookie(app)?.unwrap_or_default();
+    let api = BiliApi::from_cookies(&cookies)?;
+    export_subtitle_with(
+        &api.http,
+        output_dir,
+        subtitle_url,
+        file_name,
+        max_duration_secs,
+    )
+    .await
 }
 
 /// Normalizes a bilibili subtitle code for matching: AI prefix stripped,
@@ -5193,7 +5220,7 @@ async fn prepare_subtitle_mode<R: tauri::Runtime>(
                         &sub.subtitle_url,
                         &srt_path,
                         duration_secs,
-                        &tracks,
+                        Some(&tracks),
                         &sub.lan,
                     )
                     .await;
@@ -6164,51 +6191,30 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn fetch_subtitles_retries_short_lived_empty_list() {
+    async fn fetch_subtitles_empty_list_makes_a_single_request() {
         let server = wiremock::MockServer::start().await;
         wiremock::Mock::given(wiremock::matchers::method("GET"))
             .and(wiremock::matchers::path("/x/web-interface/nav"))
             .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(nav_wbi_mock_body()))
             .mount(&server)
             .await;
-        // Stateful responder: the first player request returns code 0
-        // with an empty list (risk-control variance, issue #872), later
-        // requests return the full list. AtomicUsize because Respond
-        // must be Send + Sync.
-        struct EmptyThenFullSubtitles(std::sync::atomic::AtomicUsize);
-        impl wiremock::Respond for EmptyThenFullSubtitles {
-            fn respond(&self, _request: &wiremock::Request) -> wiremock::ResponseTemplate {
-                let n = self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                let body = if n == 0 {
-                    serde_json::json!({
-                        "code": 0, "message": "0",
-                        "data": {"subtitle": {"subtitles": []}}
-                    })
-                } else {
-                    serde_json::json!({
-                        "code": 0, "message": "0",
-                        "data": {"subtitle": {"subtitles": [
-                            {"lan": "zh-CN", "lan_doc": "中文",
-                             "subtitle_url": "//cdn/ai_subtitle/zh.json", "ai_type": 1}
-                        ]}}
-                    })
-                };
-                wiremock::ResponseTemplate::new(200).set_body_json(body)
-            }
-        }
         wiremock::Mock::given(wiremock::matchers::method("GET"))
             .and(wiremock::matchers::path("/x/player/wbi/v2"))
-            .respond_with(EmptyThenFullSubtitles(std::sync::atomic::AtomicUsize::new(
-                0,
-            )))
-            // Exactly 1 initial request + 1 retry; a third hit would
-            // fail verify() and prove the retry loop stops on success.
-            .expect(2)
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "code": 0, "message": "0",
+                    "data": {"subtitle": {"subtitles": []}}
+                })),
+            )
+            // A genuinely subtitle-less video is settled by one request.
+            .expect(1)
             .mount(&server)
             .await;
 
-        let subs = fetch_subtitles(&bili_api_mock(&server.uri(), "SESSDATA=x"), "BV1s", 1).await;
-        assert_eq!(subs.len(), 1, "retry absorbs the first empty response");
+        assert!(matches!(
+            fetch_subtitle_list(&bili_api_mock(&server.uri(), "SESSDATA=x"), "BV1s", 1).await,
+            SubtitleListOutcome::Subtitles(subs) if subs.is_empty()
+        ));
         server.verify().await;
     }
 
@@ -6220,9 +6226,8 @@ pub(crate) mod tests {
             .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(nav_wbi_mock_body()))
             .mount(&server)
             .await;
-        // need_login_subtitle=true must not burn retries: one player
-        // request per call. Two calls below (inner + Vec wrapper) → 2
-        // total; a retry loop would push this past 2.
+        // One player request per call: two calls below (inner + Vec
+        // wrapper) → 2 total.
         wiremock::Mock::given(wiremock::matchers::method("GET"))
             .and(wiremock::matchers::path("/x/player/wbi/v2"))
             .respond_with(
@@ -6238,55 +6243,19 @@ pub(crate) mod tests {
 
         let api = bili_api_mock(&server.uri(), "SESSDATA=x");
         assert!(matches!(
-            fetch_subtitles_with_retry(&api, "BV1s", 1).await,
+            fetch_subtitle_list(&api, "BV1s", 1).await,
             SubtitleListOutcome::LoginRequired
         ));
         // Vec wrapper keeps the download path's silent degradation.
         assert!(fetch_subtitles(&api, "BV1s", 1).await.is_empty());
         server.verify().await;
     }
-    #[tokio::test(start_paused = true)]
-    async fn fetch_subtitles_gives_up_after_max_attempts_on_persistent_empty() {
-        let server = wiremock::MockServer::start().await;
-        wiremock::Mock::given(wiremock::matchers::method("GET"))
-            .and(wiremock::matchers::path("/x/web-interface/nav"))
-            .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(nav_wbi_mock_body()))
-            .mount(&server)
-            .await;
-        wiremock::Mock::given(wiremock::matchers::method("GET"))
-            .and(wiremock::matchers::path("/x/player/wbi/v2"))
-            .respond_with(
-                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                    "code": 0, "message": "0",
-                    "data": {"subtitle": {"subtitles": []}}
-                })),
-            )
-            // 1 try + 2 retries, then stop: a 4th hit would fail verify()
-            .expect(3)
-            .mount(&server)
-            .await;
-
-        // A genuinely subtitle-less video must come back as an empty
-        // Subtitles outcome (not LoginRequired) after exhausting retries.
-        // start_paused auto-advances the 1s/2s retry sleeps instantly.
-        assert!(matches!(
-            fetch_subtitles_with_retry(
-                &bili_api_mock(&server.uri(), "SESSDATA=x"),
-                "BV1s",
-                1
-            )
-            .await,
-            SubtitleListOutcome::Subtitles(subs) if subs.is_empty()
-        ));
-        server.verify().await;
-    }
-
     #[tokio::test]
     async fn fetch_subtitles_without_cookie_signals_login_required() {
         // No cookies cannot be distinguished from a subtitle-less video by
         // the caller, so it shares the LoginRequired outcome (issue #872).
         assert!(matches!(
-            fetch_subtitles_with_retry(&bili_api_mock("http://127.0.0.1:1", ""), "BV1s", 1).await,
+            fetch_subtitle_list(&bili_api_mock("http://127.0.0.1:1", ""), "BV1s", 1).await,
             SubtitleListOutcome::LoginRequired
         ));
     }
@@ -6402,9 +6371,16 @@ pub(crate) mod tests {
         tracks.reset(["zh".to_string()]).await;
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("zh.srt");
-        download_subtitle(&Client::new(), &server.uri(), &out, None, &tracks, "zh")
-            .await
-            .unwrap();
+        download_subtitle(
+            &Client::new(),
+            &server.uri(),
+            &out,
+            None,
+            Some(&tracks),
+            "zh",
+        )
+        .await
+        .unwrap();
 
         let srt = std::fs::read_to_string(&out).unwrap();
         assert!(
@@ -6441,7 +6417,7 @@ pub(crate) mod tests {
             &server.uri(),
             &out,
             Some(50.0),
-            &tracks,
+            Some(&tracks),
             "zh",
         )
         .await
@@ -6537,9 +6513,16 @@ pub(crate) mod tests {
         tracks.reset(["zh".to_string()]).await;
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("zh.srt");
-        download_subtitle(&Client::new(), &server.uri(), &out, None, &tracks, "zh")
-            .await
-            .unwrap();
+        download_subtitle(
+            &Client::new(),
+            &server.uri(),
+            &out,
+            None,
+            Some(&tracks),
+            "zh",
+        )
+        .await
+        .unwrap();
 
         let len = body.len() as u64;
         assert_eq!(tracks.sums().await, (len, Some(len)));
@@ -6630,9 +6613,16 @@ pub(crate) mod tests {
         tracks.reset(["zh".to_string()]).await;
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("zh.srt");
-        let err = download_subtitle(&Client::new(), &server.uri(), &out, None, &tracks, "zh")
-            .await
-            .unwrap_err();
+        let err = download_subtitle(
+            &Client::new(),
+            &server.uri(),
+            &out,
+            None,
+            Some(&tracks),
+            "zh",
+        )
+        .await
+        .unwrap_err();
 
         assert!(err.contains("404"), "got: {err}");
         assert_eq!(tracks.sums().await, (0, None));
@@ -6675,15 +6665,196 @@ pub(crate) mod tests {
         tracks.reset(["zh".to_string()]).await;
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("zh.srt");
-        download_subtitle_with_retry(&Client::new(), &server.uri(), &out, None, &tracks, "zh")
-            .await
-            .unwrap();
+        download_subtitle_with_retry(
+            &Client::new(),
+            &server.uri(),
+            &out,
+            None,
+            Some(&tracks),
+            "zh",
+        )
+        .await
+        .unwrap();
 
         let len = fresh.len() as u64;
         assert_eq!(tracks.sums().await, (len, Some(len)));
         assert!(std::fs::read_to_string(&out).unwrap().contains("hello"));
         tracks.stop().await;
         server.verify().await;
+    }
+
+    #[tokio::test]
+    async fn download_subtitle_without_progress_writes_srt() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "body": [{"from": 0.0, "to": 2.5, "content": "hello"}]
+                })),
+            )
+            .mount(&server)
+            .await;
+        let no_progress: Option<&SubtitleTracks<tauri::Wry>> = None;
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("zh.srt");
+        download_subtitle(&Client::new(), &server.uri(), &out, None, no_progress, "zh")
+            .await
+            .unwrap();
+        let srt = std::fs::read_to_string(&out).unwrap();
+        assert!(
+            srt.contains("00:00:00,000 --> 00:00:02,500\nhello"),
+            "got:\n{srt}"
+        );
+    }
+
+    #[test]
+    fn validate_subtitle_export_target_accepts_bare_srt_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let path =
+            validate_subtitle_export_target(dir.path().to_str().unwrap(), "title P1.ai-zh.srt")
+                .unwrap();
+        assert_eq!(path, dir.path().join("title P1.ai-zh.srt"));
+    }
+
+    #[test]
+    fn validate_subtitle_export_target_rejects_separators_parent_and_non_srt() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in [
+            "a/b.srt",
+            "a\\b.srt",
+            "..\\x.srt",
+            "ab:c.srt",
+            "x.txt",
+            "x",
+            "",
+            ".",
+            "..",
+        ] {
+            assert_eq!(
+                validate_subtitle_export_target(dir.path().to_str().unwrap(), name).unwrap_err(),
+                "ERR::SUBTITLE_EXPORT_INVALID_FILE_NAME",
+                "case: {name:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_subtitle_export_target_rejects_missing_or_file_output_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            validate_subtitle_export_target(&dir.path().join("nope").to_string_lossy(), "x.srt")
+                .unwrap_err(),
+            "ERR::SUBTITLE_EXPORT_OUTPUT_DIR_INVALID"
+        );
+        let file = dir.path().join("file.txt");
+        std::fs::write(&file, "").unwrap();
+        assert_eq!(
+            validate_subtitle_export_target(&file.to_string_lossy(), "x.srt").unwrap_err(),
+            "ERR::SUBTITLE_EXPORT_OUTPUT_DIR_INVALID"
+        );
+    }
+
+    #[tokio::test]
+    async fn export_subtitle_with_writes_srt_and_returns_path() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::header("Referer", REFERER))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "body": [{"from": 0.0, "to": 2.5, "content": "hello"}]
+                })),
+            )
+            .mount(&server)
+            .await;
+        let dir = tempfile::tempdir().unwrap();
+        let written = export_subtitle_with(
+            &Client::new(),
+            dir.path().to_str().unwrap(),
+            &server.uri(),
+            "title.zh-CN.srt",
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            written,
+            dir.path()
+                .join("title.zh-CN.srt")
+                .to_string_lossy()
+                .into_owned()
+        );
+        assert!(std::fs::read_to_string(&written)
+            .unwrap()
+            .contains("1\n00:00:00,000 --> 00:00:02,500\nhello"));
+    }
+
+    #[tokio::test]
+    async fn export_subtitle_with_refuses_to_overwrite_existing_file() {
+        let server = wiremock::MockServer::start().await;
+        let dir = tempfile::tempdir().unwrap();
+        let existing = dir.path().join("title.zh-CN.srt");
+        std::fs::write(&existing, "KEEP").unwrap();
+        let err = export_subtitle_with(
+            &Client::new(),
+            dir.path().to_str().unwrap(),
+            &server.uri(),
+            "title.zh-CN.srt",
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err, "ERR::FILE_EXISTS");
+        assert_eq!(std::fs::read_to_string(&existing).unwrap(), "KEEP");
+    }
+
+    #[tokio::test]
+    async fn export_subtitle_with_http_failure_returns_err_and_leaves_no_file() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .respond_with(wiremock::ResponseTemplate::new(404).set_body_string("not found"))
+            .expect(3)
+            .mount(&server)
+            .await;
+        let tmp = tempfile::tempdir().unwrap();
+        let err = export_subtitle_with(
+            &Client::new(),
+            tmp.path().to_str().unwrap(),
+            &server.uri(),
+            "title.zh-CN.srt",
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert!(err.starts_with("Failed after 3 retries"), "got: {err}");
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 0);
+        server.verify().await;
+    }
+
+    #[tokio::test]
+    async fn export_subtitle_with_rejects_an_invalid_target_without_a_request() {
+        let server = wiremock::MockServer::start().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let missing = tmp.path().join("nope").to_string_lossy().into_owned();
+        let existing = tmp.path().to_string_lossy().into_owned();
+        for (output_dir, file_name, code) in [
+            (
+                missing.as_str(),
+                "title.srt",
+                "ERR::SUBTITLE_EXPORT_OUTPUT_DIR_INVALID",
+            ),
+            (
+                existing.as_str(),
+                "title:1.zh-CN.srt",
+                "ERR::SUBTITLE_EXPORT_INVALID_FILE_NAME",
+            ),
+        ] {
+            let err =
+                export_subtitle_with(&Client::new(), output_dir, &server.uri(), file_name, None)
+                    .await
+                    .unwrap_err();
+            assert_eq!(err, code);
+        }
+        assert!(server.received_requests().await.unwrap().is_empty());
     }
 
     #[tokio::test]

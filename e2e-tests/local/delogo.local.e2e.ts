@@ -29,6 +29,7 @@ import {
   E2E_DOWNLOAD_DIR,
   dismissThemeOnboardingIfPresent,
   saveScreenshot,
+  stubFileDialogs,
   tauriInvoke,
   waitForMainUI,
 } from '../helpers/app.helpers'
@@ -52,48 +53,6 @@ type Internals = {
 }
 type ParkedWindow = {
   __delogoProbe?: { ok?: FrameProbe; err?: string }
-  __e2eRealFetch?: typeof fetch
-}
-
-/**
- * Answers `plugin:dialog|open` / `plugin:dialog|save` in-page for the rest
- * of the session (see the header). Tauri's transport POSTs each command to
- * `<ipc protocol>://localhost/<command>` and routes the JSON body back to
- * the `Tauri-Callback` id, so a plain `Response` resolves the app's
- * `open()` / `save()` like the native dialog would.
- */
-async function stubFileDialogs(
-  openPath: string,
-  savePath: string,
-): Promise<void> {
-  await browser.execute(
-    (openPath: string, savePath: string) => {
-      const w = window as unknown as ParkedWindow
-      const realFetch = (w.__e2eRealFetch ??= window.fetch.bind(window))
-      window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = new URL(input instanceof Request ? input.url : input)
-        const isIpc =
-          url.protocol === 'ipc:' || url.hostname === 'ipc.localhost'
-        const command = decodeURIComponent(url.pathname.slice(1))
-        const stubbed = !isIpc
-          ? undefined
-          : command === 'plugin:dialog|open'
-            ? openPath
-            : command === 'plugin:dialog|save'
-              ? savePath
-              : undefined
-        if (stubbed === undefined) return realFetch(input, init)
-        return new Response(JSON.stringify(stubbed), {
-          headers: {
-            'Tauri-Response': 'ok',
-            'content-type': 'application/json',
-          },
-        })
-      }
-    },
-    openPath,
-    savePath,
-  )
 }
 
 async function openDelogoPage(): Promise<void> {

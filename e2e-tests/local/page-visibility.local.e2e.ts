@@ -34,9 +34,9 @@ const NAV_SETTINGS = '[data-testid="nav-settings"]'
 /** Page-visibility switch ids (GeneralSection: page-visibility-<key>). */
 const HISTORY_SWITCH = '#page-visibility-history[role="switch"]'
 
-/** All seven tool-page switches: the disabledPages key they persist and
+/** All eight tool-page switches: the disabledPages key they persist and
  * their switch selector (the only sidebar group with no required member —
- * hiding all seven proves the group label drops out too). */
+ * hiding all eight proves the group label drops out too). */
 const TOOL_SWITCHES = [
   { key: '/trim', selector: '#page-visibility-trim[role="switch"]' },
   { key: '/concat', selector: '#page-visibility-concat[role="switch"]' },
@@ -48,6 +48,10 @@ const TOOL_SWITCHES = [
   { key: '/rotation', selector: '#page-visibility-rotation[role="switch"]' },
   { key: '/gif', selector: '#page-visibility-gif[role="switch"]' },
   { key: '/delogo', selector: '#page-visibility-delogo[role="switch"]' },
+  {
+    key: '/subtitle-export',
+    selector: '#page-visibility-subtitle-export[role="switch"]',
+  },
 ]
 
 /** Reads the persisted disabledPages list. */
