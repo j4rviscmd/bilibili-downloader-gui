@@ -148,9 +148,32 @@ describe('loadFont', () => {
 
   it('resolves from the faces when the family is already applied', async () => {
     applyFont('m-plus-1')
+    // happy-dom never parses the stylesheet, so simulate a parsed one.
+    const applied = document.getElementById('app-font') as HTMLLinkElement
+    Object.defineProperty(applied, 'sheet', { value: {} })
     stubFonts([{}])
 
     await expect(loadFont('m-plus-1')).resolves.toBe(true)
+  })
+
+  it('keeps waiting for the stylesheet when the same family is re-selected', async () => {
+    // While the stylesheet is still downloading, faces.load resolves with
+    // no faces; only once it parses do the faces become loadable.
+    let parsed = false
+    Object.defineProperty(document, 'fonts', {
+      value: {
+        load: vi.fn(() => Promise.resolve(parsed ? [{}] : [])),
+      },
+      configurable: true,
+    })
+
+    const first = loadFont('m-plus-1')
+    const second = loadFont('m-plus-1')
+    parsed = true
+    link('app-font')?.dispatchEvent(new Event('load'))
+
+    await expect(second).resolves.toBe(true)
+    await expect(first).resolves.toBe(true)
   })
 
   it('applies the timeout to the faces check as well', async () => {

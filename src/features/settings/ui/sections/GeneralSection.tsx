@@ -46,7 +46,7 @@ import { Separator } from '@/shared/ui/separator'
 import { Switch } from '@/shared/ui/switch'
 import { toast } from '@/shared/ui/toast'
 import { platform } from '@tauri-apps/plugin-os'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 const FONT_ITEM_CLASS = '*:[span]:last:flex-1'
@@ -69,6 +69,9 @@ export function GeneralSection() {
   const { settings, saveByForm, updateLanguage } = useSettings()
   const currentFontSize = parseFontSize(settings.fontSize)
   const currentFontFamily = resolveFontFamily(settings.fontFamily)
+  const [selectedFontFamily, setSelectedFontFamily] =
+    useState<FontFamily | null>(null)
+  const activeFontFamily = selectedFontFamily ?? currentFontFamily
   const fontPreviewSample = t('settings.font_preview_sample')
   const disabledPages = settings.disabledPages
   // Startup-page Select options: every page except /settings itself,
@@ -232,21 +235,24 @@ export function GeneralSection() {
         description={t('settings.font_description')}
       >
         <Select
-          value={currentFontFamily}
+          value={activeFontFamily}
           onOpenChange={(open) => {
             if (open) loadFontPreviews(fontPreviewSample)
           }}
           onValueChange={async (fontFamily) => {
-            if (fontFamily === currentFontFamily) return
+            if (fontFamily === activeFontFamily) return
+            setSelectedFontFamily(fontFamily as FontFamily)
             const requestId = ++fontRequestSeq
             const ok = await loadFont(fontFamily)
             if (requestId !== fontRequestSeq) return
             if (!ok) {
+              setSelectedFontFamily(null)
               applyFont(store.getState().settings.fontFamily)
               toast.error(t('settings.font_load_failed'))
               return
             }
             await saveByForm({ fontFamily: fontFamily as FontFamily })
+            setSelectedFontFamily(null)
           }}
         >
           <SelectTrigger
@@ -256,11 +262,11 @@ export function GeneralSection() {
           >
             <span
               className="truncate"
-              style={{ fontFamily: fontStack(currentFontFamily) }}
+              style={{ fontFamily: fontStack(activeFontFamily) }}
             >
-              {currentFontFamily === DEFAULT_FONT_FAMILY
+              {activeFontFamily === DEFAULT_FONT_FAMILY
                 ? t('settings.font_default')
-                : FONTS[currentFontFamily].label}
+                : FONTS[activeFontFamily].label}
             </span>
           </SelectTrigger>
           <SelectContent position="popper" className="max-h-80">

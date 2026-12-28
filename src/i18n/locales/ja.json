@@ -642,7 +642,7 @@
     "font_size_description": "基本のフォントサイズを調整します。変更は即座に適用されます。",
     "font_size_changed": "フォントサイズ: {{size}}px",
     "font_label": "フォント",
-    "font_description": "アプリ全体の書体です。選択中の書体だけをGoogle Fontsから読み込みます。読み込めない場合は既定のフォントで表示します。",
+    "font_description": "アプリ全体の書体です。ピッカーを開くと各書体の小さなプレビューを読み込み、選択した書体だけをGoogle Fontsから読み込みます。読み込めない場合は既定のフォントで表示します。",
     "font_default": "既定（システムフォント）",
     "font_group_sans": "Google Fonts・ゴシック体",
     "font_group_serif": "Google Fonts・明朝体",

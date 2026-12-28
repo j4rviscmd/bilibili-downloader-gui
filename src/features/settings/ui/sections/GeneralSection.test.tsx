@@ -113,6 +113,37 @@ describe('GeneralSection', () => {
     )
   })
 
+  it('selecting Default while a font is loading cancels it and persists Default', async () => {
+    // setSettings merges, so the leaked family from earlier tests must be
+    // cleared explicitly for this test to start from Default.
+    seedSettings({ fontFamily: undefined })
+    const { user } = renderWithProviders(<GeneralSection />)
+
+    await user.click(screen.getByRole('combobox', FONT_COMBO))
+    await user.click(screen.getByRole('option', { name: /Klee One/ }))
+    const pendingLink = document.getElementById('app-font')
+
+    await user.click(screen.getByRole('combobox', FONT_COMBO))
+    await user.click(
+      screen.getByRole('option', { name: 'settings.font_default' }),
+    )
+
+    await waitFor(() =>
+      expect(lastSetSettings()).toMatchObject({ fontFamily: 'default' }),
+    )
+    expect(
+      mockInvoke.mock.calls.filter((c: unknown[]) => c[0] === 'patch_settings'),
+    ).toHaveLength(1)
+    expect(toastError).not.toHaveBeenCalled()
+    expect(document.getElementById('app-font')).toBeNull()
+
+    // The stale Klee One load still succeeds; it must not overwrite Default.
+    await act(async () => {
+      pendingLink!.dispatchEvent(new Event('load'))
+    })
+    expect(lastSetSettings()).toMatchObject({ fontFamily: 'default' })
+  })
+
   it('re-selecting the current font is a no-op', async () => {
     seedSettings({ fontFamily: 'klee-one' })
     const { user } = renderWithProviders(<GeneralSection />)

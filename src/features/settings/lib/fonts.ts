@@ -216,7 +216,7 @@ export function loadFont(value: unknown): Promise<boolean> {
     const onLoad = () => checkFaces()
     const onError = () => finish(false)
     const timer = setTimeout(() => finish(false), FONT_LOAD_TIMEOUT_MS)
-    if (alreadyApplied) {
+    if (alreadyApplied && link.sheet) {
       checkFaces()
     } else {
       link.addEventListener('load', onLoad)

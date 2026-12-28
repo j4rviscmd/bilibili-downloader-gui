@@ -642,7 +642,7 @@
     "font_size_description": "Adjust the base font size. Changes apply immediately.",
     "font_size_changed": "Font size: {{size}}px",
     "font_label": "Font",
-    "font_description": "App-wide typeface. Only the selected Google Fonts family is downloaded; if it cannot load, the default system font is used.",
+    "font_description": "App-wide typeface. Opening the picker downloads small previews of the Google Fonts families, and selecting one downloads just that family; if it cannot load, the default system font is used.",
     "font_default": "Default (system font)",
     "font_group_sans": "Google Fonts · Sans-serif",
     "font_group_serif": "Google Fonts · Serif",

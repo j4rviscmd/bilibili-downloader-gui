@@ -298,6 +298,27 @@ function seedLegacyThemeUser(): void {
   }
 }
 
+/**
+ * Per-run font-family seed for local/font-family.local.e2e.ts, whose boot
+ * assertion expects the default family: forces the shared settings.json to
+ * start from "default" even when the developer's own settings carry a saved
+ * Google family. restoreSettings puts the original file back.
+ */
+function seedDefaultFontFamily(): void {
+  try {
+    const json = (
+      fs.existsSync(settingsPath)
+        ? JSON.parse(fs.readFileSync(settingsPath, 'utf8'))
+        : {}
+    ) as Record<string, unknown>
+    json.fontFamily = 'default'
+    fs.writeFileSync(settingsPath, JSON.stringify(json, null, 2))
+    console.log('[e2e-local] seeded default font family for this run')
+  } catch (err) {
+    console.warn('[e2e-local] font family seed skipped:', err)
+  }
+}
+
 function cleanupDownloadDir(): void {
   fs.rmSync(E2E_DOWNLOAD_DIR, { recursive: true, force: true })
 }
@@ -335,6 +356,7 @@ export const config = {
       backupSettings()
       backupLoginState()
       seedLegacyThemeUser()
+      seedDefaultFontFamily()
 
       viteProcess = spawnWithLogging('npm', ['run', 'dev'], 'vite', {
         cwd: projectRoot,

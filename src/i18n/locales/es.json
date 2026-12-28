@@ -642,7 +642,7 @@
     "font_size_description": "Ajusta el tamaño de fuente base. Los cambios se aplican inmediatamente.",
     "font_size_changed": "Tamaño de fuente: {{size}}px",
     "font_label": "Tipo de letra",
-    "font_description": "Tipografía de toda la aplicación. Solo se descarga de Google Fonts la familia seleccionada; si no se puede cargar, se usa la fuente predeterminada del sistema.",
+    "font_description": "Tipografía de toda la aplicación. Al abrir el selector se descargan pequeñas vistas previas de las familias de Google Fonts, y al seleccionar una solo se descarga esa familia; si no se puede cargar, se usa la fuente predeterminada del sistema.",
     "font_default": "Predeterminada (fuente del sistema)",
     "font_group_sans": "Google Fonts · Sans serif",
     "font_group_serif": "Google Fonts · Serif",
