@@ -229,7 +229,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         recommend:
           'Signed in? A "For you" shelf surfaces bilibili\'s real recommendation engine in 12 large cards, each tagged with why it was recommended.',
         theme:
-          "Light and dark themes with 44 presets, including tweakcn themes. Switch presets from the palette button in the toolbar, and adjust the font size to taste.",
+          "Light and dark themes with 44 presets, including tweakcn themes. Switch presets from the palette button in the toolbar, adjust the font size to taste, and pick your UI font from 67 Google Fonts.",
         download:
           "Save your favorite videos and music from Bilibili to watch offline anytime, anywhere.",
         quality:
@@ -382,7 +382,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         recommend:
           "ログイン中は、bilibiliのレコメンドエンジンによる「あなたへのおすすめ」を大型カード12件で表示。おすすめの理由もバッジでわかります。",
         theme:
-          "ライト/ダークに加えてtweakcnテーマを含む44種類のプリセットを搭載。ツールバーのパレットボタンから切り替えられ、文字サイズも調整できます。",
+          "ライト/ダークに加えてtweakcnテーマを含む44種類のプリセットを搭載。ツールバーのパレットボタンから切り替えられ、文字サイズの調整やGoogle Fonts（67書体）からのUIフォント選択もできます。",
         download:
           "お気に入りの動画や音楽をBilibiliから保存して、いつでもどこでもオフラインで視聴できます。",
         quality:
@@ -533,7 +533,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         recommend:
           "登录后,「为你推荐」版块以12张大卡片呈现bilibili真实推荐引擎的结果,每张卡片都标注推荐理由。",
         theme:
-          "明暗双主题，并内置含tweakcn主题在内的44种预设。点击工具栏的调色板按钮即可切换，字体大小也可以调整。",
+          "明暗双主题，并内置含tweakcn主题在内的44种预设。点击工具栏的调色板按钮即可切换，字体大小可以调整，还能从Google Fonts（67种字体）中选择界面字体。",
         download: "从Bilibili保存您喜爱的视频和音乐，随时随地离线观看。",
         quality:
           "从360p到4K画质任您选择。根据您的设备和网络速度选择最佳画质。\n最高可用画质取决于您的Bilibili会员等级。",
@@ -682,7 +682,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         recommend:
           "로그인하면 '당신을 위한 추천' 코너가 bilibili 추천 엔진의 결과를 12개의 큰 카드로 보여줍니다. 추천 이유 배지도 함께 표시됩니다.",
         theme:
-          "라이트/다크 테마와 tweakcn 테마를 포함한 44가지 프리셋을 제공합니다. 툴바의 팔레트 버튼에서 전환할 수 있고 글자 크기도 조절할 수 있습니다.",
+          "라이트/다크 테마와 tweakcn 테마를 포함한 44가지 프리셋을 제공합니다. 툴바의 팔레트 버튼에서 전환할 수 있고, 글자 크기 조절과 Google Fonts(67서체)에서의 UI 글꼴 선택도 가능합니다.",
         download:
           "Bilibili에서 좋아하는 비디오와 음악을 저장하여 언제 어디서나 오프라인으로 시청하세요.",
         quality:
@@ -836,7 +836,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         recommend:
           "Con sesión iniciada, un estante «Para ti» muestra el motor de recomendaciones real de Bilibili en 12 tarjetas grandes, cada una con la razón de la recomendación.",
         theme:
-          "Temas claro y oscuro con 44 presets, incluidos temas de tweakcn. Cambia de preset desde el botón de paleta de la barra de herramientas y ajusta el tamaño de la fuente.",
+          "Temas claro y oscuro con 44 presets, incluidos temas de tweakcn. Cambia de preset desde el botón de paleta de la barra de herramientas, ajusta el tamaño de la fuente y elige la fuente de la interfaz entre 67 Google Fonts.",
         download:
           "Guarda tus videos y música favoritos de Bilibili para verlos sin conexión en cualquier momento y lugar.",
         quality:
@@ -990,7 +990,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         recommend:
           "Connecté, une étagère « Pour vous » affiche le vrai moteur de recommandations de Bilibili en 12 grandes cartes, chacune avec la raison de la recommandation.",
         theme:
-          "Thèmes clair et sombre avec 44 préréglages, dont les thèmes tweakcn. Changez de préréglage depuis le bouton palette de la barre d'outils et ajustez la taille du texte.",
+          "Thèmes clair et sombre avec 44 préréglages, dont les thèmes tweakcn. Changez de préréglage depuis le bouton palette de la barre d'outils, ajustez la taille du texte et choisissez la police de l'interface parmi 67 Google Fonts.",
         download:
           "Enregistrez vos vidéos et musiques préférées de Bilibili pour les regarder hors ligne quand vous voulez.",
         quality:
