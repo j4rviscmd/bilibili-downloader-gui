@@ -1,0 +1,147 @@
+---
+name: local-e2e
+description: Use when adding or fixing local-real E2E specs (e2e-tests/local/*.local.e2e.ts) after implementing a user-facing change, or when a local E2E spec fails — running, selectors, waiting, cleanup, and failure diagnosis in this repository.
+---
+
+# Local E2E specs (`e2e-tests/local/`)
+
+These specs drive the real Tauri app against the live Bilibili API with the
+developer's real Firefox cookies and ffmpeg. They never run in CI
+(`wdio.conf.ts` is the fixture CI E2E; `wdio.local.conf.ts` runs `local/`),
+so green CI proves nothing about them — `npm run test:local` is the gate.
+
+## Running
+
+- One-time setup: `npm ci` at the repo root, `npm ci` in `e2e-tests/`
+  (its own package; the root install does not cover it), and
+  `cargo install tauri-webdriver --locked --force` so `tauri-webdriver`
+  is on `PATH`.
+- Build the debug binary first: `cd src-tauri && cargo build`. The dev
+  profile talks to the Vite dev server (port 1420).
+- One spec (fastest loop): `npm run test:local -- --spec
+local/<name>.local.e2e.ts` from the repo root.
+- Whole suite: `npm run test:local` from the repo root (~6–7 min).
+- Preconditions: Firefox logged in to Bilibili, no running app instance,
+  ports 1420 (Vite), 4444 (tauri-webdriver), 4445 (app webdriver bridge)
+  free. The config fails fast, backs up and restores `settings.json` /
+  `login_state.json`, and wipes the shared E2E download directory.
+- Settings and history: `tauriInvoke('get_settings')`,
+  `tauriInvoke('patch_settings', { patch })`, `get_history` /
+  `remove_history_entry`; downloads run inside `setupDownloadEnv()` /
+  `teardownDownloadEnv(env)` (helpers in
+  `e2e-tests/helpers/app.helpers.ts`). Teardown is best-effort and has two
+  limits: an unset `dlOutputPath` cannot be restored through
+  `patch_settings` (a `null` patch is rejected), and history has no
+  run-level backup — teardown removes the entries the spec created but
+  cannot bring back an original the 10,000-entry cap evicted. The config
+  restores `settings.json` / `login_state.json` at run scope; back up
+  `history.json` beside them before a download-heavy run if your history
+  matters.
+- `before` starts with `waitForMainUI()`; call
+  `dismissThemeOnboardingIfPresent()` when the onboarding dialog may be
+  present (`onPrepare` seeds the legacy theme user).
+
+## Selectors
+
+- Structural selectors only (`data-testid`, ids, `data-status`). The run
+  shares the developer's real `settings.json`, so the UI language is
+  arbitrary — never match localized text or localized `aria-label` text.
+  Add a `data-testid` to the product when a flow has none.
+- Pages stay mounted when hidden (`display: none`): count only laid-out
+  nodes, as `visibleCount(selector)` does (`getClientRects().length > 0`).
+- Radix DropdownMenu items (quality/audio controls in the playlist spec)
+  carry no testids; `playlist.local.e2e.ts` clicks them by the option
+  constant (`openMenu` / `pickMenuItem`). Prefer a `data-testid` for new
+  menus.
+- Radix Select and popovers render in a portal. The working sequence is
+  in `toast-position.local.e2e.ts` (constants and `waitForFocus` live
+  there): focus the trigger, `ArrowDown` opens the list, wait for the
+  option to exist and for Radix to move focus to the selected item
+  (`[data-slot="select-item"][data-highlighted]`), then focus the target
+  option, wait for its `data-highlighted`, and press `Enter`:
+  ```ts
+  await browser.execute((s: string) => {
+    ;(document.querySelector(s) as HTMLElement | null)?.focus()
+  }, POSITION_SELECT)
+  await browser.keys('ArrowDown')
+  await (await browser.$(TOP_LEFT_OPTION)).waitForExist({ timeout: 5_000 })
+  await waitForFocus('[data-slot="select-item"][data-highlighted]')
+  await browser.execute((s: string) => {
+    ;(document.querySelector(s) as HTMLElement | null)?.focus()
+  }, TOP_LEFT_OPTION)
+  await waitForFocus(TOP_LEFT_OPTION)
+  await browser.keys('Enter')
+  ```
+
+## Waiting — the usual failure source
+
+Wait for the goal state, not for a means:
+
+- Never wait on "button becomes enabled" alone. Buttons are disabled when
+  they have nothing to do or a background step runs: cancel-all is
+  `disabled={!summary.hasActive || summary.isMerging}`
+  (`src/pages/downloads/index.tsx`), clear-finished is
+  `disabled={!hasSettled}` (Redux state). Wait for
+  `goal || affordanceEnabled`, then click only if enabled:
+  ```ts
+  await browser.waitUntil(
+    async () =>
+      (await visibleCount(S.QUEUE_BOTTOM_BAR)) === 0 ||
+      (await buttonEnabled(S.QUEUE_CLEAR_FINISHED)),
+    { timeout: 30_000, timeoutMsg: 'clear-finished never became enabled' },
+  )
+  await clickIfEnabled(S.QUEUE_CLEAR_FINISHED)
+  ```
+  `visibleCount`, `buttonEnabled` and `clickIfEnabled` are local helpers,
+  not shared exports: `playlist.local.e2e.ts` defines them and imports `S`
+  from `e2e-tests/helpers/selectors.ts`. Copy the helper definitions from
+  that spec.
+- A one-shot snapshot right after an action is not a wait. Reading
+  `visibleCount(rows) > 0` once right after cancelling 70 queued rows
+  returned 0 for a moment and skipped Clear finished, leaving the queue
+  non-empty. Replace such checks with a `waitUntil` on the end state.
+- Animations delay layout, not only paint. `AnimatedSection` collapses with
+  a 350 ms spring: the queue bottom bar stays in layout ~350–400 ms after
+  Clear finished. Wait until the node unmounts (`visibleCount(bar) === 0`)
+  before asserting absence or moving to the next test. Toasts take 0.5 s to
+  appear fully.
+- Prefer a state wait over a fixed `pause`. Some existing specs pause
+  briefly around menu open/close or for a screenshot to settle; keep new
+  pauses to animation or screenshot timing only.
+- Always pass a `timeoutMsg` that names the condition and the selector.
+  Timeouts are a safety net: if a longer timeout would fix it, the
+  condition is wrong.
+
+## Real data and the API
+
+- Fixtures hit the live API. Counts drift (a series gains parts, a title
+  changes, a search returns 0). Derive preconditions from live data
+  (`get_history`, `get_settings`) and update the fixture constants when
+  they drift instead of hard-coding totals.
+- Bilibili risk control answers HTTP 412 / API `-412` under bursts; the
+  unsigned `/x/web-interface/view` endpoint always returns 412 without
+  cookies. Keep API calls per spec minimal. A 30–60 s wait timing out is
+  often the API, not the UI.
+
+## Cleanup
+
+- Every test ends with the queue idle (`pending`/`running`/`cancelling`
+  gone), Clear finished clicked, and the bottom bar unmounted;
+  `afterEach` / `after` restores settings, history and login state.
+- Screenshots go through `saveScreenshot(category, name)` into
+  `e2e-tests/screenshots/<category>/` (gitignored).
+
+## Diagnosing a failure
+
+- Logs: `e2e-tests/.logs/wdio-local-*.log` (newest 5 kept, written by
+  `helpers/runLog.ts` from `wdio.local.conf.ts`). Read the file, not only
+  the terminal: buffers keep just the tail.
+- Find `FAILED in undefined - file:///...` and the reporter block
+  (`✖ <test>`, the error, the line). Then rebuild the sequence from the
+  timestamps around it (`[0-NN] ... COMMAND` / `RESULT` lines) to see
+  which wait, selector or state was in play.
+- Decide whether the spec or the product is wrong. A test asserting
+  absence inside an animation window, or waiting on an affordance that
+  legitimately never enables, is a spec bug: fix the wait, not the
+  product. A spec leaking queue or settings state into the next test is a
+  cleanup bug.
