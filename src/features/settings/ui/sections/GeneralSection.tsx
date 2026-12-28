@@ -1,6 +1,18 @@
+import { store } from '@/app/store'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Slider } from '@/components/ui/slider'
 import { languages } from '@/features/settings/language/languages'
+import {
+  applyFont,
+  DEFAULT_FONT_FAMILY,
+  FONT_GROUPS,
+  type FontFamily,
+  FONTS,
+  fontStack,
+  loadFont,
+  loadFontPreviews,
+  resolveFontFamily,
+} from '@/features/settings/lib/fonts'
 import {
   applyFontSize,
   FONT_SIZE_MAX,
@@ -23,15 +35,30 @@ import { Label } from '@/shared/ui/label'
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from '@/shared/ui/select'
 import { Separator } from '@/shared/ui/separator'
 import { Switch } from '@/shared/ui/switch'
+import { toast } from '@/shared/ui/toast'
 import { platform } from '@tauri-apps/plugin-os'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
+
+const FONT_ITEM_CLASS = '*:[span]:last:flex-1'
+
+const FONT_OPTIONS = FONT_GROUPS.map((group) => ({
+  ...group,
+  keys: (Object.keys(FONTS) as FontFamily[]).filter(
+    (key) => FONTS[key].group === group.value,
+  ),
+}))
+
+let fontRequestSeq = 0
 
 /**
  * General category: appearance-level preferences (language, theme, font
@@ -41,6 +68,8 @@ export function GeneralSection() {
   const { t } = useTranslation()
   const { settings, saveByForm, updateLanguage } = useSettings()
   const currentFontSize = parseFontSize(settings.fontSize)
+  const currentFontFamily = resolveFontFamily(settings.fontFamily)
+  const fontPreviewSample = t('settings.font_preview_sample')
   const disabledPages = settings.disabledPages
   // Startup-page Select options: every page except /settings itself,
   // limited to enabled pages (labels reuse the sidebar nav keys).
@@ -197,6 +226,68 @@ export function GeneralSection() {
             saveByForm({ closeToTray: checked })
           }}
         />
+      </SettingRow>
+      <SettingRow
+        label={t('settings.font_label')}
+        description={t('settings.font_description')}
+      >
+        <Select
+          value={currentFontFamily}
+          onOpenChange={(open) => {
+            if (open) loadFontPreviews(fontPreviewSample)
+          }}
+          onValueChange={async (fontFamily) => {
+            if (fontFamily === currentFontFamily) return
+            const requestId = ++fontRequestSeq
+            const ok = await loadFont(fontFamily)
+            if (requestId !== fontRequestSeq) return
+            if (!ok) {
+              applyFont(store.getState().settings.fontFamily)
+              toast.error(t('settings.font_load_failed'))
+              return
+            }
+            await saveByForm({ fontFamily: fontFamily as FontFamily })
+          }}
+        >
+          <SelectTrigger
+            id="font-family"
+            aria-label={t('settings.font_label')}
+            className="w-72"
+          >
+            <span
+              className="truncate"
+              style={{ fontFamily: fontStack(currentFontFamily) }}
+            >
+              {currentFontFamily === DEFAULT_FONT_FAMILY
+                ? t('settings.font_default')
+                : FONTS[currentFontFamily].label}
+            </span>
+          </SelectTrigger>
+          <SelectContent position="popper" className="max-h-80">
+            <SelectItem value={DEFAULT_FONT_FAMILY} className={FONT_ITEM_CLASS}>
+              {t('settings.font_default')}
+            </SelectItem>
+            <SelectSeparator />
+            {FONT_OPTIONS.map(({ value, labelKey, keys }) => (
+              <SelectGroup key={value}>
+                <SelectLabel>{t(labelKey)}</SelectLabel>
+                {keys.map((key) => (
+                  <SelectItem
+                    key={key}
+                    value={key}
+                    className={FONT_ITEM_CLASS}
+                    style={{ fontFamily: fontStack(key) }}
+                  >
+                    <span>{FONTS[key].label}</span>
+                    <span className="text-muted-foreground ml-auto text-xs">
+                      {fontPreviewSample}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            ))}
+          </SelectContent>
+        </Select>
       </SettingRow>
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">

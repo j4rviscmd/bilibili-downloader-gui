@@ -6,6 +6,17 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: 'happy-dom',
+    // Why: the font picker injects Google Fonts <link> stylesheets that
+    // happy-dom (CSS file loading disabled by default) would otherwise log
+    // as a NotSupportedError DOMException per href; this makes the disabled
+    // load fire `load` as success instead, and the font tests answer the
+    // link's load/error events by hand
+    // (https://github.com/capricorn86/happy-dom/wiki/IOptionalBrowserSettings).
+    environmentOptions: {
+      happyDOM: {
+        settings: { handleDisabledFileLoadingAsSuccess: true },
+      },
+    },
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts'],

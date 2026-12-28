@@ -351,3 +351,33 @@ export async function tauriInvoke<T = unknown>(
   }
   return result.ok as T
 }
+
+/** Font picker trigger on Settings → General (GeneralSection SelectTrigger id). */
+export const FONT_TRIGGER = '#font-family'
+
+/** Opens Settings on the General category and waits for the font row. */
+export async function gotoFontRow(): Promise<void> {
+  const btn = await browser.$('[data-testid="nav-settings"]')
+  await btn.waitForExist({ timeout: 15_000 })
+  await btn.click()
+  const cat = await browser.$('[data-category="general"]')
+  await cat.waitForExist({ timeout: 15_000 })
+  await cat.click()
+  await (await browser.$(FONT_TRIGGER)).waitForExist({ timeout: 15_000 })
+  // Let the visibility-triggered settings.json re-read (issue #560)
+  // settle before any interaction.
+  await browser.pause(1_500)
+}
+
+/** Reads the font stylesheet href, the inline override and the computed stack. */
+export async function readAppliedFont(): Promise<{
+  href: string | null
+  pick: string
+  family: string
+}> {
+  return browser.execute(() => ({
+    href: document.getElementById('app-font')?.getAttribute('href') ?? null,
+    pick: document.documentElement.style.getPropertyValue('--app-font-pick'),
+    family: getComputedStyle(document.body).fontFamily,
+  }))
+}

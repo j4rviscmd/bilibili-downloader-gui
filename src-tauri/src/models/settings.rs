@@ -166,6 +166,12 @@ pub struct Settings {
     /// Defaults to 14 if not specified.
     #[serde(rename = "fontSize", default, skip_serializing_if = "Option::is_none")]
     pub font_size: Option<u8>,
+    #[serde(
+        rename = "fontFamily",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub font_family: Option<String>,
     /// Default trim mode for the MP4 trimming feature.
     /// Defaults to "copy" (stream copy) if not specified.
     #[serde(rename = "trimMode", default, skip_serializing_if = "Option::is_none")]
@@ -642,6 +648,18 @@ mod tests {
         .unwrap();
         assert_eq!(s.theme_preset.as_deref(), Some("catppuccin"));
         assert_eq!(s.show_app_bar_theme_preset, Some(false));
+    }
+
+    #[test]
+    fn test_font_family_roundtrip() {
+        let s: Settings = serde_json::from_str(
+            r#"{"dlOutputPath": "/tmp/a", "language": "en", "fontFamily": "m-plus-1"}"#,
+        )
+        .unwrap();
+        assert_eq!(s.font_family.as_deref(), Some("m-plus-1"));
+
+        let json = serde_json::to_value(Settings::default()).unwrap();
+        assert!(json.get("fontFamily").is_none());
     }
 
     #[test]

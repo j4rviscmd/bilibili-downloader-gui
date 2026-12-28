@@ -12,7 +12,10 @@
   --app-font:
     system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
     sans-serif;
-  font-family: var(--app-font);
+  /* Why: --app-font-pick is set inline on <html> only while a Google Font
+     is picked (src/features/settings/lib/fonts.ts); the fallback keeps the
+     per-language html:lang(...) stacks when none is. */
+  font-family: var(--app-font-pick, var(--app-font));
   font-size: 14px;
   line-height: 1.5;
   font-weight: 400;
@@ -109,9 +112,9 @@ html:lang(fr) {
 @theme inline {
   /* In Tailwind v4 this token drives the `font-sans` utility. Point it at
      --app-font — the same variable used by :root and the html:lang(...)
-     stacks — so utility-styled elements follow the active language's font
-     instead of the fallback stack. */
-  --font-sans: var(--app-font);
+     stacks — so utility-styled elements follow the picked font, or the
+     active language's font when no Google Font is picked. */
+  --font-sans: var(--app-font-pick, var(--app-font));
   --color-brand: var(--brand);
   --color-brand-strong: var(--brand-strong);
   --color-brand-foreground: var(--brand-foreground);

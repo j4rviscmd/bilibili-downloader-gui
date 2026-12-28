@@ -14,8 +14,8 @@ import { PAGE_DEFS, TOGGLEABLE_PAGES, pageKey } from '@/shared/layout/pages'
 import { toast } from '@/shared/ui/toast'
 import { mockInvoke, renderWithProviders } from '@/test/test-utils'
 import { platform, type Platform } from '@tauri-apps/plugin-os'
-import { screen, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi, type Mock } from 'vitest'
+import { act, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 vi.mock('@/shared/ui/toast', () => ({
   toast: { info: vi.fn(), warning: vi.fn(), error: vi.fn(), success: vi.fn() },
@@ -24,6 +24,8 @@ vi.mock('@/shared/ui/toast', () => ({
 import { GeneralSection } from './GeneralSection'
 
 const toastSuccess = toast.success as unknown as Mock
+const toastError = toast.error as unknown as Mock
+const FONT_COMBO = { name: 'settings.font_label' } as const
 
 const baseline: Settings = {
   dlOutputPath: '/downloads/out',
@@ -50,7 +52,139 @@ function seedSettings(partial: Partial<Settings> = {}) {
   store.dispatch(setSettings({ ...baseline, ...partial }))
 }
 
+async function fireFontEvent(type: 'load' | 'error'): Promise<void> {
+  await act(() =>
+    document.getElementById('app-font')!.dispatchEvent(new Event(type)),
+  )
+}
+
 describe('GeneralSection', () => {
+  beforeEach(() => {
+    document.getElementById('app-font')?.remove()
+    document.getElementById('font-previews')?.remove()
+    document.documentElement.style.removeProperty('--app-font-pick')
+  })
+  it('shows the default while fontFamily is unset or unknown', () => {
+    seedSettings()
+    const { unmount } = renderWithProviders(<GeneralSection />)
+    expect(screen.getByRole('combobox', FONT_COMBO)).toHaveTextContent(
+      'settings.font_default',
+    )
+    unmount()
+
+    seedSettings({ fontFamily: 'nope' as unknown as Settings['fontFamily'] })
+    renderWithProviders(<GeneralSection />)
+    expect(screen.getByRole('combobox', FONT_COMBO)).toHaveTextContent(
+      'settings.font_default',
+    )
+  })
+
+  it('selecting a font waits for the stylesheet, then persists { fontFamily }', async () => {
+    seedSettings()
+    const { user } = renderWithProviders(<GeneralSection />)
+
+    await user.click(screen.getByRole('combobox', FONT_COMBO))
+    await user.click(screen.getByRole('option', { name: /Klee One/ }))
+    // jsdom never fetches the stylesheet: answer the link by hand.
+    await fireFontEvent('load')
+
+    await waitFor(() =>
+      expect(lastSetSettings()).toMatchObject({ fontFamily: 'klee-one' }),
+    )
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it('a font that fails to load is not saved, restores the previous family and toasts once', async () => {
+    seedSettings({ fontFamily: 'klee-one' })
+    const { user } = renderWithProviders(<GeneralSection />)
+
+    await user.click(screen.getByRole('combobox', FONT_COMBO))
+    await user.click(
+      screen.getByRole('option', { name: /Zen Kaku Gothic New/ }),
+    )
+    await fireFontEvent('error')
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith('settings.font_load_failed'),
+    )
+    expect(lastSetSettings()).toBeUndefined()
+    expect(document.getElementById('app-font')?.getAttribute('href')).toContain(
+      'family=Klee+One',
+    )
+  })
+
+  it('re-selecting the current font is a no-op', async () => {
+    seedSettings({ fontFamily: 'klee-one' })
+    const { user } = renderWithProviders(<GeneralSection />)
+
+    await user.click(screen.getByRole('combobox', FONT_COMBO))
+    await user.click(screen.getByRole('option', { name: /Klee One/ }))
+
+    expect(document.getElementById('app-font')).toBeNull()
+    expect(lastSetSettings()).toBeUndefined()
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it('shows the stored font label in the trigger', () => {
+    seedSettings({ fontFamily: 'klee-one' })
+    renderWithProviders(<GeneralSection />)
+
+    expect(screen.getByRole('combobox', FONT_COMBO)).toHaveTextContent(
+      'Klee One',
+    )
+  })
+
+  it('loads the preview stylesheet with the localized sample when the list opens', async () => {
+    seedSettings()
+    const { user } = renderWithProviders(<GeneralSection />)
+
+    await user.click(screen.getByRole('combobox', FONT_COMBO))
+
+    expect(
+      document.getElementById('font-previews')?.getAttribute('href'),
+    ).toContain('settings.font_preview_sample')
+  })
+
+  it('a newer pick after remounting supersedes an in-flight pick', async () => {
+    seedSettings({ fontFamily: undefined })
+    const first = renderWithProviders(<GeneralSection />)
+    await first.user.click(screen.getByRole('combobox', FONT_COMBO))
+    await first.user.click(
+      screen.getByRole('option', { name: /Zen Kaku Gothic New/ }),
+    )
+    first.unmount()
+
+    const second = renderWithProviders(<GeneralSection />)
+    await second.user.click(screen.getByRole('combobox', FONT_COMBO))
+    await second.user.click(screen.getByRole('option', { name: /Klee One/ }))
+    await fireFontEvent('load')
+
+    await waitFor(() =>
+      expect(lastSetSettings()).toMatchObject({ fontFamily: 'klee-one' }),
+    )
+    const patches = mockInvoke.mock.calls
+      .filter((c: unknown[]) => c[0] === 'patch_settings')
+      .map(
+        (c: unknown[]) =>
+          (c[1] as { patch: Partial<Settings> }).patch.fontFamily,
+      )
+    expect(patches).toEqual(['klee-one'])
+  })
+
+  it('selecting the default persists { fontFamily: "default" }', async () => {
+    seedSettings({ fontFamily: 'klee-one' })
+    const { user } = renderWithProviders(<GeneralSection />)
+
+    await user.click(screen.getByRole('combobox', FONT_COMBO))
+    await user.click(
+      screen.getByRole('option', { name: 'settings.font_default' }),
+    )
+
+    await waitFor(() =>
+      expect(lastSetSettings()).toMatchObject({ fontFamily: 'default' }),
+    )
+  })
+
   it('renders the seeded language in the select', () => {
     seedSettings()
     renderWithProviders(<GeneralSection />)
