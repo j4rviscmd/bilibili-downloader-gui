@@ -508,8 +508,13 @@ async function gotoDownloads(): Promise<void> {
 
 async function clearQueueOnDownloads(): Promise<void> {
   await gotoDownloads()
-  const queueIdle = async () =>
-    (await visibleCount(`${S.QUEUE_BOTTOM_BAR} [data-slot="avatar"]`)) === 0
+  const queueIdle = async () => {
+    let active = 0
+    for (const status of ['pending', 'running', 'cancelling']) {
+      active += await visibleCount(S.QUEUE_ROW_BY_STATUS(status))
+    }
+    return active === 0
+  }
   const buttonEnabled = (selector: string) =>
     browser.execute((sel) => {
       const el = Array.from(document.querySelectorAll(sel)).find(
