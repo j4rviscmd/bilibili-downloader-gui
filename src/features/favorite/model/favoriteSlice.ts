@@ -53,6 +53,7 @@ export const favoriteSlice = createSlice({
       state.videos = action.payload.videos
       state.hasMore = action.payload.hasMore
       state.totalCount = action.payload.totalCount
+      state.currentPage = 1
       state.loading = false
     },
     appendVideos: (state, action) => {
@@ -77,14 +78,18 @@ export const favoriteSlice = createSlice({
     },
     removeVideos: (state, action) => {
       const { ids, folderId } = action.payload
+      // The folder's server count drops regardless of which folder is shown
+      const folder = state.folders.find((f) => f.id === folderId)
+      if (folder) {
+        folder.mediaCount = Math.max(0, folder.mediaCount - ids.length)
+      }
+      // Rows and total only belong to the removal when its source folder is
+      // still the one displayed
+      if (state.selectedFolderId !== folderId) return
       const before = state.videos.length
       state.videos = state.videos.filter((v) => !ids.includes(v.id))
       const removedCount = before - state.videos.length
       state.totalCount = Math.max(0, state.totalCount - removedCount)
-      const folder = state.folders.find((f) => f.id === folderId)
-      if (folder) {
-        folder.mediaCount = Math.max(0, folder.mediaCount - removedCount)
-      }
     },
     reset: () => initialState,
   },

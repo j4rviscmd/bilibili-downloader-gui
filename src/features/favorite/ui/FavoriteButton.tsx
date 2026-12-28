@@ -53,6 +53,7 @@ export default function FavoriteButton({
   const mid = useSelector((state: RootState) => state.user.data?.mid)
   const isLogin = useSelector((state: RootState) => state.user.data?.isLogin)
   const [open, setOpen] = useState(false)
+  const [pendingFolderId, setPendingFolderId] = useState<number | null>(null)
   const owner = isLogin ? mid : undefined
   const folders = useSyncExternalStore(subscribeFavoriteStateCache, () =>
     owner ? (getFavoriteFoldersFromCache(owner, aid) ?? null) : null,
@@ -84,9 +85,10 @@ export default function FavoriteButton({
   const label = starred ? t('favorite.added') : t('favorite.add')
 
   const toggle = async (folder: FavoriteFolder) => {
+    if (pendingFolderId != null) return
+    setPendingFolderId(folder.id)
     const checked = folder.favState === 1
-    const previous = folders ?? EMPTY_FOLDERS
-    const next = previous.map((f) =>
+    const next = (folders ?? EMPTY_FOLDERS).map((f) =>
       f.id === folder.id ? { ...f, favState: checked ? 0 : 1 } : f,
     )
     cacheFavoriteFolders(owner, aid, next)
@@ -101,8 +103,21 @@ export default function FavoriteButton({
       // reruns whenever the cached list is emptied)
       store.dispatch(invalidateFolders())
     } catch (err) {
-      cacheFavoriteFolders(owner, aid, previous)
+      // Restore only the failed folder onto the LATEST cached array so a
+      // concurrent successful update of another folder survives the rollback
+      const latest = getFavoriteFoldersFromCache(owner, aid)
+      if (latest) {
+        cacheFavoriteFolders(
+          owner,
+          aid,
+          latest.map((f) =>
+            f.id === folder.id ? { ...f, favState: checked ? 1 : 0 } : f,
+          ),
+        )
+      }
       await reportFavoriteError(err)
+    } finally {
+      setPendingFolderId(null)
     }
   }
 
@@ -153,6 +168,8 @@ export default function FavoriteButton({
                 >
                   <Checkbox
                     checked={f.favState === 1}
+                    disabled={pendingFolderId != null}
+                    aria-busy={pendingFolderId === f.id}
                     onCheckedChange={() => void toggle(f)}
                   />
                   <span className="flex-1 truncate">{f.title}</span>

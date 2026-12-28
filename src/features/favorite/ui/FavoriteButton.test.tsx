@@ -8,7 +8,10 @@
 
 import { store } from '@/app/store'
 import { reset, setFolders } from '@/features/favorite/model/favoriteSlice'
-import { resetFavoriteStateCache } from '@/features/favorite/model/favoriteStateCache'
+import {
+  cacheFavoriteFolders,
+  resetFavoriteStateCache,
+} from '@/features/favorite/model/favoriteStateCache'
 import type { User } from '@/features/user/types'
 import { setUser } from '@/features/user/userSlice'
 import { mockInvoke, renderWithProviders } from '@/test/test-utils'
@@ -19,6 +22,16 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import FavoriteButton from './FavoriteButton'
+// Manual deferred: tsconfig lib < es2024 has no Promise.withResolvers.
+function deferred<T>() {
+  let resolve!: (v: T) => void
+  let reject!: (e: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
 
 const toastMock = vi.hoisted(() => ({ error: vi.fn(), warning: vi.fn() }))
 
@@ -369,6 +382,64 @@ describe('FavoriteButton', () => {
 
     await act(async () => pending[1](folders))
     expect(row(11).dataset.checked).toBe('true')
+  })
+
+  it('disables the checkboxes while a toggle is pending', async () => {
+    const write = deferred<void>()
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === 'fetch_video_favorite_folders'
+        ? Promise.resolve(folders)
+        : write.promise,
+    )
+    const { user } = renderWithProviders(
+      <FavoriteButton aid={42} variant="icon" />,
+    )
+
+    await openPicker(user)
+    const checkbox = row(11).querySelector('[role="checkbox"]')!
+    await user.click(row(11))
+
+    expect(checkbox).toHaveProperty('disabled', true)
+    expect(row(11)).toHaveAttribute('data-checked', 'true')
+
+    await user.click(row(22))
+    expect(
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === 'deal_favorite'),
+    ).toHaveLength(1)
+
+    await act(async () => write.resolve())
+    await waitFor(() => expect(checkbox).toHaveProperty('disabled', false))
+  })
+
+  it('restores only the failed folder and keeps a concurrently-updated other folder', async () => {
+    const write = deferred<void>()
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === 'fetch_video_favorite_folders'
+        ? Promise.resolve(folders)
+        : write.promise,
+    )
+    const { user } = renderWithProviders(
+      <FavoriteButton aid={42} variant="icon" />,
+    )
+
+    await openPicker(user)
+    await user.click(row(11))
+    expect(row(11)).toHaveAttribute('data-checked', 'true')
+
+    // Another folder's write lands while this one is in flight.
+    act(() => {
+      cacheFavoriteFolders(7, 42, [
+        { ...folders[0]!, favState: 1 },
+        { ...folders[1]!, favState: 1 },
+      ])
+    })
+
+    await act(async () => write.reject(new Error('ERR::FAV_FAILED')))
+    await waitFor(() =>
+      expect(toastMock.error).toHaveBeenCalledWith('favorite.failed'),
+    )
+    expect(row(11)).toHaveAttribute('data-checked', 'false')
+    expect(row(22)).toHaveAttribute('data-checked', 'true')
   })
 
   it('does not refetch a cached video', async () => {

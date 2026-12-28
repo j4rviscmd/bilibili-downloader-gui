@@ -33,7 +33,7 @@ export function subscribeFavoriteStateCache(listener: () => void) {
 }
 
 let favorited: { owner: number; ids: ReadonlySet<number> } | null = null
-let favoritedRequest: Promise<void> | null = null
+const favoritedRequests = new Map<number, Promise<void>>()
 
 export function cacheFavoriteFolders(
   mid: number,
@@ -53,13 +53,20 @@ export function cacheFavoriteFolders(
   notify()
 }
 
-/** Marks the videos as no longer in `folderId` after a successful removal. */
+/**
+ * Marks the videos as no longer in `folderId` after a successful removal.
+ *
+ * A video without cached folder state may still live in other folders, so
+ * its membership snapshot is invalidated and reloaded instead of deleting
+ * the id from the marker set.
+ */
 export function clearFavoriteVideos(
   mid: number,
   folderId: number,
   rids: number[],
 ): void {
   if (rids.length === 0) return
+  let unknownFolders = false
   for (const rid of rids) {
     const folders = cache.get(key(mid, rid))
     if (folders) {
@@ -73,7 +80,13 @@ export function clearFavoriteVideos(
         else ids.delete(rid)
         favorited = { owner: mid, ids }
       }
+    } else {
+      unknownFolders = true
     }
+  }
+  if (unknownFolders && favorited?.owner === mid) {
+    favorited = null
+    void loadFavoritedVideoIds(mid)
   }
   notify()
 }
@@ -90,19 +103,34 @@ export function getFavoritedVideoIds(
   return favorited?.owner === owner ? favorited.ids : null
 }
 
-/** Loads every favorited avid once per account; concurrent callers share one request. */
+/**
+ * Loads every favorited avid once per account; concurrent callers for the
+ * same account share one request, and a failed request stays retryable.
+ */
 export function loadFavoritedVideoIds(owner: number): Promise<void> {
   if (favorited?.owner === owner) return Promise.resolve()
-  favoritedRequest ??= fetchFavoritedVideoIds(owner)
-    .then((ids) => {
-      favorited = { owner, ids: new Set(ids) }
-    })
-    .catch(() => {
-      favorited = { owner, ids: new Set() }
-    })
-    .finally(() => {
-      favoritedRequest = null
-      notify()
-    })
-  return favoritedRequest
+  let request = favoritedRequests.get(owner)
+  if (!request) {
+    request = fetchFavoritedVideoIds(owner)
+      .then((ids) => {
+        const merged = new Set(ids)
+        // Reconcile per-video folder states recorded while the request was
+        // in flight — they are newer than the fetched snapshot
+        for (const [k, folders] of cache) {
+          const [entryOwner, rid] = k.split(':').map(Number)
+          if (entryOwner !== owner) continue
+          if (folders.some((f) => f.favState === 1)) merged.add(rid)
+          else merged.delete(rid)
+        }
+        favorited = { owner, ids: merged }
+      })
+      .finally(() => {
+        favoritedRequests.delete(owner)
+        notify()
+      })
+    favoritedRequests.set(owner, request)
+  }
+  // Never surface the rejection: a failed load just leaves the snapshot
+  // unloaded so the next call retries
+  return request.catch(() => {})
 }

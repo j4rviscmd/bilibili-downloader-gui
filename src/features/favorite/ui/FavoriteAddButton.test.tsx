@@ -8,14 +8,28 @@
 
 import { store } from '@/app/store'
 import { reset } from '@/features/favorite/model/favoriteSlice'
-import { resetFavoriteStateCache } from '@/features/favorite/model/favoriteStateCache'
+import {
+  cacheFavoriteFolders,
+  getFavoriteFoldersFromCache,
+  resetFavoriteStateCache,
+} from '@/features/favorite/model/favoriteStateCache'
 import type { User } from '@/features/user/types'
 import { setUser } from '@/features/user/userSlice'
 import { mockInvoke, renderWithProviders } from '@/test/test-utils'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import FavoriteAddButton from './FavoriteAddButton'
+// Manual deferred: tsconfig lib < es2024 has no Promise.withResolvers.
+function deferred<T>() {
+  let resolve!: (v: T) => void
+  let reject!: (e: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
 
 const toastMock = vi.hoisted(() => ({
   success: vi.fn(),
@@ -163,5 +177,59 @@ describe('FavoriteAddButton', () => {
     expect(button).toHaveAttribute('aria-pressed', 'false')
     expect(button).toHaveProperty('disabled', false)
     expect(toastMock.success).not.toHaveBeenCalled()
+  })
+
+  it('restores only the failed folder and keeps a concurrently-updated other folder', async () => {
+    const write = deferred<void>()
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === 'fetch_video_favorite_folders'
+        ? Promise.resolve(notFavorited)
+        : write.promise,
+    )
+    const { user } = renderWithProviders(<FavoriteAddButton aid={42} />)
+
+    const button = await screen.findByTestId('favorite-add')
+    await user.click(button)
+
+    // Another folder's write lands while the default-folder add is in flight.
+    act(() => {
+      cacheFavoriteFolders(7, 42, [
+        { ...notFavorited[0]!, favState: 1 },
+        { ...notFavorited[1]!, favState: 1 },
+      ])
+    })
+
+    await act(async () => write.reject(new Error('ERR::FAV_FAILED')))
+    await waitFor(() =>
+      expect(toastMock.error).toHaveBeenCalledWith('favorite.failed'),
+    )
+    expect(getFavoriteFoldersFromCache(7, 42)).toEqual([
+      { ...notFavorited[0]!, favState: 0 },
+      { ...notFavorited[1]!, favState: 1 },
+    ])
+  })
+
+  it('keeps the tooltip reachable by keyboard while the button is disabled', async () => {
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === 'fetch_video_favorite_folders'
+        ? Promise.resolve(favoritedElsewhere)
+        : Promise.resolve(undefined),
+    )
+    renderWithProviders(<FavoriteAddButton aid={42} />)
+
+    const button = await screen.findByTestId('favorite-add')
+    expect(button.parentElement).toHaveAttribute('tabindex', '0')
+  })
+
+  it('is not wrapper-focusable while actionable', async () => {
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === 'fetch_video_favorite_folders'
+        ? Promise.resolve(notFavorited)
+        : Promise.resolve(undefined),
+    )
+    renderWithProviders(<FavoriteAddButton aid={42} />)
+
+    const button = await screen.findByTestId('favorite-add')
+    expect(button.parentElement).not.toHaveAttribute('tabindex')
   })
 })

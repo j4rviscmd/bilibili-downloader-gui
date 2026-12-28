@@ -111,6 +111,16 @@ describe('video pagination', () => {
     })
   })
 
+  it('setVideos resets the page counter when it replaces the list', () => {
+    store.dispatch(setCurrentPage(3))
+
+    store.dispatch(
+      setVideos({ videos: [video(1, 'BV1')], hasMore: true, totalCount: 30 }),
+    )
+
+    expect(favorite().currentPage).toBe(1)
+  })
+
   it('appendVideos extends the list in order and advances the page', () => {
     store.dispatch(
       setVideos({ videos: [video(1, 'BV1')], hasMore: true, totalCount: 30 }),
@@ -197,8 +207,9 @@ describe('removeVideos', () => {
     expect(favorite().folders.map((f) => f.mediaCount)).toEqual([9, 22])
   })
 
-  it('lowers the counts only by the rows it actually removed', () => {
+  it('lowers the displayed counts only by the rows it actually removed', () => {
     store.dispatch(setFolders([folder(11, 'Default')]))
+    store.dispatch(setSelectedFolder(11))
     store.dispatch(
       setVideos({
         videos: [video(1, 'BV1'), video(2, 'BV2')],
@@ -211,11 +222,30 @@ describe('removeVideos', () => {
 
     expect(favorite().videos.map((v) => v.id)).toEqual([1])
     expect(favorite().totalCount).toBe(9)
-    expect(favorite().folders[0]!.mediaCount).toBe(10)
+    expect(favorite().folders[0]!.mediaCount).toBe(9)
+  })
+
+  it('keeps the displayed rows when the removal came from another folder', () => {
+    store.dispatch(setFolders([folder(11, 'Default'), folder(22, 'Other')]))
+    store.dispatch(setSelectedFolder(22))
+    store.dispatch(
+      setVideos({
+        videos: [video(1, 'BV1')],
+        hasMore: false,
+        totalCount: 5,
+      }),
+    )
+
+    store.dispatch(removeVideos({ ids: [1], folderId: 11 }))
+
+    expect(favorite().videos.map((v) => v.id)).toEqual([1])
+    expect(favorite().totalCount).toBe(5)
+    expect(favorite().folders.map((f) => f.mediaCount)).toEqual([10, 22])
   })
 
   it('clamps totalCount and mediaCount at zero', () => {
     store.dispatch(setFolders([{ ...folder(11, 'Default'), mediaCount: 0 }]))
+    store.dispatch(setSelectedFolder(11))
     store.dispatch(
       setVideos({ videos: [video(1, 'BV1')], hasMore: false, totalCount: 0 }),
     )
@@ -235,8 +265,9 @@ describe('removeVideos', () => {
 
     store.dispatch(removeVideos({ ids: [1], folderId: 11 }))
 
-    expect(favorite().videos).toEqual([])
-    expect(favorite().totalCount).toBe(4)
+    // Folder 11 is not displayed, so its rows and total stay untouched.
+    expect(favorite().videos.map((v) => v.id)).toEqual([1])
+    expect(favorite().totalCount).toBe(5)
     expect(favorite().folders.map((f) => f.mediaCount)).toEqual([22])
   })
 })

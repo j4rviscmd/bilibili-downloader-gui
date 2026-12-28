@@ -19,7 +19,7 @@ import {
 } from '@/shared/animate-ui/radix/tooltip'
 import { toast } from '@/shared/ui/toast'
 import { Star } from 'lucide-react'
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSelector } from 'react-redux'
 import {
@@ -44,6 +44,7 @@ export default function FavoriteAddButton({ aid, className }: Props) {
   const mid = useSelector((state: RootState) => state.user.data?.mid)
   const isLogin = useSelector((state: RootState) => state.user.data?.isLogin)
   const owner = isLogin ? mid : undefined
+  const [pending, setPending] = useState(false)
   const folders = useSyncExternalStore(subscribeFavoriteStateCache, () =>
     owner ? (getFavoriteFoldersFromCache(owner, aid) ?? null) : null,
   )
@@ -77,8 +78,8 @@ export default function FavoriteAddButton({ aid, className }: Props) {
   const label = starred ? t('favorite.added') : t('favorite.add')
 
   const add = async () => {
-    if (starred) return
-    const previous = folders
+    if (starred || pending) return
+    setPending(true)
     const next = folders.map((f) =>
       f.id === defaultFolder.id ? { ...f, favState: 1 } : f,
     )
@@ -93,8 +94,21 @@ export default function FavoriteAddButton({ aid, className }: Props) {
         t('favorite.addedToFolder', { folder: defaultFolder.title }),
       )
     } catch (err) {
-      cacheFavoriteFolders(owner, aid, previous)
+      // Restore only the default folder onto the LATEST cached array so a
+      // concurrent successful update of another folder survives the rollback
+      const latest = getFavoriteFoldersFromCache(owner, aid)
+      if (latest) {
+        cacheFavoriteFolders(
+          owner,
+          aid,
+          latest.map((f) =>
+            f.id === defaultFolder.id ? { ...f, favState: 0 } : f,
+          ),
+        )
+      }
       await reportFavoriteError(err)
+    } finally {
+      setPending(false)
     }
   }
 
@@ -104,7 +118,8 @@ export default function FavoriteAddButton({ aid, className }: Props) {
       data-testid="favorite-add"
       aria-label={label}
       aria-pressed={starred}
-      disabled={starred}
+      aria-busy={pending || undefined}
+      disabled={starred || pending}
       onClick={() => void add()}
       className={cn(
         'hover:bg-accent focus-visible:ring-ring inline-flex items-center justify-center gap-1 rounded-md p-1 text-sm outline-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50',
@@ -124,7 +139,11 @@ export default function FavoriteAddButton({ aid, className }: Props) {
     <TooltipProvider delayDuration={0}>
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="inline-flex">{button}</span>
+          {/* Focusable wrapper so the keyboard can reach the tooltip while
+              the disabled button itself cannot take focus */}
+          <span tabIndex={starred ? 0 : undefined} className="inline-flex">
+            {button}
+          </span>
         </TooltipTrigger>
         {starred && (
           <TooltipContent side="right" align="start" arrow>

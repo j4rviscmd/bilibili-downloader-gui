@@ -183,4 +183,13 @@ describe('FavoritedStar', () => {
     expect(screen.queryByTestId('favorited-star')).toBeNull()
     expect(toastMock.error).not.toHaveBeenCalled()
   })
+
+  it('exposes an accessible label for the favorited marker', async () => {
+    mockInvoke.mockResolvedValue([42])
+    renderWithProviders(<FavoritedStar aid={42} />)
+
+    const star = await screen.findByTestId('favorited-star')
+    expect(star).toHaveAttribute('role', 'img')
+    expect(star).toHaveAttribute('aria-label', 'favorite.favorited_star_label')
+  })
 })

@@ -16,7 +16,9 @@ import {
   invalidateFolders,
   reset as resetFavorite,
   setFolders as seedFolders,
+  setCurrentPage,
   setSelectedFolder,
+  setVideos,
 } from '@/features/favorite/model/favoriteSlice'
 import type {
   FavoriteFolder,
@@ -163,6 +165,37 @@ describe('useFavorite', () => {
       ).toHaveLength(2)
     })
     expect(result.current.selectedFolderId).toBe(10)
+  })
+
+  it('reloads the selected folder videos when the folders are invalidated', async () => {
+    store.dispatch(seedFolders([folderA]))
+    store.dispatch(setSelectedFolder(10))
+    store.dispatch(
+      setVideos({ videos: [videoOf(1)], hasMore: false, totalCount: 1 }),
+    )
+    store.dispatch(setCurrentPage(2))
+    mockCommands({
+      fetch_favorite_folders: [folderA],
+      fetch_favorite_videos: pageOf([7, 8]),
+    })
+    renderHookWithStore(() => useFavorite(42))
+    await waitFor(() => {
+      expect(store.getState().favorite.folders).toHaveLength(1)
+    })
+
+    act(() => {
+      store.dispatch(invalidateFolders())
+    })
+
+    await waitFor(() => {
+      expect(
+        vi
+          .mocked(mockInvoke)
+          .mock.calls.filter(([cmd]) => cmd === 'fetch_favorite_videos'),
+      ).toHaveLength(2)
+    })
+    expect(store.getState().favorite.videos.map((v) => v.id)).toEqual([7, 8])
+    expect(store.getState().favorite.currentPage).toBe(1)
   })
 
   it('selectFolder clears videos and refetches for the new folder', async () => {

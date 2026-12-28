@@ -150,6 +150,61 @@ async function closePicker(): Promise<void> {
   )
 }
 
+/** Waits until the default-folder checkbox is interactive again, i.e. the in-flight write settled (the picker disables it while pending). */
+async function waitForWriteSettled(): Promise<void> {
+  await browser.waitUntil(
+    async () =>
+      browser.execute((sel) => {
+        const checkbox = Array.from(
+          document.querySelectorAll<HTMLInputElement>(sel),
+        ).find((el) => el.getClientRects().length > 0)
+        return checkbox ? !checkbox.disabled : false
+      }, S.FAVORITE_FOLDER_CHECK),
+    { timeout: 30_000, timeoutMsg: 'favorite write never settled' },
+  )
+}
+
+/** Server-truth membership check: the Favorites page + Refresh shows (or not) the fixture row. */
+async function fixtureRowOnServer(present: boolean): Promise<void> {
+  await clickVisible(S.NAV_FAVORITE)
+  await browser.waitUntil(
+    async () => (await visibleCount(S.FAVORITE_ROW)) > 0,
+    { timeout: 60_000, timeoutMsg: 'favorites page never listed a row' },
+  )
+  await clickVisible(S.FAVORITE_REFRESH)
+  // The refresh button disables itself while the refetch is in flight —
+  // wait for it to start, then for it to finish.
+  await browser.waitUntil(
+    async () => {
+      const button = Array.from(
+        document.querySelectorAll(S.FAVORITE_REFRESH),
+      ).find((el) => el.getClientRects().length > 0) as
+        | HTMLButtonElement
+        | undefined
+      return button?.disabled ?? false
+    },
+    { timeout: 30_000, timeoutMsg: 'favorites refresh never started' },
+  )
+  await browser.waitUntil(
+    async () => {
+      const button = Array.from(
+        document.querySelectorAll(S.FAVORITE_REFRESH),
+      ).find((el) => el.getClientRects().length > 0) as
+        | HTMLButtonElement
+        | undefined
+      return !(button?.disabled ?? true)
+    },
+    { timeout: 30_000, timeoutMsg: 'favorites refresh never finished' },
+  )
+  await browser.waitUntil(
+    async () => (await visibleCount(FIXTURE_ROW)) === (present ? 1 : 0),
+    {
+      timeout: 30_000,
+      timeoutMsg: `fixture row did not match server state (expected ${present ? 'present' : 'absent'})`,
+    },
+  )
+}
+
 /** Puts the loaded video into the default folder via the picker. */
 async function addToDefaultFolder(): Promise<void> {
   await openPicker()
@@ -162,6 +217,7 @@ async function addToDefaultFolder(): Promise<void> {
         timeoutMsg: 'default folder checkbox never got checked',
       },
     )
+    await waitForWriteSettled()
   }
   await closePicker()
 }
@@ -192,16 +248,23 @@ async function openFavoritesWithRow(row: string): Promise<void> {
   })
 }
 
-/** Removes the fixture video if an aborted earlier run left it favorited. */
-async function removeFixtureIfPresent(): Promise<void> {
+/** Re-adds the fixture to the default folder when the run left it unfavorited. */
+async function addFixtureIfAbsent(): Promise<void> {
+  await openVideoByUrlEntry(FIXTURE_VIDEO_URL)
+  await addToDefaultFolder()
+}
+
+/** Removes the fixture video if present; returns whether it was favorited. */
+async function removeFixtureIfPresent(): Promise<boolean> {
   await clickVisible(S.NAV_FAVORITE)
   await browser.waitUntil(
     async () => (await visibleCount(S.FAVORITE_ROW)) > 0,
     { timeout: 60_000, timeoutMsg: 'favorites page never listed a row' },
   )
-  if ((await visibleCount(FIXTURE_ROW)) === 0) return
+  if ((await visibleCount(FIXTURE_ROW)) === 0) return false
   await clickVisible(`${FIXTURE_ROW} ${S.FAVORITE_REMOVE}`)
   await confirmRemoval()
+  return true
 }
 
 /** Confirms the pending removal dialog and waits for `row` to disappear. */
@@ -218,12 +281,25 @@ async function confirmRemoval(row = FIXTURE_ROW): Promise<void> {
 }
 
 describe('local real API: favorite add and remove', () => {
+  let fixtureOriginallyFavorited = false
+
   before(async () => {
     await browser.maximizeWindow()
     await waitForMainUI()
     await dismissThemeOnboardingIfPresent()
     await stubPreviewPlayer()
-    await removeFixtureIfPresent()
+    fixtureOriginallyFavorited = await removeFixtureIfPresent()
+  })
+
+  // Restore EXACTLY the fixture's original membership after every case so a
+  // failure mid-test cannot leave a permanent favorite behind (or delete a
+  // real one); restoration errors fail the hook on purpose.
+  afterEach(async function restoreFixtureMembership() {
+    if (fixtureOriginallyFavorited) {
+      await addFixtureIfAbsent()
+    } else {
+      await removeFixtureIfPresent()
+    }
   })
 
   it('carries a real avid on the home recommendations shelf', async () => {
@@ -260,8 +336,13 @@ describe('local real API: favorite add and remove', () => {
         timeoutMsg: 'folder checkbox never flipped',
       },
     )
+    await waitForWriteSettled()
+    // Server-truth check before reversing the toggle.
+    await fixtureRowOnServer(before === 'false')
     await saveScreenshot('favorites-add-remove', '01-toggled')
 
+    await openVideoByUrlEntry(FIXTURE_VIDEO_URL)
+    await openPicker()
     await clickVisible(S.FAVORITE_FOLDER_CHECK)
     await browser.waitUntil(
       async () => (await defaultFolderChecked()) === before,
@@ -270,6 +351,8 @@ describe('local real API: favorite add and remove', () => {
         timeoutMsg: 'folder checkbox never flipped back',
       },
     )
+    await waitForWriteSettled()
+    await fixtureRowOnServer(before === 'true')
     await saveScreenshot('favorites-add-remove', '02-restored')
     await closePicker()
   })
