@@ -82,7 +82,6 @@ base64 = "0.22"
 rsa = "0.10"
 sha2 = "0.10"
 base16ct = { version = "0.2", features = ["alloc"] }
-num-bigint = "0.4.6"
 argon2 = "0.5"
 aes-gcm = "0.10"
 hostname = "0.4"
