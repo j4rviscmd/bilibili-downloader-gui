@@ -120,7 +120,7 @@ function AppBar({ user, theme, setTheme }: Props) {
                       <p>{user.data.uname}</p>
                       {/* Why: the trigger shows a masked name (e.g. someu***), so
                           the full name exists only here — a copy button instead of
-                          select-text (CLAUDE.md "Text Selection": tooltip-only
+                          select-text (AGENTS.md "Text Selection": tooltip-only
                           copyable text gets a copy button, not selectable text). */}
                       <button
                         type="button"

@@ -18,7 +18,7 @@ on:
     # Note: this does not affect Scorecard's SAST check either way. The
     # check counts the CodeQL check-run on each merged PR's head SHA, not
     # on the merge commit, and release-please PRs never get one because
-    # their workflow runs never instantiate (see CLAUDE.md). Running the
+    # their workflow runs never instantiate (see AGENTS.md). Running the
     # push analysis on release commits (#1011) therefore changed nothing.
     paths-ignore:
       - .release-please-manifest.json

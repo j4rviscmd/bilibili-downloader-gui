@@ -99,7 +99,7 @@ export function useTranslations(lang: Lang) {
     // Fallback to English if translation not found
     // Caution: a key missing in both the target language and English renders
     // the raw dot-notation key to users with no build-time error; per the
-    // CLAUDE.md i18n rule, new keys must be added to all 6 languages
+    // AGENTS.md i18n rule, new keys must be added to all 6 languages
     const fallbackValue = getNestedValue(translations[defaultLang], keys);
     return typeof fallbackValue === "string" ? fallbackValue : key;
   };

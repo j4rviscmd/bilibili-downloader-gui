@@ -30,7 +30,7 @@ function setup(config: SubtitleConfig, disabled = false) {
 
 describe('SubtitleSection', () => {
   it('keeps the section visible with only "off" selectable when no subtitles', () => {
-    // The no-subtitle tooltips need an ancestor provider (CLAUDE.md pattern).
+    // The no-subtitle tooltips need an ancestor provider (AGENTS.md pattern).
     renderWithProviders(
       <TooltipProvider>
         <SubtitleSection

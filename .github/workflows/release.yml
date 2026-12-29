@@ -38,7 +38,7 @@ on:
 # Why: push and dispatch-recovery runs share one queue and are never
 # cancelled mid-run — killing the matrix or finalize mid-upload leaves a
 # dangling draft / partial assets, the failure mode documented in the
-# CLAUDE.md "Releases" recovery section; finalize also depends on being
+# AGENTS.md "Releases" recovery section; finalize also depends on being
 # the single latest.json writer (see its comment below)
 concurrency:
   group: publish

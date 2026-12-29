@@ -78,7 +78,7 @@ This project uses
 | `ci`       | CI/CD configuration changes                      |
 
 Release-triggering types are `feat`, `fix`, `perf`, and `revert`
-(see the Releases section in CLAUDE.md). Use a non-triggering type
+(see the Releases section in AGENTS.md). Use a non-triggering type
 (`chore`, `style`, `test`, `docs`, `refactor`, `ci`) for changes with
 no end-user impact — dev-only code, CI, tooling, internal refactors —
 so release-please does not ship a pointless version. PRs are

@@ -78,7 +78,7 @@ function MarqueeTitle({ title }: { title: string }) {
       // Why: the title is select-text now, and drag-selection needs it
       // stationary — the marquee would keep scrolling under the selection
       // (mouseleave does not fire while a drag stays inside the element),
-      // so mousedown freezes it (CLAUDE.md "Text Selection").
+      // so mousedown freezes it (AGENTS.md "Text Selection").
       onMouseDown={() => setRunning(false)}
     >
       <span
