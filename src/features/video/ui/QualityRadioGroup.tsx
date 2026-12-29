@@ -77,7 +77,7 @@ export const QualityRadioGroup = memo(function QualityRadioGroup({
 })
 
 /** Wraps a disabled option so hover reaches the span wrapper, not the
- * disabled control (see CLAUDE.md tooltip pattern). */
+ * disabled control (see AGENTS.md tooltip pattern). */
 function DisabledQualityTooltip({
   reason,
   children,

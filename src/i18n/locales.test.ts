@@ -1,7 +1,7 @@
 /**
  * Locale key-parity test.
  *
- * Replaces the manual bash loop documented in CLAUDE.md ("for f in
+ * Replaces the manual bash loop documented in AGENTS.md ("for f in
  * src/i18n/locales/*.json; do grep -c ..."). That check only compared
  * key COUNTS, so a locale could pass with a renamed key while missing
  * another. This test compares the full key SET against en and reports
@@ -41,7 +41,7 @@ describe('locale key parity', () => {
       expect(
         { missing, extra },
         `${lang}.json is out of sync with en.json — missing keys must be added ` +
-          `to all 6 languages (see CLAUDE.md i18n rule)`,
+          `to all 6 languages (see AGENTS.md i18n rule)`,
       ).toEqual({ missing: [], extra: [] })
     },
   )

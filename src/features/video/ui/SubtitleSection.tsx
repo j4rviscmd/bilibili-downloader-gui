@@ -124,7 +124,7 @@ export const SubtitleSection = memo(function SubtitleSection({
             )
             if (!unavailable) return control
             // Why: disabled radios swallow hover events; the wrapped span keeps
-            // the tooltip trigger hoverable (CLAUDE.md disabled-tooltip pattern).
+            // the tooltip trigger hoverable (AGENTS.md disabled-tooltip pattern).
             return (
               <Tooltip key={id}>
                 <TooltipTrigger asChild>

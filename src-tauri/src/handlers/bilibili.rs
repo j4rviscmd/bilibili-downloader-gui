@@ -8650,7 +8650,7 @@ pub(crate) mod tests {
 
     // Why: ERR::* literals are a cross-boundary contract — the frontend maps
     //   these exact strings to i18n keys (src/shared/lib/mapBackendError.ts;
-    //   see "Map backend ERR:: error codes" in CLAUDE.md), so a renamed code
+    //   see "Map backend ERR:: error codes" in AGENTS.md), so a renamed code
     //   must be mirrored there and in all 6 locale files.
     #[test]
     fn validate_api_response_maps_error_codes() {

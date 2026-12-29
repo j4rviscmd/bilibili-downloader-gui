@@ -676,7 +676,7 @@ const VideoPartCard = memo(function VideoPartCard({
   const [urlCopied, setUrlCopied] = useState(false)
   // Note: mirrors the copy-URL handlers in FavoriteItem/HistoryItem/
   // WatchHistoryItem — history.* toast keys are shared across features
-  // (exception to CLAUDE.md's {feature}.* naming), as is the 2000ms reset.
+  // (exception to AGENTS.md's {feature}.* naming), as is the 2000ms reset.
   const handleCopyPartUrl = async () => {
     try {
       await navigator.clipboard.writeText(partUrl)
