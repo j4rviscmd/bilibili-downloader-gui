@@ -11,12 +11,12 @@ reason = "Direct runtime dependency: chrono 0.4.45 is the newest release and the
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0370"
-reason = "Linux builds only (desktop portal / D-Bus): unmaintained zvariant 5.6.0 comes from zbus 5.9 under tauri-plugin-opener and tauri-plugin-single-instance. The latest releases (opener 2.7.3, single-instance 2.5.5) still require zbus ^5.9; removed when the plugins move to zbus 6."
+reason = "Linux builds only (desktop portal / D-Bus): unmaintained zvariant 5.15.1 comes from zbus 5.19.1 under tauri-plugin-opener and tauri-plugin-single-instance. The latest releases (opener 2.7.3, single-instance 2.5.5) still require zbus ^5.9; removed when the plugins move to zbus 6."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0371"
-reason = "Linux builds only: unmaintained zbus_names 4.2.0, same path as RUSTSEC-2026-0370 (zbus 5.9 under tauri-plugin-opener / tauri-plugin-single-instance). Removed when the plugins move to zbus 6."
+reason = "Linux builds only: unmaintained zbus_names 4.3.5, same path as RUSTSEC-2026-0370 (zbus 5.19.1 under tauri-plugin-opener / tauri-plugin-single-instance). Removed when the plugins move to zbus 6."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0372"
-reason = "Linux builds only: unmaintained zvariant_derive 5.6.0 (proc-macro), same path as RUSTSEC-2026-0370 (zbus 5.9 under tauri-plugin-opener / tauri-plugin-single-instance). Removed when the plugins move to zbus 6."
+reason = "Linux builds only: unmaintained zvariant_derive 5.15.1 (proc-macro), same path as RUSTSEC-2026-0370 (zbus 5.19.1 under tauri-plugin-opener / tauri-plugin-single-instance). Removed when the plugins move to zbus 6."
