@@ -10,7 +10,7 @@ import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 import { ThumbImage } from '@/shared/ui/ThumbImage'
 import { toast } from '@/shared/ui/toast'
-import { Check, Copy, Download, StarOff } from 'lucide-react'
+import { Check, Copy, Download, Play, StarOff } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatDuration, formatPlayCount } from '../hooks/useFavorite'
@@ -30,6 +30,7 @@ type Props = {
   onToggle?: () => void
   /** Callback invoked when the remove-from-folder button is clicked */
   onRemove?: (video: FavoriteVideo) => void
+  onPreview?: () => void
 }
 
 /**
@@ -54,6 +55,7 @@ function FavoriteItem({
   selected,
   onToggle,
   onRemove,
+  onPreview,
 }: Props) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
@@ -92,7 +94,7 @@ function FavoriteItem({
         />
       )}
       {/* Why: landscape (aspect-video) thumb at a fixed h-20 keeps the former size-20 square's 80px height, so row heights in FavoriteList's Virtuoso list (and its infinite-scroll paging) are unchanged. */}
-      <div className="bg-muted relative flex aspect-video h-20 shrink-0 items-center justify-center overflow-hidden rounded">
+      <div className="bg-muted group/thumb relative flex aspect-video h-20 shrink-0 items-center justify-center overflow-hidden rounded">
         <ThumbImage
           src={video.cover}
           alt={video.title}
@@ -103,6 +105,17 @@ function FavoriteItem({
         <div className="absolute right-0.5 bottom-1 rounded bg-black/60 px-1 text-xs text-white">
           {formatDuration(video.duration)}
         </div>
+        {onPreview && !isDeleted && (
+          <button
+            type="button"
+            data-testid="thumb-preview"
+            onClick={onPreview}
+            aria-label={t('videoSearch.previewPlay')}
+            className="focus-visible:ring-ring/50 absolute inset-0 flex items-center justify-center rounded bg-black/0 text-white opacity-0 transition outline-none group-hover/thumb:bg-black/40 group-hover/thumb:opacity-100 focus-visible:bg-black/40 focus-visible:opacity-100 focus-visible:ring-[3px]"
+          >
+            <Play className="size-6 fill-current drop-shadow" aria-hidden />
+          </button>
+        )}
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-1 overflow-hidden">

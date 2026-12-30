@@ -216,6 +216,26 @@ describe('FavoriteItem', () => {
   })
 })
 
+describe('FavoriteItem preview overlay', () => {
+  it('invokes onPreview from the thumbnail overlay', async () => {
+    const onPreview = vi.fn()
+    const { user } = renderVideo({}, { onPreview })
+
+    await user.click(screen.getByTestId('thumb-preview'))
+
+    expect(onPreview).toHaveBeenCalledTimes(1)
+  })
+
+  it('omits the overlay without onPreview or for deleted videos', () => {
+    const { unmount } = renderVideo()
+    expect(screen.queryByTestId('thumb-preview')).toBeNull()
+    unmount()
+
+    renderVideo({ attr: 2 }, { onPreview: vi.fn() })
+    expect(screen.queryByTestId('thumb-preview')).toBeNull()
+  })
+})
+
 describe('FavoriteItem remove button', () => {
   it('is absent without an onRemove handler', () => {
     renderVideo()

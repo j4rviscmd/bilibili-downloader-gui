@@ -37,12 +37,16 @@ const entry: WatchHistoryEntry = {
 
 const writeText = vi.fn().mockResolvedValue(undefined)
 
-function renderEntry(overrides: Partial<WatchHistoryEntry> = {}) {
+function renderEntry(
+  overrides: Partial<WatchHistoryEntry> = {},
+  props: Partial<Parameters<typeof WatchHistoryItem>[0]> = {},
+) {
   const onDownload = vi.fn()
   const utils = renderWithProviders(
     <WatchHistoryItem
       entry={{ ...entry, ...overrides }}
       onDownload={onDownload}
+      {...props}
     />,
   )
   return { ...utils, onDownload }
@@ -122,6 +126,23 @@ describe('WatchHistoryItem', () => {
     expect(
       screen.getByRole('button', { name: 'watchHistory.download' }),
     ).toBeDisabled()
+  })
+})
+
+describe('WatchHistoryItem preview overlay', () => {
+  it('invokes onPreview from the thumbnail overlay', async () => {
+    const onPreview = vi.fn()
+    const { user } = renderEntry({}, { onPreview })
+
+    await user.click(screen.getByTestId('thumb-preview'))
+
+    expect(onPreview).toHaveBeenCalledTimes(1)
+  })
+
+  it('omits the overlay without onPreview', () => {
+    renderEntry()
+
+    expect(screen.queryByTestId('thumb-preview')).toBeNull()
   })
 })
 

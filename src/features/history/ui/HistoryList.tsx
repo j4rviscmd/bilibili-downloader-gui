@@ -1,5 +1,7 @@
+import type { PreviewTarget } from '@/features/video-search'
 import { useTranslation } from 'react-i18next'
 import { Virtuoso } from 'react-virtuoso'
+import { extractPageFromUrl } from '../lib/extractPageFromUrl'
 import type { HistoryEntry } from '../model/historySlice'
 import HistoryItem from './HistoryItem'
 
@@ -20,6 +22,7 @@ type Props = {
   disabled?: boolean
   selected?: ReadonlySet<string>
   onToggle?: (entry: HistoryEntry) => void
+  onPreview?: (target: PreviewTarget) => void
 }
 
 /** Empty state icon component. Displays an icon representing no history entries. */
@@ -52,6 +55,7 @@ function HistoryList({
   disabled,
   selected,
   onToggle,
+  onPreview,
 }: Props) {
   const { t } = useTranslation()
 
@@ -88,21 +92,34 @@ function HistoryList({
     <Virtuoso
       style={{ height: '100%' }}
       data={entries}
-      itemContent={(_index, entry) => (
-        // Why: pr-3 reserves space so the Virtuoso scrollbar gutter does not overlap the right-aligned action buttons on each HistoryItem.
-        <div key={entry.id} className="py-1 pr-3">
-          <HistoryItem
-            entry={entry}
-            onDelete={() => onDelete(entry.id)}
-            onDownload={onDownload ? () => onDownload(entry) : undefined}
-            disabled={disabled}
-            selected={selected?.has(entry.id)}
-            onToggle={
-              onToggle && entry.bvid ? () => onToggle(entry) : undefined
-            }
-          />
-        </div>
-      )}
+      itemContent={(_index, entry) => {
+        const bvid = entry.bvid
+        return (
+          // Why: pr-3 reserves space so the Virtuoso scrollbar gutter does not overlap the right-aligned action buttons on each HistoryItem.
+          <div key={entry.id} className="py-1 pr-3">
+            <HistoryItem
+              entry={entry}
+              onDelete={() => onDelete(entry.id)}
+              onDownload={onDownload ? () => onDownload(entry) : undefined}
+              disabled={disabled}
+              selected={selected?.has(entry.id)}
+              onToggle={
+                onToggle && entry.bvid ? () => onToggle(entry) : undefined
+              }
+              onPreview={
+                onPreview && bvid
+                  ? () =>
+                      onPreview({
+                        bvid,
+                        title: entry.title,
+                        page: extractPageFromUrl(entry.url),
+                      })
+                  : undefined
+              }
+            />
+          </div>
+        )
+      }}
       defaultItemHeight={DEFAULT_ITEM_HEIGHT}
     />
   )

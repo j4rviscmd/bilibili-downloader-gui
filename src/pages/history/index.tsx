@@ -1,9 +1,11 @@
 import { useHistory } from '@/features/history/hooks/useHistory'
+import { extractPageFromUrl } from '@/features/history/lib/extractPageFromUrl'
 import type { HistoryEntry } from '@/features/history/model/historySlice'
 import HistoryExportDialog from '@/features/history/ui/HistoryExportDialog'
 import HistoryFilters from '@/features/history/ui/HistoryFilters'
 import HistoryList from '@/features/history/ui/HistoryList'
 import HistorySearch from '@/features/history/ui/HistorySearch'
+import { VideoPreviewDialog, type PreviewTarget } from '@/features/video-search'
 import { useAddBatchToQueue } from '@/shared/hooks/useAddBatchToQueue'
 import { useListSelection } from '@/shared/hooks/useListSelection'
 import { usePageTitle } from '@/shared/hooks/usePageTitle'
@@ -45,6 +47,7 @@ export function HistoryContent() {
   } = useHistory()
 
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
+  const [preview, setPreview] = useState<PreviewTarget | null>(null)
   const selectable = useMemo(
     () =>
       entries.filter((e): e is HistoryEntry & { bvid: string } =>
@@ -76,16 +79,6 @@ export function HistoryContent() {
       refresh()
     }
   }, [pathname, refresh])
-
-  /**
-   * Extracts the page number from a Bilibili URL.
-   * @param url - The Bilibili video URL
-   * @returns The page number (defaults to 1 if not found)
-   */
-  const extractPageFromUrl = (url: string): number => {
-    const match = url.match(/[?&]p=(\d+)/)
-    return match ? parseInt(match[1], 10) : 1
-  }
 
   /**
    * Handles download request from a history entry.
@@ -219,6 +212,7 @@ export function HistoryContent() {
           onDownload={onDownload}
           selected={selected}
           onToggle={(e) => selection.toggle(e.id)}
+          onPreview={setPreview}
         />
       </div>
       {confirmDialog}
@@ -228,6 +222,7 @@ export function HistoryContent() {
         onOpenChange={setExportDialogOpen}
         onExport={handleExport}
       />
+      <VideoPreviewDialog entry={preview} onClose={() => setPreview(null)} />
     </PageTemplate>
   )
 }

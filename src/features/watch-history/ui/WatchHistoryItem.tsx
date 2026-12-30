@@ -9,7 +9,7 @@ import {
 import { Button } from '@/shared/ui/button'
 import { ThumbImage } from '@/shared/ui/ThumbImage'
 import { toast } from '@/shared/ui/toast'
-import { Check, Copy, Download } from 'lucide-react'
+import { Check, Copy, Download, Play } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -28,6 +28,7 @@ type Props = {
   disabled?: boolean
   selected?: boolean
   onToggle?: () => void
+  onPreview?: () => void
 }
 
 /**
@@ -40,6 +41,7 @@ export function WatchHistoryItem({
   disabled,
   selected,
   onToggle,
+  onPreview,
 }: Props) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
@@ -57,7 +59,11 @@ export function WatchHistoryItem({
   }
 
   return (
-    <div className="border-border hover:bg-accent/50 flex items-center gap-3 rounded-lg border p-3">
+    <div
+      data-testid="watch-history-row"
+      data-bvid={entry.bvid}
+      className="border-border hover:bg-accent/50 flex items-center gap-3 rounded-lg border p-3"
+    >
       {onToggle && (
         <Checkbox
           className="shrink-0"
@@ -68,7 +74,7 @@ export function WatchHistoryItem({
         />
       )}
       {/* Why: landscape (aspect-video) thumb at a fixed h-20 keeps the former size-20 square's 80px height, so row heights in WatchHistoryList's Virtuoso list (and its infinite-scroll paging) are unchanged. */}
-      <div className="relative aspect-video h-20 shrink-0 overflow-hidden rounded select-none">
+      <div className="group/thumb relative aspect-video h-20 shrink-0 overflow-hidden rounded select-none">
         <ThumbImage
           src={entry.cover}
           alt={entry.title}
@@ -85,6 +91,17 @@ export function WatchHistoryItem({
             style={{ width: `${progressPercent}%` }}
           />
         </div>
+        {onPreview && (
+          <button
+            type="button"
+            data-testid="thumb-preview"
+            onClick={onPreview}
+            aria-label={t('videoSearch.previewPlay')}
+            className="focus-visible:ring-ring/50 absolute inset-0 flex items-center justify-center rounded bg-black/0 text-white opacity-0 transition outline-none group-hover/thumb:bg-black/40 group-hover/thumb:opacity-100 focus-visible:bg-black/40 focus-visible:opacity-100 focus-visible:ring-[3px]"
+          >
+            <Play className="size-6 fill-current drop-shadow" aria-hidden />
+          </button>
+        )}
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-1">
