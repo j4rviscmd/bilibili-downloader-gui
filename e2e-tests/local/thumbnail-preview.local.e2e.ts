@@ -62,7 +62,10 @@ async function openPreview(selector: string): Promise<void> {
   await clickVisible(selector)
   await browser.waitUntil(
     async () => (await visibleCount(S.DIALOG_CONTENT)) === 1,
-    { timeout: 15_000, timeoutMsg: 'preview dialog never opened' },
+    {
+      timeout: 15_000,
+      timeoutMsg: `preview dialog (${S.DIALOG_CONTENT}) never opened`,
+    },
   )
 }
 
@@ -70,7 +73,10 @@ async function closePreview(): Promise<void> {
   await clickVisible(S.DIALOG_CLOSE)
   await browser.waitUntil(
     async () => (await visibleCount(S.DIALOG_CONTENT)) === 0,
-    { timeout: 15_000, timeoutMsg: 'preview dialog never closed' },
+    {
+      timeout: 15_000,
+      timeoutMsg: `preview dialog (${S.DIALOG_CONTENT}) never closed`,
+    },
   )
 }
 
@@ -93,7 +99,7 @@ describe('local real app: thumbnail preview from history lists', () => {
   })
 
   after(async () => {
-    await tauriInvoke('remove_history_entry', { id: SEED_ID }).catch(() => {})
+    await tauriInvoke('remove_history_entry', { id: SEED_ID })
   })
 
   it('opens the preview dialog from a watch history row thumbnail', async () => {

@@ -491,7 +491,7 @@ describe('local real API: favorite add and remove', () => {
       async () => (await visibleCount(S.DIALOG_CONTENT)) === 1,
       {
         timeout: 15_000,
-        timeoutMsg: 'preview dialog never opened from favorite row',
+        timeoutMsg: `preview dialog (${S.DIALOG_CONTENT}) never opened from favorite row`,
       },
     )
     await saveScreenshot('favorites-add-remove', '03b-favorite-row-preview')
@@ -500,7 +500,7 @@ describe('local real API: favorite add and remove', () => {
       async () => (await visibleCount(S.DIALOG_CONTENT)) === 0,
       {
         timeout: 15_000,
-        timeoutMsg: 'favorite row preview dialog never closed',
+        timeoutMsg: `preview dialog (${S.DIALOG_CONTENT}) never closed after favorite row preview`,
       },
     )
     await clickVisible(`${FIXTURE_ROW} ${S.FAVORITE_REMOVE}`)

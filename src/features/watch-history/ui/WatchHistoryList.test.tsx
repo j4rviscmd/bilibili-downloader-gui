@@ -197,7 +197,7 @@ describe('WatchHistoryList', () => {
   })
 
   it('omits the preview button for entries without bvid', () => {
-    renderList({ entries: [{ ...entry, bvid: '' }] })
+    renderList({ entries: [{ ...entry, bvid: '' }], onPreview: vi.fn() })
 
     expect(screen.queryByTestId('thumb-preview')).toBeNull()
   })
