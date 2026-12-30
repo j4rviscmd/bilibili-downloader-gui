@@ -14,11 +14,14 @@ export type PlaylistPartsStatus = 'loading' | 'error'
 
 export type PlaylistPages = number[] | 'all'
 
+export type PlaylistSpaceMore = 'idle' | 'loading' | 'error'
+
 export type PlaylistUiState = {
   expanded: string[]
   showAll: string[]
   selection: Record<string, PlaylistPages>
   partsStatus: Record<string, PlaylistPartsStatus>
+  spaceMore: PlaylistSpaceMore
   batch: QueueTargetSettings
   generation: number
 }
@@ -28,6 +31,7 @@ const initialState: PlaylistUiState = {
   showAll: [],
   selection: {},
   partsStatus: {},
+  spaceMore: 'idle',
   generation: 0,
   batch: {
     videoQuality: null,
@@ -89,6 +93,55 @@ export const ensurePlaylistParts = createAsyncThunk<
   },
 )
 
+export const loadNextSpacePage = createAsyncThunk<
+  string[] | null,
+  { ref: PlaylistRef },
+  { state: RootState }
+>('playlist/loadNextSpacePage', async ({ ref }, { getState, dispatch }) => {
+  if (getState().playlist.spaceMore === 'loading') return null
+  const generation = getState().playlist.generation
+  const cached =
+    playlistApi.endpoints.fetchPlaylist.select(ref)(getState()).data
+  const pn = cached?.nextPage
+  if (!cached || pn == null) return null
+
+  dispatch(playlistSlice.actions.setSpaceMore('loading'))
+  try {
+    const page = await dispatch(
+      playlistApi.endpoints.fetchSpacePage.initiate(
+        { mid: ref.id, pn },
+        { subscribe: false },
+      ),
+    ).unwrap()
+    // Why: uploads are newest-first, so a new upload while paging can shift
+    // offsets and repeat a video on the next page; dedupe before appending
+    // (e2e-tests/local/playlist.local.e2e.ts).
+    const known = new Set(cached.videos.map((v) => v.bvid))
+    const added = page.videos.filter((v) => !known.has(v.bvid))
+    dispatch(
+      playlistApi.util.updateQueryData('fetchPlaylist', ref, (draft) => {
+        draft.videos = [...draft.videos, ...added]
+        draft.nextPage = page.nextPage
+      }),
+    )
+    if (getState().playlist.generation !== generation) return null
+    dispatch(playlistSlice.actions.setSpaceMore('idle'))
+    for (const video of added) {
+      dispatch(
+        playlistSlice.actions.setVideoPages({
+          bvid: video.bvid,
+          pages: 'all',
+        }),
+      )
+    }
+    return added.map((v) => v.bvid)
+  } catch {
+    if (getState().playlist.generation !== generation) return null
+    dispatch(playlistSlice.actions.setSpaceMore('error'))
+    return null
+  }
+})
+
 export const playlistSlice = createSlice({
   name: 'playlist',
   initialState,
@@ -148,6 +201,9 @@ export const playlistSlice = createSlice({
       if (status === 'idle') delete state.partsStatus[bvid]
       else state.partsStatus[bvid] = status
     },
+    setSpaceMore(state, action: PayloadAction<PlaylistSpaceMore>) {
+      state.spaceMore = action.payload
+    },
     setBatch(state, action: PayloadAction<Partial<QueueTargetSettings>>) {
       state.batch = { ...state.batch, ...action.payload }
     },
@@ -192,6 +248,7 @@ export const {
   setVideoPages,
   clearSelection,
   setPartsStatus,
+  setSpaceMore,
   setBatch,
   pruneSelection,
   resetPlaylistUi,

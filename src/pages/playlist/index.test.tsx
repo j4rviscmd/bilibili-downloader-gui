@@ -29,19 +29,33 @@ vi.mock('react-virtuoso', () => ({
     itemContent,
     components,
     context,
+    endReached,
   }: {
     data: unknown[]
     itemContent: (index: number, item: unknown) => React.ReactNode
-    components?: { Header?: (props: { context?: unknown }) => React.ReactNode }
+    components?: {
+      Header?: (props: { context?: unknown }) => React.ReactNode
+      Footer?: (props: { context?: unknown }) => React.ReactNode
+    }
     context?: unknown
+    endReached?: () => void
   }) => {
     const Header = components?.Header
+    const Footer = components?.Footer
     return (
       <div>
         {Header ? <Header context={context} /> : null}
         {data.map((item, i) => (
           <div key={i}>{itemContent(i, item)}</div>
         ))}
+        {Footer ? <Footer context={context} /> : null}
+        {endReached ? (
+          <button
+            type="button"
+            data-testid="virtuoso-end-reached"
+            onClick={() => endReached()}
+          />
+        ) : null}
       </div>
     )
   },
@@ -65,6 +79,7 @@ function playlistFixture(
     owner: null,
     pubdate: 1700000000,
     total: videos.length,
+    nextPage: null,
     videos: videos.map((v, i) => ({
       bvid: v.bvid,
       aid: i + 1,
@@ -414,6 +429,151 @@ describe('PlaylistContent', () => {
     expect(parts()[0].target).toMatchObject({ videoId: 'BVA', page: 1 })
     expect(parts()[1].target).toMatchObject({ videoId: 'BVB', page: null })
     expect(toastSuccess).toHaveBeenCalledWith('playlist.added_at_least')
+  })
+
+  it("loads an uploader's uploads and defaults the subfolder to the uploader name", async () => {
+    mockInvoke.mockResolvedValue({
+      ...playlistFixture([{ bvid: 'BV1', parts: null }]),
+      kind: 'space',
+      id: 42,
+      title: 'uploader',
+      owner: { mid: 42, name: 'uploader', face: 'f' },
+      pubdate: null,
+    })
+    const { user } = renderWithProviders(<PlaylistContent />, {
+      route: routeFor('https://space.bilibili.com/42'),
+    })
+    const rows = await screen.findAllByTestId('playlist-video')
+    expect(mockInvoke).toHaveBeenCalledWith('fetch_playlist', {
+      playlist: { kind: 'space', id: 42, mid: 42 },
+    })
+    expect(screen.getByText('playlist.kind_space')).toBeInTheDocument()
+    expect(screen.getAllByText('playlist.video_count')).toHaveLength(2)
+    expect(
+      screen.getByText('playlist.output_subfolder_space'),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('playlist-subfolder-toggle')).toHaveAttribute(
+      'data-state',
+      'checked',
+    )
+    expect(within(rows[0]).getByTestId('batch-select')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+
+    await user.click(screen.getByTestId('batch-queue-add'))
+
+    await waitFor(() => expect(parents()).toHaveLength(1))
+    expect(parts()[0].target).toMatchObject({ videoId: 'BV1', page: null })
+    expect(parts()[0].target?.settings).toMatchObject({
+      outputSubdir: 'uploader',
+    })
+  })
+
+  it('loads the next uploader page on end reached and selects the new videos', async () => {
+    const space = {
+      ...playlistFixture([{ bvid: 'BV1', parts: null }]),
+      kind: 'space',
+      id: 42,
+      title: 'uploader',
+      owner: { mid: 42, name: 'uploader', face: 'f' },
+      total: 3,
+      nextPage: 2,
+    }
+    const page2 = {
+      total: 3,
+      nextPage: null,
+      videos: playlistFixture([
+        { bvid: 'BV1', parts: null },
+        { bvid: 'BV2', parts: null },
+      ]).videos,
+    }
+    mockInvoke.mockImplementation((command: string) =>
+      command === 'fetch_space_page'
+        ? Promise.resolve(page2)
+        : Promise.resolve(space),
+    )
+    renderWithProviders(<PlaylistContent />, {
+      route: routeFor('https://space.bilibili.com/42'),
+    })
+    await screen.findAllByTestId('playlist-video')
+    expect(screen.getByText('playlist.video_count_loaded')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('virtuoso-end-reached'))
+
+    await waitFor(() =>
+      expect(screen.getAllByTestId('playlist-video')).toHaveLength(2),
+    )
+    expect(mockInvoke).toHaveBeenCalledWith('fetch_space_page', {
+      mid: 42,
+      pn: 2,
+    })
+    expect(
+      screen.queryByText('playlist.video_count_loaded'),
+    ).not.toBeInTheDocument()
+    expect(screen.getAllByText('playlist.video_count')).toHaveLength(2)
+    expect(
+      within(screen.getAllByTestId('playlist-video')[1]).getByTestId(
+        'batch-select',
+      ),
+    ).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('batch-queue-bar')).toHaveTextContent(
+      'playlist.selected_files_at_least',
+    )
+
+    fireEvent.click(screen.getByTestId('virtuoso-end-reached'))
+    expect(
+      mockInvoke.mock.calls.filter((call) => call[0] === 'fetch_space_page'),
+    ).toHaveLength(1)
+  })
+
+  it('keeps the loaded list when the next page fails and retries on demand', async () => {
+    const space = {
+      ...playlistFixture([{ bvid: 'BV1', parts: null }]),
+      kind: 'space',
+      id: 42,
+      title: 'uploader',
+      owner: { mid: 42, name: 'uploader', face: 'f' },
+      total: 2,
+      nextPage: 2,
+    }
+    let failNext = true
+    mockInvoke.mockImplementation((command: string) => {
+      if (command === 'fetch_space_page') {
+        return failNext
+          ? Promise.reject(new Error('ERR::RATE_LIMITED'))
+          : Promise.resolve({
+              total: 2,
+              nextPage: null,
+              videos: playlistFixture([{ bvid: 'BV2', parts: null }]).videos,
+            })
+      }
+      return Promise.resolve(space)
+    })
+    renderWithProviders(<PlaylistContent />, {
+      route: routeFor('https://space.bilibili.com/42'),
+    })
+    await screen.findAllByTestId('playlist-video')
+
+    fireEvent.click(screen.getByTestId('virtuoso-end-reached'))
+    expect(
+      await screen.findByText('playlist.load_more_failed'),
+    ).toBeInTheDocument()
+    expect(screen.getAllByTestId('playlist-video')).toHaveLength(1)
+
+    fireEvent.click(screen.getByTestId('virtuoso-end-reached'))
+    expect(
+      mockInvoke.mock.calls.filter((call) => call[0] === 'fetch_space_page'),
+    ).toHaveLength(1)
+
+    failNext = false
+    fireEvent.click(screen.getByRole('button', { name: 'playlist.retry' }))
+    await waitFor(() =>
+      expect(screen.getAllByTestId('playlist-video')).toHaveLength(2),
+    )
+    expect(
+      screen.queryByText('playlist.load_more_failed'),
+    ).not.toBeInTheDocument()
   })
 
   it('fetches the parts on demand and turns the whole-video selection into pages', async () => {

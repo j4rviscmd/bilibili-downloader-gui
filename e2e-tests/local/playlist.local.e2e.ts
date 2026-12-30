@@ -7,8 +7,10 @@
  * settings (subfolder, quality, audio, subtitle, output-folder override via
  * an IPC-stubbed native dialog), the bottom download dock, adding to the
  * queue (plain, duplicate skip, multi-part grouping), the >=50 confirmation
- * dialog on a large collection, the video <-> playlist navigation paths, and
- * the retry of a failed load by resubmitting the same link.
+ * dialog on a large collection, the video <-> playlist navigation paths, the
+ * retry of a failed load by resubmitting the same link, and uploader upload
+ * lists (space links: load, queue, link forms, favorites hand-off,
+ * scroll-paged next page).
  *
  * Preconditions (suite convention, see wdio.local.conf.ts): Firefox logged
  * in to bilibili, no other app instance or dev server running.
@@ -37,6 +39,12 @@
  * - series 「直播回放」 (4509871, mid 7584632 哔哩哔哩纪录片): only the
  *   12-part video BV19dxo6HESg is touched — another entry is currently
  *   404, so whole-series selection is never exercised on this sample.
+ * - uploader upload list of mid 1868902080 哔哩哔哩拜年纪: 90 uploads,
+ *   newest first, parts unknown until expanded/selected (lazy fetch like
+ *   series).
+ * - uploader upload list of mid 326499679 哔哩哔哩漫画: 1798 uploads
+ *   (captured 2026-12-31; navnum video, excludes deleted videos); first
+ *   page 100, the next page loads on scroll.
  *
  * Structural selectors only (testids): the run shares the developer's real
  * settings.json, so the UI may render in any language. Visited pages stay
@@ -104,6 +112,20 @@ const SERIES_MULTI = {
   parts: 12,
   url: 'https://space.bilibili.com/7584632/channel/seriesdetail?sid=4509871',
 }
+const UPLOADER_SMALL = {
+  mid: 1868902080,
+  ownerName: '哔哩哔哩拜年纪',
+  total: 90,
+  firstBvid: 'BV1KHUKzAENh',
+  url: 'https://space.bilibili.com/1868902080/video',
+}
+const UPLOADER_LARGE = {
+  mid: 326499679,
+  ownerName: '哔哩哔哩漫画',
+  total: 1798,
+  firstBvid: 'BV1gQSYznENu',
+  url: 'https://space.bilibili.com/326499679/video',
+}
 const MEMBER_BVID = 'BV1rTo4BQE3G'
 const MEMBER_VIDEO_URL = `https://www.bilibili.com/video/${MEMBER_BVID}`
 const COLLAPSED_PARTS = 8
@@ -132,6 +154,7 @@ const downloadsNav = '[data-testid="nav-downloads"]'
 type FetchWindow = {
   __e2ePlaylistFetch?: typeof fetch
   __playlistFetches: number
+  __playlistFetchCommands?: string[]
 }
 
 async function visibleCount(selector: string): Promise<number> {
@@ -226,14 +249,20 @@ async function holdPlaylistFetches(ms: number): Promise<void> {
   await browser.execute((holdMs: number) => {
     const w = window as unknown as FetchWindow
     w.__playlistFetches = 0
+    w.__playlistFetchCommands = []
     const wrappedFetch = (w.__e2ePlaylistFetch = window.fetch)
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input)
       const isPlaylistFetch =
         (url.protocol === 'ipc:' || url.hostname === 'ipc.localhost') &&
-        decodeURIComponent(url.pathname.slice(1)) === 'fetch_playlist'
+        ['fetch_playlist', 'fetch_space_page'].includes(
+          decodeURIComponent(url.pathname.slice(1)),
+        )
       if (isPlaylistFetch) {
         w.__playlistFetches += 1
+        w.__playlistFetchCommands?.push(
+          decodeURIComponent(url.pathname.slice(1)),
+        )
         await new Promise((resolve) => setTimeout(resolve, holdMs))
       }
       return wrappedFetch.call(window, input, init)
@@ -751,7 +780,7 @@ describe('local real API: playlist screen', () => {
     )
 
     await submitPlaylistUrl(
-      `https://space.bilibili.com/${COLLECTION_SMALL.mid}`,
+      `https://space.bilibili.com/${COLLECTION_SMALL.mid}/favlist`,
     )
     await waitVisible(playlistAlert, 10_000, 'no inline error for a user space')
     expect(
@@ -870,6 +899,164 @@ describe('local real API: playlist screen', () => {
     expect(await addButtonEnabled()).to.equal(true)
 
     await clearPlaylistSelection()
+  })
+
+  it('loads an uploader upload list from the URL page and selects every video by default', async () => {
+    await clickVisible(S.NAV_SEARCH)
+    await waitVisible(S.VIDEO_URL_INPUT)
+    await submitSearchUrl(UPLOADER_SMALL.url)
+    await waitVisible(
+      rowBadge(UPLOADER_SMALL.firstBvid, false),
+      60_000,
+      'uploader rows never appeared on /playlist',
+    )
+    await waitForBar(UPLOADER_SMALL.total, UPLOADER_SMALL.total)
+    expect(await visibleText(S.PLAYLIST_VIEW)).to.contain(
+      UPLOADER_SMALL.ownerName,
+    )
+    expect(
+      (
+        await visibleText(
+          `${S.PLAYLIST_VIEW} [data-testid="playlist-video-count"]`,
+        )
+      ).match(/\d+/g) ?? [],
+    ).to.deep.equal([String(UPLOADER_SMALL.total)])
+    expect(await checkboxState(UPLOADER_SMALL.firstBvid)).to.equal('true')
+    expect(
+      await visibleCount(rowBadge(UPLOADER_SMALL.firstBvid, true)),
+    ).to.equal(0)
+    await browser.waitUntil(
+      async () =>
+        (await browser.$(S.PLAYLIST_URL_INPUT).getValue()) ===
+        UPLOADER_SMALL.url,
+      {
+        timeout: 10_000,
+        timeoutMsg: 'playlist URL bar never showed the space URL',
+      },
+    )
+    await saveScreenshot('playlist', 'uploader-loaded')
+    await clearPlaylistSelection()
+  })
+
+  it('queues one uploader video from the playlist screen', async () => {
+    await openPlaylistFromUrlPage(
+      COLLECTION_SMALL.url,
+      rowBadge(COLLECTION_SMALL.firstBvid, true),
+    )
+    await switchPlaylist(
+      UPLOADER_SMALL.url,
+      rowBadge(UPLOADER_SMALL.firstBvid, false),
+    )
+    await waitForBar(UPLOADER_SMALL.total, UPLOADER_SMALL.total)
+    await clearPlaylistSelection()
+    await clickRowCheckbox(UPLOADER_SMALL.firstBvid)
+    await waitForBar(1, 1)
+    await clickVisible(S.BATCH_ADD)
+    await waitBarGone()
+    await waitVisible(S.TOAST, 10_000, 'no toast after adding')
+
+    await gotoDownloads()
+    await browser.waitUntil(
+      async () => (await queueRowIds()).includes(UPLOADER_SMALL.firstBvid),
+      {
+        timeout: 30_000,
+        timeoutMsg: 'uploader video never appeared on /downloads',
+      },
+    )
+  })
+
+  it('loads the next uploader page only when the list is scrolled to the end', async () => {
+    await holdPlaylistFetches(0)
+    await openPlaylistFromUrlPage(UPLOADER_LARGE.url, S.PLAYLIST_VIDEO)
+    await browser.waitUntil(async () => (await barCounts()) !== null, {
+      timeout: 60_000,
+      timeoutMsg: 'uploader selection bar never appeared',
+    })
+    expect(await visibleText(S.PLAYLIST_VIEW)).to.contain(
+      UPLOADER_LARGE.ownerName,
+    )
+    const firstBar = await barCounts()
+    if (!firstBar) throw new Error('precondition: no selection bar')
+    expect(
+      (
+        await visibleText(
+          `${S.PLAYLIST_VIEW} [data-testid="playlist-video-count"]`,
+        )
+      ).match(/\d+/g) ?? [],
+    ).to.deep.equal([String(UPLOADER_LARGE.total), String(firstBar.videos)])
+    expect(
+      await browser.execute(
+        () => (window as unknown as FetchWindow).__playlistFetchCommands ?? [],
+      ),
+    ).to.deep.equal(['fetch_playlist'])
+
+    await scrollListTo(100000)
+    await browser.waitUntil(
+      async () =>
+        (
+          await browser.execute(
+            () =>
+              (window as unknown as FetchWindow).__playlistFetchCommands ?? [],
+          )
+        ).length >= 2,
+      {
+        timeout: 30_000,
+        timeoutMsg: 'the next uploader page never loaded on scroll',
+      },
+    )
+    expect(
+      (
+        await browser.execute(
+          () =>
+            (window as unknown as FetchWindow).__playlistFetchCommands ?? [],
+        )
+      )[1],
+    ).to.equal('fetch_space_page')
+
+    await releasePlaylistFetches()
+    await saveScreenshot('playlist', 'uploader-next-page')
+    await clearPlaylistSelection()
+  })
+
+  it('accepts every space link form in the playlist URL bar', async () => {
+    await openPlaylistFromUrlPage(
+      UPLOADER_SMALL.url,
+      rowBadge(UPLOADER_SMALL.firstBvid, false),
+    )
+    await switchPlaylist(
+      `https://space.bilibili.com/${UPLOADER_SMALL.mid}`,
+      rowBadge(UPLOADER_SMALL.firstBvid, false),
+    )
+    await switchPlaylist(
+      `https://space.bilibili.com/${UPLOADER_SMALL.mid}/upload/video`,
+      rowBadge(UPLOADER_SMALL.firstBvid, false),
+    )
+  })
+
+  it('opens the uploader upload list from a favorites row', async () => {
+    await clickVisible(S.NAV_FAVORITE)
+    const link = `${S.FAVORITE_ROW} a[href^="/playlist?url="]`
+    await waitVisible(
+      link,
+      30_000,
+      'no uploader link in the favorites list (precondition: at least 1 favorite)',
+    )
+    await clickVisible(link)
+    await browser.waitUntil(
+      async () =>
+        /^https:\/\/space\.bilibili\.com\/\d+\/video$/.test(
+          (await browser.$(S.PLAYLIST_URL_INPUT).getValue()) ?? '',
+        ),
+      {
+        timeout: 10_000,
+        timeoutMsg: 'playlist URL bar never showed the uploader URL',
+      },
+    )
+    await waitVisible(
+      `${S.PLAYLIST_VIDEO} [data-testid="batch-select"]`,
+      120_000,
+      'uploader rows never appeared',
+    )
   })
 
   it('picks per-batch settings and previews the effective output folder', async () => {
