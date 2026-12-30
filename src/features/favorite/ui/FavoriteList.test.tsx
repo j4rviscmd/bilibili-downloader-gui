@@ -11,6 +11,7 @@
 import type { FavoriteVideo } from '@/features/favorite/types'
 import { renderWithProviders } from '@/test/test-utils'
 import { screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
 import FavoriteList from './FavoriteList'
@@ -204,7 +205,11 @@ describe('FavoriteList', () => {
     const scroller = document.querySelector('[data-virtuoso-scroller]')!
     expect(scroller.lastElementChild?.querySelector(SKELETON)).not.toBeNull()
 
-    rerender(<FavoriteList {...props} loading={false} />)
+    rerender(
+      <MemoryRouter>
+        <FavoriteList {...props} loading={false} />
+      </MemoryRouter>,
+    )
 
     expect(document.querySelector(SKELETON)).toBeNull()
     const settled = document.querySelector('[data-virtuoso-scroller]')!

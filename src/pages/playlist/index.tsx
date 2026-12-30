@@ -1,6 +1,7 @@
 import { useAppDispatch } from '@/app/store'
 import {
   ensurePlaylistParts,
+  loadNextSpacePage,
   pruneSelection,
   resetPlaylistUi,
   setBatch,
@@ -26,6 +27,7 @@ import { BatchQueueConfirmDialog } from '@/shared/ui/BatchQueueConfirmDialog'
 import { toast } from '@/shared/ui/toast'
 import { VideoListSkeleton } from '@/shared/ui/VideoListSkeleton'
 import { skipToken } from '@reduxjs/toolkit/query'
+import { Loader2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
@@ -69,7 +71,8 @@ export function PlaylistContent() {
     refetch,
   } = useFetchPlaylistQuery(ref ?? skipToken)
   const selection = usePlaylistSelection(playlist, active)
-  const { selectedVideoCount, selectedFileCount, hasWholeVideos } = selection
+  const { selectedVideoCount, selectedFileCount, hasWholeVideos, spaceMore } =
+    selection
 
   useEffect(() => {
     if (scrollEl) scrollEl.scrollTop = 0
@@ -211,6 +214,84 @@ export function PlaylistContent() {
     (bvid: string) => openVideo(buildVideoUrl(bvid, 1)),
     [openVideo],
   )
+  const playlistKind = playlist?.kind
+  const pendingEndReachedRef = useRef(false)
+  const handleEndReached = useCallback(() => {
+    if (
+      !ref ||
+      !playlist ||
+      playlist.kind !== 'space' ||
+      playlist.nextPage == null
+    ) {
+      return
+    }
+    if (isFetching) {
+      pendingEndReachedRef.current = true
+      return
+    }
+    // Why: loadNextSpacePage returns early while spaceMore is 'loading' (src/features/playlist/model/playlistSlice.ts), so an end-reached here must be remembered and replayed once idle
+    if (spaceMore !== 'idle') {
+      if (spaceMore === 'loading') pendingEndReachedRef.current = true
+      return
+    }
+    void dispatch(loadNextSpacePage({ ref }))
+  }, [ref, playlist, isFetching, spaceMore, dispatch])
+
+  useEffect(() => {
+    if (!pendingEndReachedRef.current) return
+    if (
+      !ref ||
+      !playlist ||
+      playlist.kind !== 'space' ||
+      playlist.nextPage == null
+    ) {
+      pendingEndReachedRef.current = false
+      return
+    }
+    if (isFetching || spaceMore !== 'idle') return
+    pendingEndReachedRef.current = false
+    void dispatch(loadNextSpacePage({ ref }))
+  }, [ref, playlist, isFetching, spaceMore, dispatch])
+
+  const handleRetryLoadMore = useCallback(() => {
+    if (!ref) return
+    void dispatch(loadNextSpacePage({ ref }))
+  }, [dispatch, ref])
+
+  const spaceFooter = useMemo(
+    () => ({
+      Footer: () => {
+        if (playlistKind !== 'space' || spaceMore === 'idle') return null
+        if (spaceMore === 'loading') {
+          return (
+            <div className="text-muted-foreground flex items-center justify-center gap-2 py-4 text-xs">
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+              {t('playlist.loading_more')}
+            </div>
+          )
+        }
+        return (
+          <div
+            role="alert"
+            className="flex items-center justify-center gap-2 py-4 text-xs"
+          >
+            <span className="text-muted-foreground">
+              {t('playlist.load_more_failed')}
+            </span>
+            <button
+              type="button"
+              className="text-primary hover:underline"
+              onClick={handleRetryLoadMore}
+            >
+              {t('playlist.retry')}
+            </button>
+          </div>
+        )
+      },
+    }),
+    [playlistKind, spaceMore, t, handleRetryLoadMore],
+  )
+
   const renderItem = useCallback<ItemContent<PlaylistVideo, unknown>>(
     (_, video) => (
       <div className="py-1">
@@ -292,6 +373,7 @@ export function PlaylistContent() {
               fileCount={selectedFileCount}
               allSelected={selection.isEverythingSelected}
               onSelectAll={() => selection.selectAll()}
+              kind={playlist.kind}
               playlistTitle={playlist.title}
               baseDir={settings.dlOutputPath ?? ''}
               fallbackMode={settings.defaultSubtitleMode ?? 'off'}
@@ -305,8 +387,18 @@ export function PlaylistContent() {
             />
             <div className="mt-5 mb-2 flex items-baseline gap-2.5 px-0.5">
               <h3 className="text-sm font-bold">{t('playlist.videos')}</h3>
-              <span className="text-muted-foreground text-xs">
-                {t('playlist.video_count', { count: playlist.total })}
+              <span
+                className="text-muted-foreground text-xs"
+                data-testid="playlist-video-count"
+              >
+                {playlist.nextPage != null
+                  ? t('playlist.video_count_loaded', {
+                      count: playlist.total,
+                      loaded: playlist.videos.length,
+                    })
+                  : t('playlist.video_count', {
+                      count: playlist.videos.length,
+                    })}
               </span>
             </div>
             <Virtuoso
@@ -315,6 +407,8 @@ export function PlaylistContent() {
               data={playlist.videos}
               defaultItemHeight={130}
               itemContent={renderItem}
+              endReached={handleEndReached}
+              components={spaceFooter}
             />
           </div>
         )}

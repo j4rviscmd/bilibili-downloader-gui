@@ -1,3 +1,4 @@
+import type { Playlist } from '@/features/playlist'
 import type { QueueTargetSettings } from '@/shared/queue'
 import { renderWithProviders } from '@/test/test-utils'
 import { platform } from '@tauri-apps/plugin-os'
@@ -19,7 +20,11 @@ const defaults = (): QueueTargetSettings => ({
 
 function renderSettings(
   value: QueueTargetSettings = defaults(),
-  overrides: { fileCount?: number; allSelected?: boolean } = {},
+  overrides: {
+    fileCount?: number
+    allSelected?: boolean
+    kind?: Playlist['kind']
+  } = {},
 ) {
   const onChange = vi.fn()
   const onSelectAll = vi.fn()
@@ -28,6 +33,7 @@ function renderSettings(
       fileCount={overrides.fileCount ?? 12}
       allSelected={overrides.allSelected ?? false}
       onSelectAll={onSelectAll}
+      kind={overrides.kind ?? 'season'}
       playlistTitle="拾枝杂谈"
       baseDir="D:/downloads"
       fallbackMode="off"
@@ -107,6 +113,7 @@ describe('PlaylistBatchSettings', () => {
     expect(screen.getByTestId('playlist-output-hint')).toHaveTextContent(
       'playlist.output_folder_hint',
     )
+    expect(screen.getByText('playlist.output_subfolder')).toBeInTheDocument()
   })
 
   it('toggles the subfolder and drops it from the shown path', () => {
@@ -159,6 +166,16 @@ describe('PlaylistBatchSettings', () => {
     ).toHaveTextContent('720p')
     fireEvent.click(screen.getByText('search.output_dir_reset'))
     expect(onChange).toHaveBeenCalledWith({ outputDir: null })
+  })
+
+  it('uses the uploader folder label for uploads', () => {
+    renderSettings(defaults(), { kind: 'space' })
+    expect(
+      screen.getByText('playlist.output_subfolder_space'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText('playlist.output_subfolder'),
+    ).not.toBeInTheDocument()
   })
 })
 

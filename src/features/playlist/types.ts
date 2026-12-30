@@ -28,7 +28,7 @@ export type PlaylistOwner = {
 }
 
 export type Playlist = {
-  kind: 'season' | 'series'
+  kind: 'season' | 'series' | 'space'
   id: number
   title: string
   cover: string | null
@@ -37,4 +37,11 @@ export type Playlist = {
   pubdate: number | null
   total: number
   videos: PlaylistVideo[]
+  nextPage: number | null
+}
+
+export type SpacePage = {
+  total: number
+  videos: PlaylistVideo[]
+  nextPage: number | null
 }

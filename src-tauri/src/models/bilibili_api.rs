@@ -1235,6 +1235,19 @@ pub struct UserCard {
     pub face: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NavNumApiResponse {
+    pub code: i64,
+    #[serde(default)]
+    pub data: Option<NavNumData>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct NavNumData {
+    #[serde(default)]
+    pub video: i64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

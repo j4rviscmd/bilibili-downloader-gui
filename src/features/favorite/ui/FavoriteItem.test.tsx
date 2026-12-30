@@ -74,7 +74,7 @@ describe('FavoriteItem', () => {
     expect(screen.getByText('543 favorite.collects')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'uploader' })).toHaveAttribute(
       'href',
-      'https://space.bilibili.com/42',
+      '/playlist?url=https%3A%2F%2Fspace.bilibili.com%2F42%2Fvideo',
     )
   })
 
