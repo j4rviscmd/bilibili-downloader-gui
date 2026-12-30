@@ -4,6 +4,7 @@ import {
   clearSelection,
   resetPlaylistUi,
   setBatch,
+  setSpaceMore,
   setVideoPages,
 } from '@/features/playlist/model/playlistSlice'
 import type { Playlist } from '@/features/playlist/types'
@@ -525,6 +526,51 @@ describe('PlaylistContent', () => {
     expect(
       mockInvoke.mock.calls.filter((call) => call[0] === 'fetch_space_page'),
     ).toHaveLength(1)
+  })
+
+  it('remembers an end reached while the next page is still loading', async () => {
+    const space = {
+      ...playlistFixture([{ bvid: 'BV1', parts: null }]),
+      kind: 'space',
+      id: 42,
+      title: 'uploader',
+      owner: { mid: 42, name: 'uploader', face: 'f' },
+      total: 2,
+      nextPage: 2,
+    }
+    const page2 = {
+      total: 2,
+      nextPage: null,
+      videos: playlistFixture([{ bvid: 'BV2', parts: null }]).videos,
+    }
+    mockInvoke.mockImplementation((command: string) =>
+      command === 'fetch_space_page'
+        ? Promise.resolve(page2)
+        : Promise.resolve(space),
+    )
+    renderWithProviders(<PlaylistContent />, {
+      route: routeFor('https://space.bilibili.com/42'),
+    })
+    await screen.findAllByTestId('playlist-video')
+
+    act(() => {
+      store.dispatch(setSpaceMore('loading'))
+    })
+    fireEvent.click(screen.getByTestId('virtuoso-end-reached'))
+    expect(
+      mockInvoke.mock.calls.filter((call) => call[0] === 'fetch_space_page'),
+    ).toHaveLength(0)
+
+    act(() => {
+      store.dispatch(setSpaceMore('idle'))
+    })
+    await waitFor(() =>
+      expect(screen.getAllByTestId('playlist-video')).toHaveLength(2),
+    )
+    expect(mockInvoke).toHaveBeenCalledWith('fetch_space_page', {
+      mid: 42,
+      pn: 2,
+    })
   })
 
   it('keeps the loaded list when the next page fails and retries on demand', async () => {
