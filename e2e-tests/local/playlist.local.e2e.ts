@@ -1014,6 +1014,24 @@ describe('local real API: playlist screen', () => {
     ).to.equal('fetch_space_page')
 
     await releasePlaylistFetches()
+    await browser.waitUntil(
+      async () => {
+        const counts = await barCounts()
+        return counts !== null && counts.videos > firstBar.videos
+      },
+      {
+        timeout: 30_000,
+        timeoutMsg: 'the next uploader page rows never appeared',
+      },
+    )
+    await scrollListTo(100000)
+    await browser.waitUntil(
+      async () => (await visibleCount(playlistRowSelect)) > 0,
+      {
+        timeout: 10_000,
+        timeoutMsg: 'no uploader rows visible after loading the next page',
+      },
+    )
     await saveScreenshot('playlist', 'uploader-next-page')
     await clearPlaylistSelection()
   })

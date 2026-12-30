@@ -215,6 +215,7 @@ export function PlaylistContent() {
     [openVideo],
   )
   const playlistKind = playlist?.kind
+  const pendingEndReachedRef = useRef(false)
   const handleEndReached = useCallback(() => {
     if (
       !ref ||
@@ -224,7 +225,27 @@ export function PlaylistContent() {
     ) {
       return
     }
+    if (isFetching) {
+      pendingEndReachedRef.current = true
+      return
+    }
+    if (spaceMore !== 'idle') return
+    void dispatch(loadNextSpacePage({ ref }))
+  }, [ref, playlist, isFetching, spaceMore, dispatch])
+
+  useEffect(() => {
+    if (!pendingEndReachedRef.current) return
+    if (
+      !ref ||
+      !playlist ||
+      playlist.kind !== 'space' ||
+      playlist.nextPage == null
+    ) {
+      pendingEndReachedRef.current = false
+      return
+    }
     if (isFetching || spaceMore !== 'idle') return
+    pendingEndReachedRef.current = false
     void dispatch(loadNextSpacePage({ ref }))
   }, [ref, playlist, isFetching, spaceMore, dispatch])
 

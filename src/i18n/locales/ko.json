@@ -831,6 +831,7 @@
         "invalid": "유효한 URL을 입력하세요.",
         "domain": "bilibili.com URL만 허용됩니다.",
         "format": "URL은 비디오 (/video/{id}), 방구미 (/bangumi/play/ep{id}), 모음/시리즈 또는 업로드 목록 링크 형식이어야 합니다.",
+        "subtitle_format": "URL은 비디오 (/video/{id}) 또는 방구미 (/bangumi/play/ep{id}) 링크 형식이어야 합니다.",
         "short_url": "단축 URL (b23.tv)은 지원되지 않습니다. 전체 비디오 URL을 입력하세요.",
         "short_url_expand_failed": "단축 URL 확장에 실패했습니다. 전체 비디오 URL을 입력하세요.",
         "space": "사용자 공간 링크는 업로드 목록(space.bilibili.com/{mid}/video)과 모음·시리즈만 지원합니다.",

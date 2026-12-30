@@ -110,31 +110,37 @@ export const loadNextSpacePage = createAsyncThunk<
     const page = await dispatch(
       playlistApi.endpoints.fetchSpacePage.initiate(
         { mid: ref.id, pn },
-        { subscribe: false },
+        { subscribe: false, forceRefetch: true },
       ),
     ).unwrap()
-    // Why: uploads are newest-first, so a new upload while paging can shift
-    // offsets and repeat a video on the next page; dedupe before appending
-    // (e2e-tests/local/playlist.local.e2e.ts).
-    const known = new Set(cached.videos.map((v) => v.bvid))
-    const added = page.videos.filter((v) => !known.has(v.bvid))
+    if (getState().playlist.generation !== generation) return null
+    let added: string[] = []
+    let committed = false
     dispatch(
       playlistApi.util.updateQueryData('fetchPlaylist', ref, (draft) => {
-        draft.videos = [...draft.videos, ...added]
+        if (draft.nextPage !== pn) return
+        // Why: uploads are newest-first, so a new upload while paging can shift
+        // offsets and repeat a video on the next page; dedupe before appending
+        // (e2e-tests/local/playlist.local.e2e.ts).
+        const known = new Set(draft.videos.map((v) => v.bvid))
+        const fresh = page.videos.filter((v) => !known.has(v.bvid))
+        draft.videos = [...draft.videos, ...fresh]
         draft.nextPage = page.nextPage
+        added = fresh.map((v) => v.bvid)
+        committed = true
       }),
     )
-    if (getState().playlist.generation !== generation) return null
     dispatch(playlistSlice.actions.setSpaceMore('idle'))
-    for (const video of added) {
-      dispatch(
-        playlistSlice.actions.setVideoPages({
-          bvid: video.bvid,
-          pages: 'all',
-        }),
-      )
+    if (!committed) {
+      const current =
+        playlistApi.endpoints.fetchPlaylist.select(ref)(getState()).data
+      const held = new Set(current?.videos.map((v) => v.bvid))
+      added = page.videos.filter((v) => held.has(v.bvid)).map((v) => v.bvid)
     }
-    return added.map((v) => v.bvid)
+    for (const bvid of added) {
+      dispatch(playlistSlice.actions.setVideoPages({ bvid, pages: 'all' }))
+    }
+    return added
   } catch {
     if (getState().playlist.generation !== generation) return null
     dispatch(playlistSlice.actions.setSpaceMore('error'))

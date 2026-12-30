@@ -831,6 +831,7 @@
         "invalid": "请输入有效的链接。",
         "domain": "仅允许 bilibili.com 的链接。",
         "format": "链接必须是视频 (/video/{id})、番剧 (/bangumi/play/ep{id})、合集/系列或投稿列表链接格式。",
+        "subtitle_format": "链接必须是视频 (/video/{id}) 或番剧 (/bangumi/play/ep{id}) 链接格式。",
         "short_url": "不支持短链接 (b23.tv)。请使用完整的视频链接。",
         "short_url_expand_failed": "短链接展开失败。请输入完整的视频链接。",
         "space": "用户空间链接仅支持投稿列表(space.bilibili.com/{mid}/video)和合集、系列。",

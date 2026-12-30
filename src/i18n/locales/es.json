@@ -831,6 +831,7 @@
         "invalid": "Introduce una URL válida.",
         "domain": "Solo se permiten URL de bilibili.com.",
         "format": "La URL debe ser de vídeo (/video/{id}), bangumi (/bangumi/play/ep{id}) o un enlace de colección/serie o de lista de subidas.",
+        "subtitle_format": "La URL debe ser un enlace de vídeo (/video/{id}) o bangumi (/bangumi/play/ep{id}).",
         "short_url": "Las URL cortas (b23.tv) no son compatibles. Por favor, usa la URL completa del video.",
         "short_url_expand_failed": "No se pudo expandir la URL corta. Por favor, ingresa la URL completa del video.",
         "space": "En los espacios de usuario solo se admiten la lista de subidas (space.bilibili.com/{mid}/video) y los enlaces de colecciones o series.",

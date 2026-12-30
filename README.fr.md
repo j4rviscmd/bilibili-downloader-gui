@@ -112,7 +112,7 @@ Extrayez l'intégralité du ZIP avant d'exécuter le programme. Les deux éditio
 
 - **Favoris** - Parcourez et téléchargez des vidéos depuis vos dossiers de favoris Bilibili, et ajoutez ou retirez des favoris directement depuis l'application ; sélectionnez-en plusieurs et ajoutez-les à la file de téléchargement en une fois
 - **Collections et séries** - Collez un lien de collection ou de série pour lister ses vidéos ; choisissez des vidéos entières ou des parties, puis ajoutez-les à la file avec un seul réglage de qualité, de sous-titres et de dossier
-- **Vidéos de l'uploader** - Collez le lien de l'espace d'un uploader (`space.bilibili.com/{mid}`) pour lister ses vidéos, chargez plus de pages en faisant défiler et ajoutez les vidéos sélectionnées à la file de téléchargement
+- **Vidéos de l'uploader** - Collez le lien de l'espace d'un uploader (`https://space.bilibili.com/{mid}`) pour lister ses vidéos, chargez plus de pages en faisant défiler et ajoutez les vidéos sélectionnées à la file de téléchargement
 - **Historique de visionnage** - Téléchargez des vidéos directement depuis votre historique de visionnage Bilibili ; sélectionnez-en plusieurs et ajoutez-les à la file de téléchargement en une fois
 - **Recherche de vidéos** - Recherchez des vidéos Bilibili par mot-clé dans l'application (sans connexion), affinez avec des filtres de tri/durée/catégorie et passez directement au réglage du téléchargement
 - **Flux populaire** - Parcourez le flux de vidéos populaires et vos recommandations personnalisées « Pour vous »
