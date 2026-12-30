@@ -486,6 +486,23 @@ describe('local real API: favorite add and remove', () => {
     await saveScreenshot('favorites-add-remove', '03-card-starred')
 
     await openFavoritesWithRow(FIXTURE_ROW)
+    await clickVisible(`${FIXTURE_ROW} ${S.THUMB_PREVIEW}`)
+    await browser.waitUntil(
+      async () => (await visibleCount(S.DIALOG_CONTENT)) === 1,
+      {
+        timeout: 15_000,
+        timeoutMsg: `preview dialog (${S.DIALOG_CONTENT}) never opened from favorite row`,
+      },
+    )
+    await saveScreenshot('favorites-add-remove', '03b-favorite-row-preview')
+    await clickVisible(S.DIALOG_CLOSE)
+    await browser.waitUntil(
+      async () => (await visibleCount(S.DIALOG_CONTENT)) === 0,
+      {
+        timeout: 15_000,
+        timeoutMsg: `preview dialog (${S.DIALOG_CONTENT}) never closed after favorite row preview`,
+      },
+    )
     await clickVisible(`${FIXTURE_ROW} ${S.FAVORITE_REMOVE}`)
     await confirmRemoval()
     await saveScreenshot('favorites-add-remove', '04-row-removed')

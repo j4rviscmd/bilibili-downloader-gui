@@ -9,6 +9,7 @@ import { clearFavoriteVideos } from '@/features/favorite/model/favoriteStateCach
 import type { FavoriteVideo } from '@/features/favorite/types'
 import FavoriteList from '@/features/favorite/ui/FavoriteList'
 import FolderSelector from '@/features/favorite/ui/FolderSelector'
+import { VideoPreviewDialog, type PreviewTarget } from '@/features/video-search'
 import { useAddBatchToQueue } from '@/shared/hooks/useAddBatchToQueue'
 import { useListSelection } from '@/shared/hooks/useListSelection'
 import { usePageTitle } from '@/shared/hooks/usePageTitle'
@@ -49,6 +50,7 @@ export function FavoriteContent() {
   const [pendingRemove, setPendingRemove] = useState<FavoriteVideo[] | null>(
     null,
   )
+  const [preview, setPreview] = useState<PreviewTarget | null>(null)
   const user = useSelector((state) => state.user)
   const handleDownload = usePendingDownload()
 
@@ -213,8 +215,10 @@ export function FavoriteContent() {
         selected={selected}
         onToggle={(v) => selection.toggle(v.id)}
         onRemove={(v) => setPendingRemove([v])}
+        onPreview={setPreview}
       />
       {confirmDialog}
+      <VideoPreviewDialog entry={preview} onClose={() => setPreview(null)} />
       {pendingRemove && (
         <BatchQueueConfirmDialog
           count={pendingRemove.length}

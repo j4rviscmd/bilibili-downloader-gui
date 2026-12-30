@@ -1,5 +1,6 @@
 import type { FavoriteVideo } from '@/features/favorite/types'
 import FavoriteItem from '@/features/favorite/ui/FavoriteItem'
+import type { PreviewTarget } from '@/features/video-search'
 import { VideoListSkeleton } from '@/shared/ui/VideoListSkeleton'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -28,6 +29,7 @@ type Props = {
   selected?: ReadonlySet<number>
   onToggle?: (video: FavoriteVideo) => void
   onRemove?: (video: FavoriteVideo) => void
+  onPreview?: (target: PreviewTarget) => void
 }
 
 /** Approximate height in pixels for each FavoriteItem (used for virtual scrolling). */
@@ -86,6 +88,7 @@ function FavoriteList({
   selected,
   onToggle,
   onRemove,
+  onPreview,
 }: Props) {
   const { t } = useTranslation()
   // Why: `components` must keep a stable object identity — an inline literal
@@ -151,6 +154,16 @@ function FavoriteList({
               onToggle && video.attr === 0 ? () => onToggle(video) : undefined
             }
             onRemove={onRemove}
+            onPreview={
+              onPreview
+                ? () =>
+                    onPreview({
+                      bvid: video.bvid,
+                      title: video.title,
+                      aid: video.id,
+                    })
+                : undefined
+            }
           />
         </div>
       )}

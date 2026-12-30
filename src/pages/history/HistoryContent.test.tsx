@@ -37,6 +37,21 @@ vi.mock('@/features/history/hooks/useHistory', () => ({
 vi.mock('@/shared/hooks/usePendingDownload', () => ({
   usePendingDownload: () => vi.fn(),
 }))
+vi.mock('@/features/video-search/ui/VideoPreviewDialog', () => ({
+  VideoPreviewDialog: ({
+    entry,
+    onClose,
+  }: {
+    entry: { bvid: string; page?: number } | null
+    onClose: () => void
+  }) =>
+    entry ? (
+      <div data-testid="preview-dialog">
+        {entry.bvid}|p{entry.page ?? 1}
+        <button onClick={onClose}>close-preview</button>
+      </div>
+    ) : null,
+}))
 vi.mock('@/shared/ui/toast', () => ({
   toast: { info: vi.fn(), warning: vi.fn(), error: vi.fn(), success: vi.fn() },
 }))
@@ -142,6 +157,24 @@ describe('HistoryContent', () => {
     for (const box of screen.getAllByTestId('batch-select')) {
       expect(box).not.toBeChecked()
     }
+  })
+
+  it('opens and closes the preview dialog from a row thumbnail', async () => {
+    historyHook.state.entries = [
+      entry(
+        'h1',
+        'A video',
+        'https://www.bilibili.com/video/BV1abc?p=2',
+        'BV1abc',
+      ),
+    ]
+    const { user } = renderWithProviders(<HistoryContent />)
+
+    await user.click(screen.getByTestId('thumb-preview'))
+
+    expect(screen.getByTestId('preview-dialog')).toHaveTextContent('BV1abc|p2')
+    await user.click(screen.getByText('close-preview'))
+    expect(screen.queryByTestId('preview-dialog')).toBeNull()
   })
 
   it('sets document.title', () => {

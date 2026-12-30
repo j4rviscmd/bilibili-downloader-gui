@@ -1,4 +1,5 @@
 import { useSelector } from '@/app/store'
+import { VideoPreviewDialog, type PreviewTarget } from '@/features/video-search'
 import type { WatchHistoryEntry } from '@/features/watch-history'
 import {
   useWatchHistory,
@@ -42,6 +43,7 @@ export function WatchHistoryContent() {
   // element as a prop, so the ref callback is a setState that re-renders
   // the list once PageTemplate's scroll container mounts.
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
+  const [preview, setPreview] = useState<PreviewTarget | null>(null)
   const user = useSelector((state) => state.user)
   const handleDownload = usePendingDownload()
 
@@ -188,8 +190,10 @@ export function WatchHistoryContent() {
         scrollParent={scrollEl}
         selected={selected}
         onToggle={(e) => selection.toggle(`${e.bvid}:${e.cid}`)}
+        onPreview={setPreview}
       />
       {confirmDialog}
+      <VideoPreviewDialog entry={preview} onClose={() => setPreview(null)} />
     </PageTemplate>
   )
 }

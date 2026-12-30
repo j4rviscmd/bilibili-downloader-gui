@@ -1,3 +1,4 @@
+import type { PreviewTarget } from '@/features/video-search'
 import { VideoListSkeleton } from '@/shared/ui/VideoListSkeleton'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -26,6 +27,7 @@ type Props = {
   disabled?: boolean
   selected?: ReadonlySet<string>
   onToggle?: (entry: WatchHistoryEntry) => void
+  onPreview?: (target: PreviewTarget) => void
 }
 
 /** Approximate height in pixels for each WatchHistoryItem (used for virtual scrolling) */
@@ -61,6 +63,7 @@ export function WatchHistoryList({
   disabled,
   selected,
   onToggle,
+  onPreview,
 }: Props) {
   const { t } = useTranslation()
   // Why: `components` must keep a stable object identity — an inline literal
@@ -107,6 +110,18 @@ export function WatchHistoryList({
             disabled={disabled}
             selected={selected?.has(`${entry.bvid}:${entry.cid}`)}
             onToggle={onToggle ? () => onToggle(entry) : undefined}
+            onPreview={
+              onPreview && entry.bvid
+                ? () =>
+                    onPreview({
+                      bvid: entry.bvid,
+                      title: entry.title,
+                      page: entry.page,
+                      // Why: aid is 0 for non-archive (bangumi) entries (watch-history/types.ts); omitting it keeps the dialog's favorite toggle off entries that cannot be favorited.
+                      aid: entry.aid > 0 ? entry.aid : undefined,
+                    })
+                : undefined
+            }
           />
         </div>
       )}

@@ -78,6 +78,7 @@ export function VideoPreviewDialog({
   // call so an always-mounted dialog (entry starts null) does not fire a
   // pointless close command on every app start.
   const hadEntryRef = useRef(false)
+  const returnFocusRef = useRef<HTMLElement | null>(null)
 
   // Open/retarget the overlay once the dialog layout settles. Double
   // rAF waits out the open transition so the rect matches what the user
@@ -237,7 +238,19 @@ export function VideoPreviewDialog({
           preview wants viewport-proportional width with a hard ceiling —
           85vw up to 7xl (1280px). The sm: override is required because
           twMerge treats plain and sm: variants as separate utilities. */}
-      <DialogContent className="w-[85vw] max-w-7xl sm:max-w-7xl">
+      <DialogContent
+        className="w-[85vw] max-w-7xl sm:max-w-7xl"
+        onOpenAutoFocus={() => {
+          returnFocusRef.current =
+            document.activeElement instanceof HTMLElement
+              ? document.activeElement
+              : null
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          returnFocusRef.current?.focus()
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="line-clamp-1 pr-6 select-text">
             {entry?.title}

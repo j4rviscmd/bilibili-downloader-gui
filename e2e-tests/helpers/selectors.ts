@@ -254,6 +254,15 @@ export const FAVORITE_ROW = '[data-testid="favorite-row"]'
 /** Per-row "remove from favorites" control on the favorites page. */
 export const FAVORITE_REMOVE = '[data-testid="favorite-remove"]'
 
+/** Play overlay button on a row thumbnail. */
+export const THUMB_PREVIEW = '[data-testid="thumb-preview"]'
+
+/** One row of the watch history page, tagged with the video's bvid. */
+export const WATCH_HISTORY_ROW = '[data-testid="watch-history-row"]'
+
+/** One row of the download history page, tagged with the video's bvid. */
+export const HISTORY_ROW = '[data-testid="history-row"]'
+
 /** "Remove from favorites" button of the batch bar (favorites page only). */
 export const BATCH_REMOVE_FAVORITES = '[data-testid="batch-remove-favorites"]'
 

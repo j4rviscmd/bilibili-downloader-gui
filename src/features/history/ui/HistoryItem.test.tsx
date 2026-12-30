@@ -37,7 +37,10 @@ const completed: HistoryEntry = {
 
 const writeText = vi.fn().mockResolvedValue(undefined)
 
-function renderEntry(overrides: Partial<HistoryEntry> = {}) {
+function renderEntry(
+  overrides: Partial<HistoryEntry> = {},
+  props: Partial<Parameters<typeof HistoryItem>[0]> = {},
+) {
   const onDelete = vi.fn()
   const onDownload = vi.fn()
   const utils = renderWithProviders(
@@ -45,6 +48,7 @@ function renderEntry(overrides: Partial<HistoryEntry> = {}) {
       entry={{ ...completed, ...overrides }}
       onDelete={onDelete}
       onDownload={onDownload}
+      {...props}
     />,
   )
   return { ...utils, onDelete, onDownload }
@@ -158,6 +162,21 @@ describe('HistoryItem', () => {
     expect(
       screen.getByRole('button', { name: 'watchHistory.download' }),
     ).toBeDisabled()
+  })
+
+  it('invokes onPreview from the thumbnail overlay even without a thumbnail', async () => {
+    const onPreview = vi.fn()
+    const { user } = renderEntry({ thumbnailUrl: undefined }, { onPreview })
+
+    await user.click(screen.getByTestId('thumb-preview'))
+
+    expect(onPreview).toHaveBeenCalledTimes(1)
+  })
+
+  it('omits the thumbnail overlay without onPreview', () => {
+    renderEntry()
+
+    expect(screen.queryByTestId('thumb-preview')).toBeNull()
   })
 
   it('omits the download button when the entry has no bvid', () => {
