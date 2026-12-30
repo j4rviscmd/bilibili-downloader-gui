@@ -229,7 +229,11 @@ export function PlaylistContent() {
       pendingEndReachedRef.current = true
       return
     }
-    if (spaceMore !== 'idle') return
+    // Why: loadNextSpacePage returns early while spaceMore is 'loading' (src/features/playlist/model/playlistSlice.ts), so an end-reached here must be remembered and replayed once idle
+    if (spaceMore !== 'idle') {
+      if (spaceMore === 'loading') pendingEndReachedRef.current = true
+      return
+    }
     void dispatch(loadNextSpacePage({ ref }))
   }, [ref, playlist, isFetching, spaceMore, dispatch])
 
