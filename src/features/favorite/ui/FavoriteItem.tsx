@@ -13,6 +13,7 @@ import { toast } from '@/shared/ui/toast'
 import { Check, Copy, Download, StarOff } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { formatDuration, formatPlayCount } from '../hooks/useFavorite'
 import type { FavoriteVideo } from '../types'
 
@@ -146,14 +147,12 @@ function FavoriteItem({
             showIcon={false}
             referrerPolicy="no-referrer"
           />
-          <a
-            href={`https://space.bilibili.com/${video.upper.mid}`}
-            target="_blank"
-            rel="noopener noreferrer"
+          <Link
+            to={`/playlist?url=${encodeURIComponent(`https://space.bilibili.com/${video.upper.mid}/video`)}`}
             className="hover:text-primary truncate"
           >
             {video.upper.name}
-          </a>
+          </Link>
           <span>·</span>
           <span>
             {formatPlayCount(video.playCount)} {t('favorite.plays')}

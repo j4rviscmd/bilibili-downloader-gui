@@ -8,11 +8,13 @@ export type { PlaylistSelection } from './hooks/usePlaylistSelection'
 export {
   clearSelection,
   ensurePlaylistParts,
+  loadNextSpacePage,
   default as playlistReducer,
   pruneSelection,
   resetPlaylistUi,
   setBatch,
   setPartsStatus,
+  setSpaceMore,
   setVideoPages,
   toggleExpanded,
   togglePart,
@@ -21,6 +23,7 @@ export {
 export type {
   PlaylistPages,
   PlaylistPartsStatus,
+  PlaylistSpaceMore,
   PlaylistUiState,
 } from './model/playlistSlice'
 export type {
@@ -29,4 +32,5 @@ export type {
   PlaylistPart,
   PlaylistRef,
   PlaylistVideo,
+  SpacePage,
 } from './types'

@@ -62,11 +62,35 @@ describe('PlaylistUrlBar', () => {
 
   it('shows the format error for anything else', () => {
     const { onOpenPlaylist, onOpenVideo } = renderBar()
-    submit('https://space.bilibili.com/37737161')
+    submit('https://space.bilibili.com/37737161/favlist')
     expect(screen.getByRole('alert')).toHaveTextContent(
       'validation.video.url.space',
     )
     expect(onOpenPlaylist).not.toHaveBeenCalled()
+    expect(onOpenVideo).not.toHaveBeenCalled()
+  })
+
+  it('hands an uploader space link to the playlist page', () => {
+    const { onOpenPlaylist, onOpenVideo } = renderBar()
+    submit('https://space.bilibili.com/37737161')
+    expect(onOpenPlaylist).toHaveBeenCalledWith(
+      'https://space.bilibili.com/37737161',
+    )
+    expect(onOpenVideo).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('expands a short link to an uploader space', async () => {
+    vi.mocked(expandShortUrl).mockResolvedValue(
+      'https://space.bilibili.com/37737161/video',
+    )
+    const { onOpenPlaylist, onOpenVideo } = renderBar()
+    await act(async () => {
+      submit('https://b23.tv/abc123')
+    })
+    expect(onOpenPlaylist).toHaveBeenCalledWith(
+      'https://space.bilibili.com/37737161/video',
+    )
     expect(onOpenVideo).not.toHaveBeenCalled()
   })
 
@@ -103,7 +127,7 @@ describe('PlaylistUrlBar', () => {
     expect(screen.getByRole('textbox')).toHaveValue(
       'https://space.bilibili.com/37737161/lists?sid=587216',
     )
-    submit('https://space.bilibili.com/37737161')
+    submit('https://space.bilibili.com/37737161/favlist')
     expect(screen.getByRole('alert')).toBeInTheDocument()
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'x' } })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()

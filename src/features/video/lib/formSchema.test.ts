@@ -34,7 +34,10 @@ describe('buildVideoFormSchema1 — url', () => {
     ['https://space.bilibili.com/37737161/lists?sid=587216'],
     ['https://space.bilibili.com/37737161/channel/collectiondetail?sid=587216'],
     ['https://www.bilibili.com/ja/list/BV11V4y1s7zi?sid=587216'],
-  ])('accepts collection and series links %s', (url) => {
+    ['https://space.bilibili.com/12345'],
+    ['https://space.bilibili.com/12345/video'],
+    ['https://space.bilibili.com/12345/upload/video'],
+  ])('accepts collection, series and upload-list links %s', (url) => {
     expect(parseUrl(url).success).toBe(true)
   })
 
@@ -83,7 +86,7 @@ describe('buildVideoFormSchema1 — url', () => {
   )
 
   it.each([
-    ['https://space.bilibili.com/12345', 'validation.video.url.space'],
+    ['https://space.bilibili.com/12345/favlist', 'validation.video.url.space'],
     ['https://member.bilibili.com/2', 'validation.video.url.member'],
     ['https://live.bilibili.com/6', 'validation.video.url.live'],
     ['https://au.bilibili.com/123', 'validation.video.url.audio'],

@@ -6,11 +6,11 @@ use tokio::time::{sleep, Duration};
 use crate::handlers::bilibili::{build_cookie_header, fetch_wbi_view, BiliApi};
 use crate::handlers::cookie::read_cookie;
 use crate::models::bilibili_api::{
-    PlaylistArchive, SeasonMeta, SeasonsArchivesListApiResponse, SeriesArchivesApiResponse,
-    SeriesMeta, SeriesMetaApiResponse, UserCardApiResponse,
+    NavNumApiResponse, PlaylistArchive, SeasonMeta, SeasonsArchivesListApiResponse,
+    SeriesArchivesApiResponse, SeriesMeta, SeriesMetaApiResponse, UserCardApiResponse,
 };
 use crate::models::frontend_dto::{
-    Playlist, PlaylistOwner, PlaylistPart, PlaylistRef, PlaylistVideo,
+    Playlist, PlaylistOwner, PlaylistPart, PlaylistRef, PlaylistVideo, SpacePage,
 };
 
 const PAGE_SIZE: usize = 100;
@@ -27,6 +27,12 @@ pub async fn fetch_playlist(app: &AppHandle, playlist: PlaylistRef) -> Result<Pl
     fetch_playlist_via(&api, &playlist).await
 }
 
+pub async fn fetch_space_page(app: &AppHandle, mid: i64, pn: i32) -> Result<SpacePage, String> {
+    let cookies = read_cookie(app)?.unwrap_or_default();
+    let api = BiliApi::from_cookie_header(build_cookie_header(&cookies))?;
+    fetch_space_page_via(&api, mid, pn).await
+}
+
 async fn video_in_season(api: &BiliApi, bvid: &str, season_id: i64) -> Result<bool, String> {
     let body = fetch_wbi_view(api, bvid).await?;
     Ok(body
@@ -36,6 +42,9 @@ async fn video_in_season(api: &BiliApi, bvid: &str, season_id: i64) -> Result<bo
 }
 
 async fn fetch_playlist_via(api: &BiliApi, playlist: &PlaylistRef) -> Result<Playlist, String> {
+    if playlist.kind == "space" {
+        return fetch_space(api, playlist.id, 1).await;
+    }
     // Why: an untyped ("auto") sid is ambiguous — season and series ids are
     // independent per-uploader numbering, so a series id is only accepted
     // when its meta owner (mid) matches the link; anything else falls back
@@ -82,9 +91,11 @@ fn playlist_error(code: i64) -> String {
     // Note: 147002 is bilibili's "视频列表已失效" (playlist expired/removed)
     // code, seen on the series endpoint — treated as not-found like -404
     // (issue #1065).
+    // Note: -799 is "too many requests" and -412 is an IP-level risk-control
+    // block (references/bilibili-api-docs/docs/misc/errcode.md).
     match code {
         -101 => "ERR::UNAUTHORIZED".to_string(),
-        -352 | -412 => "ERR::RATE_LIMITED".to_string(),
+        -799 | -352 | -412 => "ERR::RATE_LIMITED".to_string(),
         -404 | 147002 => "ERR::PLAYLIST_NOT_FOUND".to_string(),
         _ => "ERR::API_ERROR".to_string(),
     }
@@ -150,6 +161,85 @@ async fn fetch_series(api: &BiliApi, id: i64, meta: SeriesMeta) -> Result<Playli
         pubdate: meta.ctime,
         total: archives.len() as i64,
         videos: archives.iter().map(|a| to_video(a, None)).collect(),
+        next_page: None,
+    })
+}
+
+async fn fetch_space(api: &BiliApi, mid: i64, pn: i32) -> Result<Playlist, String> {
+    let page = fetch_space_page_via(api, mid, pn).await?;
+    // Why: scroll-loaded later pages reuse the cached first-page metadata, so
+    // only pn == 1 spends the card/navnum requests
+    // (space_page_fetches_only_its_page_without_owner).
+    let (owner, title, cover, total) = if pn == 1 {
+        let owner = fetch_owner(api, mid).await;
+        // Why: upload lists work logged out; when the card request fails, use
+        // the mid so the header and default subfolder still have a title
+        // (space_works_logged_out_and_falls_back_to_mid_without_a_card).
+        let title = owner
+            .as_ref()
+            .map(|o| o.name.clone())
+            .unwrap_or_else(|| mid.to_string());
+        let cover = page.videos.first().map(|v| v.cover.clone());
+        let total = fetch_upload_count(api, mid).await.unwrap_or(page.total);
+        (owner, title, cover, total)
+    } else {
+        (None, String::new(), None, page.total)
+    };
+    Ok(Playlist {
+        kind: "space".to_string(),
+        id: mid,
+        title,
+        cover,
+        description: None,
+        owner,
+        pubdate: None,
+        total,
+        videos: page.videos,
+        next_page: page.next_page,
+    })
+}
+
+// Note: navnum's video count excludes deleted videos and takes precedence
+// over the list endpoint's page.total
+// (space_first_page_fetches_one_page_and_owner; e2e-tests/local/playlist.local.e2e.ts).
+async fn fetch_upload_count(api: &BiliApi, mid: i64) -> Option<i64> {
+    let body: NavNumApiResponse = get_json(api, &format!("/x/space/navnum?mid={mid}"))
+        .await
+        .ok()?;
+    if body.code != 0 {
+        return None;
+    }
+    body.data.map(|d| d.video)
+}
+
+async fn fetch_space_page_via(api: &BiliApi, mid: i64, pn: i32) -> Result<SpacePage, String> {
+    let body: SeriesArchivesApiResponse = get_json(
+        api,
+        &format!("/x/series/recArchivesByKeywords?mid={mid}&keywords=&ps={PAGE_SIZE}&pn={pn}"),
+    )
+    .await?;
+    if body.code != 0 {
+        return Err(playlist_error(body.code));
+    }
+    let data = body.data.ok_or_else(|| "No data in response".to_string())?;
+    let page_info = data.page;
+    let archives = data.archives.unwrap_or_default();
+    let total = page_info
+        .as_ref()
+        .map(|p| p.total)
+        .filter(|t| *t > 0)
+        .unwrap_or(archives.len() as i64);
+    // Why: the endpoint can return fewer than `ps` items while later pages
+    // still exist, so completeness is decided by page.num * page.size <
+    // page.total, not by the returned count (space_short_page_keeps_next_page).
+    let next_page = page_info
+        .as_ref()
+        .filter(|p| p.size > 0 && ((p.num * p.size) as i64) < p.total && !archives.is_empty())
+        .map(|_| pn + 1);
+    Ok(SpacePage {
+        total,
+        videos: archives.iter().map(|a| to_video(a, None)).collect(),
+        next_page,
     })
 }
 
@@ -214,6 +304,7 @@ async fn fetch_season(api: &BiliApi, id: i64, mid: Option<i64>) -> Result<Playli
                 to_video(a, video_parts)
             })
             .collect(),
+        next_page: None,
     })
 }
 
@@ -340,6 +431,52 @@ mod tests {
             mid: Some(37737161),
             bvid: None,
         }
+    }
+
+    fn space_ref() -> PlaylistRef {
+        PlaylistRef {
+            kind: "space".into(),
+            id: 42,
+            mid: Some(42),
+            bvid: None,
+        }
+    }
+
+    async fn mount_uploads(
+        server: &MockServer,
+        pn: i32,
+        archives: Vec<serde_json::Value>,
+        total: i64,
+    ) {
+        Mock::given(method("GET"))
+            .and(path("/x/series/recArchivesByKeywords"))
+            .and(query_param("mid", "42"))
+            .and(query_param("ps", "100"))
+            .and(query_param("pn", pn.to_string()))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "message": "0",
+                "data": {
+                    "archives": archives,
+                    "page": { "num": pn, "size": 100, "total": total }
+                }
+            })))
+            .mount(server)
+            .await;
+    }
+
+    fn upload_batch(range: std::ops::Range<i32>) -> Vec<serde_json::Value> {
+        range.map(|i| archive(&format!("BV{i}"), "v")).collect()
+    }
+
+    async fn mount_navnum(server: &MockServer, video: i64) {
+        Mock::given(method("GET"))
+            .and(path("/x/space/navnum"))
+            .and(query_param("mid", "42"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "message": "0", "data": { "video": video }
+            })))
+            .mount(server)
+            .await;
     }
 
     async fn mount_season_list(server: &MockServer, body: serde_json::Value) {
@@ -967,5 +1104,194 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err, "ERR::UNAUTHORIZED");
+    }
+
+    #[tokio::test]
+    async fn space_first_page_fetches_one_page_and_owner() {
+        let server = MockServer::start().await;
+        mount_common(&server).await;
+        mount_uploads(&server, 1, upload_batch(0..100), 150).await;
+        mount_navnum(&server, 120).await;
+
+        let p = fetch_playlist_via(&api_at(&server.uri(), "SESSDATA=x"), &space_ref())
+            .await
+            .unwrap();
+        assert_eq!(p.kind, "space");
+        assert_eq!(p.id, 42);
+        assert_eq!(p.title, "u");
+        assert_eq!(p.total, 120);
+        assert_eq!(p.next_page, Some(2));
+        assert_eq!(p.videos.len(), 100);
+        assert_eq!(p.videos[0].bvid, "BV0");
+        assert!(p.videos[0].parts.is_none());
+        assert!(p.pubdate.is_none());
+        assert_eq!(p.owner.as_ref().unwrap().mid, 42);
+        assert_eq!(p.cover.as_deref(), Some("https://pic/x.jpg"));
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|r| r.url.path().ends_with("recArchivesByKeywords"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|r| r.url.path().ends_with("/x/space/navnum"))
+                .count(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn space_short_page_keeps_next_page() {
+        let server = MockServer::start().await;
+        mount_common(&server).await;
+        mount_uploads(&server, 1, upload_batch(0..98), 300).await;
+
+        let p = fetch_playlist_via(&api_at(&server.uri(), "SESSDATA=x"), &space_ref())
+            .await
+            .unwrap();
+        assert_eq!(p.videos.len(), 98);
+        assert_eq!(p.total, 300);
+        assert_eq!(p.next_page, Some(2));
+    }
+
+    #[tokio::test]
+    async fn space_page_fetches_only_its_page_without_owner() {
+        let server = MockServer::start().await;
+        mount_common(&server).await;
+        mount_uploads(&server, 2, upload_batch(100..150), 150).await;
+
+        let page = fetch_space_page_via(&api_at(&server.uri(), "SESSDATA=x"), 42, 2)
+            .await
+            .unwrap();
+        assert_eq!(page.total, 150);
+        assert_eq!(page.videos.len(), 50);
+        assert_eq!(page.videos[0].bvid, "BV100");
+        assert!(page.next_page.is_none());
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|r| r.url.path().ends_with("recArchivesByKeywords"))
+                .count(),
+            1
+        );
+        assert!(!requests
+            .iter()
+            .any(|r| r.url.path().ends_with("/x/web-interface/card")));
+        assert!(!requests
+            .iter()
+            .any(|r| r.url.path().ends_with("/x/space/navnum")));
+    }
+
+    #[tokio::test]
+    async fn space_without_page_info_does_not_advance() {
+        let server = MockServer::start().await;
+        mount_common(&server).await;
+        Mock::given(method("GET"))
+            .and(path("/x/series/recArchivesByKeywords"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "message": "0",
+                "data": { "archives": [archive("BV1", "v1")] }
+            })))
+            .mount(&server)
+            .await;
+
+        let page = fetch_space_page_via(&api_at(&server.uri(), "SESSDATA=x"), 42, 1)
+            .await
+            .unwrap();
+        assert_eq!(page.total, 1);
+        assert_eq!(page.videos.len(), 1);
+        assert!(page.next_page.is_none());
+    }
+
+    #[tokio::test]
+    async fn space_empty_uploads_return_no_videos() {
+        let server = MockServer::start().await;
+        mount_common(&server).await;
+        mount_uploads(&server, 1, vec![], 0).await;
+
+        let p = fetch_playlist_via(&api_at(&server.uri(), "SESSDATA=x"), &space_ref())
+            .await
+            .unwrap();
+        assert_eq!(p.total, 0);
+        assert!(p.videos.is_empty());
+        assert!(p.next_page.is_none());
+    }
+
+    #[tokio::test]
+    async fn space_maps_rate_limit_codes_and_http_412() {
+        for (code, expected) in [
+            (-352, "ERR::RATE_LIMITED"),
+            (-412, "ERR::RATE_LIMITED"),
+            (-799, "ERR::RATE_LIMITED"),
+            (-101, "ERR::UNAUTHORIZED"),
+        ] {
+            let server = MockServer::start().await;
+            mount_common(&server).await;
+            Mock::given(method("GET"))
+                .and(path("/x/series/recArchivesByKeywords"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "code": code, "message": "x", "data": null
+                })))
+                .mount(&server)
+                .await;
+            let err = fetch_playlist_via(&api_at(&server.uri(), "SESSDATA=x"), &space_ref())
+                .await
+                .unwrap_err();
+            assert_eq!(err, expected, "code {code}");
+        }
+
+        let server = MockServer::start().await;
+        mount_common(&server).await;
+        Mock::given(method("GET"))
+            .and(path("/x/series/recArchivesByKeywords"))
+            .respond_with(ResponseTemplate::new(412))
+            .mount(&server)
+            .await;
+        let err = fetch_playlist_via(&api_at(&server.uri(), "SESSDATA=x"), &space_ref())
+            .await
+            .unwrap_err();
+        assert_eq!(err, "ERR::RATE_LIMITED");
+    }
+
+    #[tokio::test]
+    async fn space_null_data_is_an_error() {
+        let server = MockServer::start().await;
+        mount_common(&server).await;
+        Mock::given(method("GET"))
+            .and(path("/x/series/recArchivesByKeywords"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "code": 0, "message": "0", "data": null
+            })))
+            .mount(&server)
+            .await;
+
+        let err = fetch_playlist_via(&api_at(&server.uri(), "SESSDATA=x"), &space_ref())
+            .await
+            .unwrap_err();
+        assert_eq!(err, "No data in response");
+    }
+
+    #[tokio::test]
+    async fn space_works_logged_out_and_falls_back_to_mid_without_a_card() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/x/web-interface/card"))
+            .respond_with(ResponseTemplate::new(500))
+            .mount(&server)
+            .await;
+        mount_uploads(&server, 1, vec![archive("BV1", "v1")], 1).await;
+
+        let p = fetch_playlist_via(&api_at(&server.uri(), ""), &space_ref())
+            .await
+            .unwrap();
+        assert!(p.owner.is_none());
+        assert_eq!(p.title, "42");
+        assert_eq!(p.cover.as_deref(), Some("https://pic/x.jpg"));
+        assert!(p.next_page.is_none());
     }
 }
