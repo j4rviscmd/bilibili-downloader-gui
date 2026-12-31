@@ -116,11 +116,12 @@ PR guidelines:
 - **CI must be green before review** — PRs are reviewed only after the
   `ci-status` aggregate and every separately required check
   (`Secret Scan`, `PR Title`, CodeQL, Socket Security) passes
-- **CodeQL scans every PR** (JavaScript/TypeScript, Actions, Rust) —
-  its checks are required: analysis/configuration errors fail the
-  `Analyze (...)` checks, and error/critical/high alerts fail the
-  `CodeQL` results check; lower-severity alerts are triaged in the
-  Security tab
+- **CodeQL scans every PR** (JavaScript/TypeScript, Actions, Rust;
+  Rust and JS/TS are skipped when the PR changes no matching paths —
+  see `AGENTS.md` → Path-gated jobs) — its checks are required:
+  analysis/configuration errors fail the `Analyze (...)` checks, and
+  error/critical/high alerts fail the `CodeQL` results check;
+  lower-severity alerts are triaged in the Security tab
 - **Socket Security scans dependency changes on every PR** (npm + Cargo
   manifests) for supply-chain risk such as malware and typosquats —
   its check is required; known malware fails it and blocks the merge
