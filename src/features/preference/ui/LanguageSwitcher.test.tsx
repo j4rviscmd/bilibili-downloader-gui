@@ -7,7 +7,7 @@
  */
 
 import { renderWithProviders } from '@/test/test-utils'
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const settingsHook = vi.hoisted(() => ({
@@ -65,6 +65,16 @@ describe('LanguageSwitcher', () => {
     // Silent: the app-bar quick switcher suppresses the save toast, matching
     // the quick theme toggle (the settings page shows the toast instead).
     expect(settingsHook.updateLanguage).toHaveBeenCalledWith('ja', true)
+  })
+
+  it('keeps the menu closed when Ctrl+Enter is pressed on the trigger', () => {
+    renderWithProviders(<LanguageSwitcher />)
+    const trigger = screen.getByRole('button', {
+      name: 'settings.language',
+    })
+
+    fireEvent.keyDown(trigger, { key: 'Enter', ctrlKey: true })
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 
   it('marks the active language in the radio group', async () => {

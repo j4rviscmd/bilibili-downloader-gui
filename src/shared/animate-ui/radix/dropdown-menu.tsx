@@ -82,11 +82,21 @@ type DropdownMenuTriggerProps = React.ComponentProps<
   typeof DropdownMenuPrimitive.Trigger
 >
 
-function DropdownMenuTrigger(props: DropdownMenuTriggerProps) {
+function DropdownMenuTrigger({
+  onKeyDown,
+  ...props
+}: DropdownMenuTriggerProps) {
   return (
     <DropdownMenuPrimitive.Trigger
       data-slot="dropdown-menu-trigger"
       {...props}
+      // Why: Radix opens the menu on any Enter keydown, even with Ctrl held,
+      // so a focused trigger would open the dropdown while the page-level
+      // Ctrl+Enter download shortcut fires (src/features/video/ui/DownloadButton.tsx).
+      onKeyDown={(event) => {
+        if (event.ctrlKey && event.key === 'Enter') event.preventDefault()
+        onKeyDown?.(event)
+      }}
     />
   )
 }
