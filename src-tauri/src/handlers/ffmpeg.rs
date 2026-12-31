@@ -761,7 +761,7 @@ fn subtitles_filter(path: &Path) -> Result<String, String> {
         .ok_or_else(|| "Invalid path".to_string())?
         .replace('\\', "\\\\")
         .replace(':', "\\:")
-        .replace('\'', "'\\''");
+        .replace('\'', "'\\\\\\''");
     Ok(format!("subtitles='{escaped}'"))
 }
 
@@ -1861,7 +1861,7 @@ mod tests {
         let vf_index = args.iter().position(|a| a == "-vf").unwrap();
         assert_eq!(
             args[vf_index + 1],
-            "subtitles='/tmp/C\\:\\\\subs'\\''x.ass'"
+            "subtitles='/tmp/C\\:\\\\subs'\\\\\\''x.ass'"
         );
         assert!(args.contains(&"libx264".to_string()));
         assert!(args.contains(&"-preset".to_string()) && args.contains(&"fast".to_string()));

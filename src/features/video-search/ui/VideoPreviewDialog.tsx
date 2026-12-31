@@ -114,6 +114,13 @@ export function VideoPreviewDialog({
           entry.page ?? 1,
         )
         openedRef.current = true
+        const settled = el.getBoundingClientRect()
+        void syncPreviewPlayer({
+          x: settled.x,
+          y: settled.y,
+          width: settled.width,
+          height: settled.height,
+        }).catch(() => {})
       } catch (e) {
         // Why this shape: invoke rejects with a plain string for backend
         // ERR::* codes and an Error elsewhere (same normalization as

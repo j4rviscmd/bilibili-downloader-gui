@@ -975,7 +975,7 @@ async fn download_video_impl_with<R: tauri::Runtime>(
         if player_result.dash.is_none() {
             // Finalize: rename the completed staging file to its final name;
             // on error the reservation's Drop removes the staging file.
-            return download_bangumi_durl(
+            let result = download_bangumi_durl(
                 app,
                 options,
                 reservation.reserved_path(),
@@ -986,8 +986,15 @@ async fn download_video_impl_with<R: tauri::Runtime>(
                 segment_concurrency,
             )
             .await
-            .and_then(|_| reservation.complete())
-            .map(|p| p.to_string_lossy().into_owned());
+            .and_then(|_| reservation.complete());
+            if options.danmaku && result.is_ok() {
+                app.emit(
+                    "download-danmaku-warning",
+                    serde_json::json!({ "downloadId": options.download_id }),
+                )
+                .ok();
+            }
+            return result.map(|p| p.to_string_lossy().into_owned());
         }
         // DASH format: convert the already-fetched result instead of re-fetching.
         (
@@ -1128,11 +1135,16 @@ async fn download_video_impl_with<R: tauri::Runtime>(
         // Finalize: rename the completed staging file to its final name; on
         // error the reservation's Drop removes the staging file. Registry
         // cleanup is handled by the CancelTokenGuard held in download_video.
-        let result = result
-            .and_then(|_| reservation.complete())
-            .map(|p| p.to_string_lossy().into_owned());
+        let result = result.and_then(|_| reservation.complete());
+        if options.danmaku && result.is_ok() {
+            app.emit(
+                "download-danmaku-warning",
+                serde_json::json!({ "downloadId": options.download_id }),
+            )
+            .ok();
+        }
 
-        return result;
+        return result.map(|p| p.to_string_lossy().into_owned());
     }
 
     let dash_data = data.dash.unwrap();
@@ -1431,10 +1443,13 @@ async fn download_video_impl_with<R: tauri::Runtime>(
             Some(options.duration_seconds as f64),
         );
         let danmaku_fetch = async {
-            let fetched = if options.danmaku {
-                fetch_danmaku_xml(&api.http, &danmaku_xml_url(options.cid)).await
-            } else {
-                Ok(Vec::new())
+            if !options.danmaku {
+                return Ok::<_, String>(Ok(Vec::new()));
+            }
+            let url = danmaku_xml_url(options.cid);
+            let fetched = tokio::select! {
+                fetched = fetch_danmaku_xml(&api.http, &url) => fetched,
+                _ = cancel_token.cancelled() => Err("ERR::CANCELLED".to_string()),
             };
             Ok::<_, String>(fetched)
         };
@@ -1469,7 +1484,7 @@ async fn download_video_impl_with<R: tauri::Runtime>(
             .map(|r| (r.width, r.height)),
             _ => None,
         };
-        let (subtitle_mode, danmaku_burned_in) = prepare_danmaku_merge_mode(
+        let (subtitle_mode, danmaku_burned_in, danmaku_failed) = prepare_danmaku_merge_mode(
             &danmaku,
             danmaku_resolution,
             &lib_path,
@@ -1489,8 +1504,8 @@ async fn download_video_impl_with<R: tauri::Runtime>(
                 download_id: options.download_id.clone(),
                 page,
                 subtitle_mode: subtitle_mode_str.to_string(),
-                subtitle_language_labels,
-                danmaku_burned_in,
+                subtitle_language_labels: subtitle_language_labels.clone(),
+                danmaku_burned_in: false,
             },
         )
         .ok();
@@ -1507,7 +1522,7 @@ async fn download_video_impl_with<R: tauri::Runtime>(
             .ok();
         }
 
-        if options.danmaku && !danmaku_burned_in {
+        if options.danmaku && danmaku_failed {
             app.emit(
                 "download-danmaku-warning",
                 serde_json::json!({ "downloadId": options.download_id }),
@@ -1558,6 +1573,20 @@ async fn download_video_impl_with<R: tauri::Runtime>(
                 String::from("ERR::MERGE_FAILED")
             }
         })?;
+
+        if danmaku_burned_in {
+            app.emit(
+                "download-subtitle-resolved",
+                SubtitleResolvedPayload {
+                    download_id: options.download_id.clone(),
+                    page,
+                    subtitle_mode: subtitle_mode_str.to_string(),
+                    subtitle_language_labels: subtitle_language_labels.clone(),
+                    danmaku_burned_in,
+                },
+            )
+            .ok();
+        }
 
         // Release semaphore after merge completes
         drop(permit);
@@ -1748,26 +1777,25 @@ fn prepare_danmaku_merge_mode(
     lib_path: &Path,
     download_id: &str,
     subtitle_mode: crate::handlers::ffmpeg::MergeMode,
-) -> (crate::handlers::ffmpeg::MergeMode, bool) {
+) -> (crate::handlers::ffmpeg::MergeMode, bool, bool) {
     use crate::handlers::ffmpeg::MergeMode;
     let Ok(items) = fetched else {
-        return (subtitle_mode, false);
+        return (subtitle_mode, false, true);
     };
-    if items.is_empty() {
-        return (subtitle_mode, false);
-    }
     let (width, height) = resolution.unwrap_or((1920, 1080));
+    let (ass_text, rendered) = crate::utils::danmaku::danmaku_to_ass(items, width, height);
+    if rendered == 0 {
+        return (subtitle_mode, false, false);
+    }
     let ass = lib_path.join(format!("temp_sub_{download_id}_danmaku.ass"));
-    match std::fs::write(
-        &ass,
-        crate::utils::danmaku::danmaku_to_ass(items, width, height),
-    ) {
+    match std::fs::write(&ass, ass_text) {
         Ok(()) => (
             MergeMode::Danmaku {
                 subtitles: Box::new(subtitle_mode),
                 ass,
             },
             true,
+            false,
         ),
         Err(e) => {
             log::error!(
@@ -1775,7 +1803,7 @@ fn prepare_danmaku_merge_mode(
                 ass.display(),
                 e
             );
-            (subtitle_mode, false)
+            (subtitle_mode, false, true)
         }
     }
 }
@@ -7760,7 +7788,7 @@ pub(crate) mod tests {
     #[test]
     fn prepare_wraps_mode_and_writes_ass_for_the_resolution() {
         let dir = tempfile::tempdir().unwrap();
-        let (mode, burned) = prepare_danmaku_merge_mode(
+        let (mode, burned, failed) = prepare_danmaku_merge_mode(
             &Ok(vec![one_danmaku()]),
             Some((1080, 1920)),
             dir.path(),
@@ -7768,6 +7796,7 @@ pub(crate) mod tests {
             MergeMode::None,
         );
         assert!(burned);
+        assert!(!failed);
         let MergeMode::Danmaku { ass, .. } = &mode else {
             panic!("not danmaku");
         };
@@ -7777,12 +7806,38 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn prepare_leaves_mode_untouched_on_failure_or_empty() {
+    fn prepare_reports_fetch_failure_but_not_missing_comments() {
         let dir = tempfile::tempdir().unwrap();
-        for fetched in [&Err("boom".to_string()), &Ok(Vec::new())] {
-            let (mode, burned) =
-                prepare_danmaku_merge_mode(fetched, None, dir.path(), "dl-2", MergeMode::None);
+        let (mode, burned, failed) = prepare_danmaku_merge_mode(
+            &Err("boom".to_string()),
+            None,
+            dir.path(),
+            "dl-2",
+            MergeMode::None,
+        );
+        assert!(!burned);
+        assert!(failed);
+        assert_eq!(mode, MergeMode::None);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn prepare_treats_empty_and_unrenderable_as_no_comments_not_failures() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut pool = one_danmaku();
+        pool.pool = 1;
+        let mut adv = one_danmaku();
+        adv.mode = 7;
+        for fetched in [&Ok(Vec::new()), &Ok(vec![pool, adv])] {
+            let (mode, burned, failed) = prepare_danmaku_merge_mode(
+                fetched,
+                Some((1920, 1080)),
+                dir.path(),
+                "dl-2",
+                MergeMode::None,
+            );
             assert!(!burned);
+            assert!(!failed);
             assert_eq!(mode, MergeMode::None);
         }
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
@@ -7791,7 +7846,7 @@ pub(crate) mod tests {
     #[test]
     fn prepare_falls_back_to_1080p_without_resolution() {
         let dir = tempfile::tempdir().unwrap();
-        let (mode, _) = prepare_danmaku_merge_mode(
+        let (mode, _, _) = prepare_danmaku_merge_mode(
             &Ok(vec![one_danmaku()]),
             None,
             dir.path(),
@@ -7956,7 +8011,7 @@ pub(crate) mod tests {
     fn prepare_falls_back_when_ass_cannot_be_written() {
         let dir = tempfile::tempdir().unwrap();
         let missing = dir.path().join("no-such-dir");
-        let (mode, burned) = prepare_danmaku_merge_mode(
+        let (mode, burned, failed) = prepare_danmaku_merge_mode(
             &Ok(vec![one_danmaku()]),
             None,
             &missing,
@@ -7964,6 +8019,7 @@ pub(crate) mod tests {
             MergeMode::None,
         );
         assert!(!burned);
+        assert!(failed);
         assert_eq!(mode, MergeMode::None);
     }
 

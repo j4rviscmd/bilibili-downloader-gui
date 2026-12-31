@@ -39,10 +39,16 @@ const MIN_REAL_MP4_BYTES = 100_000
 async function loadRealVideo(url: string, variant: '' | '?p=1' = '') {
   const target = `${url}${variant}`
   const btn = await browser.$('[data-testid="nav-search"]')
-  await btn.waitForExist({ timeout: 15_000 })
+  await btn.waitForExist({
+    timeout: 15_000,
+    timeoutMsg: '[data-testid="nav-search"] never appeared',
+  })
   await btn.click()
   const input = await browser.$(S.URL_INPUT)
-  await input.waitForExist({ timeout: 10_000 })
+  await input.waitForDisplayed({
+    timeout: 10_000,
+    timeoutMsg: `${S.URL_INPUT} not displayed after opening search`,
+  })
   await browser.waitUntil(
     async () => {
       const field = await browser.$(S.URL_INPUT)
@@ -84,7 +90,10 @@ async function selectOnlyFirstPart(): Promise<void> {
 async function openPartOptions(index: number): Promise<void> {
   const card = `[data-part-index="${index}"]`
   const toggle = await browser.$(`${card} button[aria-expanded]`)
-  await toggle.waitForExist({ timeout: 10_000 })
+  await toggle.waitForExist({
+    timeout: 10_000,
+    timeoutMsg: `part ${index} options toggle (button[aria-expanded]) never appeared`,
+  })
   await browser.waitUntil(
     async () => {
       const state = await toggle.getAttribute('aria-expanded')
@@ -97,9 +106,37 @@ async function openPartOptions(index: number): Promise<void> {
   )
 }
 
+async function drainQueueBestEffort(): Promise<void> {
+  await browser.waitUntil(
+    async () => {
+      const avatars = await browser.$$(
+        `${S.QUEUE_BOTTOM_BAR} [data-slot="avatar"]`,
+      )
+      return (await avatars.length) === 0
+    },
+    {
+      timeout: 60_000,
+      interval: 1_000,
+      timeoutMsg: 'queue still has active downloads during cleanup',
+    },
+  )
+  await clearFinished()
+  await browser.waitUntil(
+    async () => !(await (await browser.$(S.QUEUE_BOTTOM_BAR)).isExisting()),
+    {
+      timeout: 15_000,
+      interval: 500,
+      timeoutMsg: `${S.QUEUE_BOTTOM_BAR} still mounted after clearing finished rows`,
+    },
+  )
+}
+
 async function gotoDownloadsViaBar(): Promise<void> {
   const bar = await browser.$(S.QUEUE_BOTTOM_BAR)
-  await bar.waitForExist({ timeout: 15_000 })
+  await bar.waitForExist({
+    timeout: 15_000,
+    timeoutMsg: `${S.QUEUE_BOTTOM_BAR} never appeared`,
+  })
   await bar.click()
   await browser.waitUntil(
     async () => {
@@ -201,7 +238,10 @@ async function waitForChecked(
   selfHealClick: boolean,
 ): Promise<void> {
   const box = await browser.$(selector)
-  await box.waitForExist({ timeout: 10_000 })
+  await box.waitForExist({
+    timeout: 10_000,
+    timeoutMsg: `${selector} never appeared (waiting for the checkbox to exist)`,
+  })
   await browser.waitUntil(
     async () => {
       if ((await box.getAttribute('aria-checked')) !== 'true') {
@@ -217,7 +257,10 @@ async function waitForChecked(
 
 async function openBatchDanmakuMenu(): Promise<void> {
   const trigger = await browser.$('[data-testid="batch-danmaku-trigger"]')
-  await trigger.waitForExist({ timeout: 10_000 })
+  await trigger.waitForExist({
+    timeout: 10_000,
+    timeoutMsg: '[data-testid="batch-danmaku-trigger"] never appeared',
+  })
   const menu = await browser.$('[role="menu"]')
   await browser.waitUntil(
     async () => {
@@ -248,13 +291,17 @@ describe('local real API: danmaku burn-in', () => {
 
   after(async () => {
     try {
-      await tauriInvoke('patch_settings', {
-        patch: { defaultDanmaku: originalDefault ?? null },
-      })
-    } catch {
-      /* best-effort */
+      await drainQueueBestEffort()
+    } finally {
+      try {
+        await tauriInvoke('patch_settings', {
+          patch: { defaultDanmaku: originalDefault ?? null },
+        })
+      } catch {
+        /* best-effort */
+      }
+      if (downloadEnv) await teardownDownloadEnv(downloadEnv)
     }
-    if (downloadEnv) await teardownDownloadEnv(downloadEnv)
   })
 
   it('burns danmaku into the downloaded video when the part checkbox is on', async () => {
@@ -295,7 +342,12 @@ describe('local real API: danmaku burn-in', () => {
     await clearFinished()
 
     await browser.execute(() => window.history.back())
-    await (await browser.$(S.DATA_PART_LIST)).waitForExist({ timeout: 15_000 })
+    await (
+      await browser.$(S.DATA_PART_LIST)
+    ).waitForDisplayed({
+      timeout: 15_000,
+      timeoutMsg: `${S.DATA_PART_LIST} not displayed after history back`,
+    })
     const badge = await browser.$('[data-testid="part-danmaku-badge-1"]')
     await browser.waitUntil(
       async () => (await badge.getAttribute('data-burned-in')) === 'true',
@@ -325,8 +377,45 @@ describe('local real API: danmaku burn-in', () => {
     await saveScreenshot('local', '32-danmaku-batch-on')
   })
 
-  it('seeds the parts from the settings default', async () => {
-    await tauriInvoke('patch_settings', { patch: { defaultDanmaku: true } })
+  it('seeds the parts from the settings default toggled in the UI', async () => {
+    const nav = await browser.$('[data-testid="nav-settings"]')
+    await nav.waitForExist({
+      timeout: 10_000,
+      timeoutMsg: '[data-testid="nav-settings"] never appeared',
+    })
+    await nav.click()
+    const cat = await browser.$('[data-category="download"]')
+    await cat.waitForDisplayed({
+      timeout: 10_000,
+      timeoutMsg: 'download settings category never displayed',
+    })
+    await cat.click()
+    const row = await browser.$('[data-testid="setting-default-danmaku"]')
+    await row.waitForDisplayed({
+      timeout: 10_000,
+      timeoutMsg: '[data-testid="setting-default-danmaku"] never displayed',
+    })
+    const switchEl = await row.$('button[role="switch"]')
+    await browser.waitUntil(
+      async () => {
+        if ((await switchEl.getAttribute('aria-checked')) !== 'true') {
+          await switchEl.click()
+          await browser.pause(300)
+        }
+        const persisted = await tauriInvoke<{ defaultDanmaku?: boolean }>(
+          'get_settings',
+        )
+        return (
+          (await switchEl.getAttribute('aria-checked')) === 'true' &&
+          persisted.defaultDanmaku === true
+        )
+      },
+      {
+        timeout: 10_000,
+        timeoutMsg: 'default-danmaku switch never persisted on',
+      },
+    )
+
     await loadRealVideo(DANMAKU_VIDEO_URL, '?p=1')
     await openPartOptions(0)
     await waitForChecked(
@@ -335,6 +424,34 @@ describe('local real API: danmaku burn-in', () => {
       false,
     )
     await saveScreenshot('local', '33-danmaku-default-seeded')
-    await tauriInvoke('patch_settings', { patch: { defaultDanmaku: false } })
+
+    const navBack = await browser.$('[data-testid="nav-settings"]')
+    await navBack.click()
+    const rowBack = await browser.$('[data-testid="setting-default-danmaku"]')
+    await rowBack.waitForDisplayed({
+      timeout: 10_000,
+      timeoutMsg:
+        '[data-testid="setting-default-danmaku"] not displayed on return',
+    })
+    const switchBack = await rowBack.$('button[role="switch"]')
+    await browser.waitUntil(
+      async () => {
+        if ((await switchBack.getAttribute('aria-checked')) !== 'false') {
+          await switchBack.click()
+          await browser.pause(300)
+        }
+        const persisted = await tauriInvoke<{ defaultDanmaku?: boolean }>(
+          'get_settings',
+        )
+        return (
+          (await switchBack.getAttribute('aria-checked')) === 'false' &&
+          persisted.defaultDanmaku === false
+        )
+      },
+      {
+        timeout: 10_000,
+        timeoutMsg: 'default-danmaku switch never persisted off',
+      },
+    )
   })
 })

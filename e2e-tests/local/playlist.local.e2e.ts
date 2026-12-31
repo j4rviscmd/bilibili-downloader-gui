@@ -1184,6 +1184,46 @@ describe('local real API: playlist screen', () => {
     await clearPlaylistSelection()
   })
 
+  it('carries the batch danmaku target into playlist downloads', async () => {
+    await openPlaylistFromUrlPage(
+      COLLECTION_SMALL.url,
+      rowBadge(COLLECTION_SMALL.firstBvid, true),
+    )
+    await waitForBar(COLLECTION_SMALL.total, COLLECTION_SMALL.total)
+    await clearPlaylistSelection()
+    await clickRowCheckbox(COLLECTION_SMALL.firstBvid)
+    await waitForBar(1, 1)
+    const trigger = await browser.$('[data-testid="batch-danmaku-trigger"]')
+    await trigger.waitForExist({
+      timeout: 10_000,
+      timeoutMsg:
+        '[data-testid="batch-danmaku-trigger"] never appeared in the playlist batch panel',
+    })
+    const menu = await openMenu('[data-testid="batch-danmaku-trigger"]')
+    await (await menu.$('[data-testid="batch-danmaku-on"]')).click()
+    await browser.waitUntil(
+      async () => (await trigger.getAttribute('data-value')) === 'on',
+      {
+        timeout: 10_000,
+        timeoutMsg: 'playlist batch danmaku target never turned on',
+      },
+    )
+
+    await clickVisible(S.BATCH_ADD)
+    await waitBarGone()
+    await waitVisible(S.TOAST, 10_000, 'no toast after adding')
+
+    await gotoDownloads()
+    await browser.waitUntil(
+      async () => (await queueRowIds()).includes(COLLECTION_SMALL.firstBvid),
+      {
+        timeout: 30_000,
+        timeoutMsg: 'the playlist danmaku video never appeared on /downloads',
+      },
+    )
+    await saveScreenshot('playlist', 'batch-danmaku-download')
+  })
+
   it('selects every video by default and keeps the batch settings in view while the list scrolls', async () => {
     await openPlaylistFromUrlPage(
       COLLECTION_BIG.url,

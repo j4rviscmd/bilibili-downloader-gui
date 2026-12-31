@@ -835,6 +835,26 @@ describe('VideoPartCard', () => {
     )
   })
 
+  it('keeps the burned badge after the danmaku setting turns off', () => {
+    setup({
+      partInput: {
+        danmaku: false,
+        resolvedSubtitle: {
+          subtitleMode: 'off',
+          subtitleLanguageLabels: [],
+          danmakuBurnedIn: true,
+        },
+      },
+    })
+    expect(screen.getByTestId('part-danmaku-badge-1')).toHaveAttribute(
+      'data-burned-in',
+      'true',
+    )
+    expect(screen.getByTestId('part-danmaku-badge-1')).toHaveTextContent(
+      'video.danmaku_burned',
+    )
+  })
+
   it('clicking the danmaku checkbox updates the part explicitly', async () => {
     const { user } = setup({
       partInput: {

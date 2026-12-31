@@ -1057,7 +1057,7 @@ const VideoPartCard = memo(function VideoPartCard({
                           })}
                     </span>
                   )}
-                  {effectiveDanmaku && (
+                  {(effectiveDanmaku || danmakuBurnedIn) && (
                     <span
                       data-testid={`part-danmaku-badge-${page}`}
                       data-burned-in={

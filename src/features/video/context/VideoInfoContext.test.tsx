@@ -338,6 +338,7 @@ describe('onValid1', () => {
       await ctx.onValid1(VIDEO_URL)
     })
 
+    expect(store.getState().input.partInputs).toHaveLength(2)
     for (const part of store.getState().input.partInputs) {
       expect(part.danmaku).toBe(true)
       expect(part.danmakuExplicit).toBeUndefined()

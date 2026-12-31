@@ -106,7 +106,7 @@ fn parse_attrs(p: &str) -> Option<Danmaku> {
     })
 }
 
-pub fn danmaku_to_ass(items: &[Danmaku], width: u32, height: u32) -> String {
+pub fn danmaku_to_ass(items: &[Danmaku], width: u32, height: u32) -> (String, usize) {
     let scale = f64::from(width) / BASE_WIDTH;
     let lane_h = scaled_font(BASE_FONT * scale);
     let outline = ((2.0 * scale).round() as u32).max(1);
@@ -132,6 +132,7 @@ pub fn danmaku_to_ass(items: &[Danmaku], width: u32, height: u32) -> String {
         out.push('\n');
     }
 
+    let mut rendered = 0usize;
     let mut scroll = vec![Lane::FREE; lanes];
     let mut reverse = vec![Lane::FREE; lanes];
     let mut top = vec![f64::NEG_INFINITY; lanes];
@@ -152,8 +153,15 @@ pub fn danmaku_to_ass(items: &[Danmaku], width: u32, height: u32) -> String {
             36 => scaled_font(BASE_FONT * 36.0 / 25.0 * scale),
             _ => lane_h,
         };
-        let text_width = d.text.chars().count() as u32 * font;
-        let needed = font.div_ceil(lane_h) as usize;
+        let normalized = d.text.replace("\r\n", "\n");
+        let line_count = normalized.split('\n').count();
+        let text_width = normalized
+            .split('\n')
+            .map(|l| l.chars().count())
+            .max()
+            .unwrap_or(0) as u32
+            * font;
+        let needed = line_count * font.div_ceil(lane_h) as usize;
         let (end, tag) = match d.mode {
             4 | 5 => {
                 let pool = if d.mode == 4 { &mut bottom } else { &mut top };
@@ -163,7 +171,7 @@ pub fn danmaku_to_ass(items: &[Danmaku], width: u32, height: u32) -> String {
                 pool[lane..lane + needed].fill(t + FIXED_SECS);
                 let y_top = lane as u32 * lane_h;
                 let y = if d.mode == 4 {
-                    height.saturating_sub(font + y_top)
+                    height.saturating_sub(font * line_count as u32 + y_top)
                 } else {
                     y_top
                 };
@@ -210,8 +218,9 @@ pub fn danmaku_to_ass(items: &[Danmaku], width: u32, height: u32) -> String {
             ass_time(end),
             escape_ass(&d.text)
         ));
+        rendered += 1;
     }
-    out
+    (out, rendered)
 }
 
 #[derive(Clone, Copy)]
@@ -345,7 +354,8 @@ mod tests {
 
     #[test]
     fn landscape_header_and_first_scroll_line() {
-        let ass = danmaku_to_ass(&[dm(1.0, 1, "あいうえお")], 1920, 1080);
+        let ass = danmaku_to_ass(&[dm(1.0, 1, "あいうえお")], 1920, 1080).0;
+        assert_eq!(dialogues(&ass).len(), 1);
         assert!(ass.contains("PlayResX: 1920\nPlayResY: 1080"));
         assert!(ass.contains("Style: Danmaku,Sans,40,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,7,0,0,0,0"));
         assert_eq!(
@@ -360,7 +370,8 @@ mod tests {
             &[dm(1.0, 1, "あいうえお"), dm(1.5, 1, "か"), dm(2.0, 1, "き")],
             1920,
             1080,
-        );
+        )
+        .0;
         let d = dialogues(&ass);
         assert!(d[1].contains("{\\an7\\move(1920,40,-40,40)}か"));
         assert!(d[2].contains("{\\an7\\move(1920,0,-40,0)}き"));
@@ -373,7 +384,7 @@ mod tests {
             dm(2.0, 1, &"中".repeat(20)),
             dm(4.5, 1, "短"),
         ];
-        let ass = danmaku_to_ass(&items, 1920, 1080);
+        let ass = danmaku_to_ass(&items, 1920, 1080).0;
         let d = dialogues(&ass);
         // (1920 + 2000) / 8 = 490 px/s, faster than the 800 px one (340 px/s).
         assert!(d[0].contains("0:00:00.00,0:00:08.00,") && d[0].contains("\\move(1920,0,-2000,0)"));
@@ -395,7 +406,8 @@ mod tests {
             ],
             1920,
             1080,
-        );
+        )
+        .0;
         let d = dialogues(&ass);
         assert!(d[0].contains("0:00:03.00,0:00:07.00") && d[0].contains("{\\an8\\pos(960,0)}上1"));
         assert!(d[1].contains("{\\an8\\pos(960,40)}上2"));
@@ -407,7 +419,7 @@ mod tests {
     fn colors_use_bgr_and_white_gets_no_tag() {
         let mut red = dm(0.0, 5, "赤");
         red.color = 0xFF0000;
-        let ass = danmaku_to_ass(&[red, dm(0.0, 5, "白")], 1920, 1080);
+        let ass = danmaku_to_ass(&[red, dm(0.0, 5, "白")], 1920, 1080).0;
         let d = dialogues(&ass);
         assert!(d[0].contains("{\\an8\\pos(960,0)\\c&H0000FF&}赤"));
         assert!(d[1].contains("{\\an8\\pos(960,40)}白"));
@@ -420,7 +432,7 @@ mod tests {
         let adv = dm(0.0, 7, "adv");
         let mut items = vec![pool, adv];
         items.extend((0..14).map(|i| dm(0.0, 1, &format!("n{i}"))));
-        let ass = danmaku_to_ass(&items, 1920, 1080);
+        let ass = danmaku_to_ass(&items, 1920, 1080).0;
         let d = dialogues(&ass);
         assert_eq!(d.len(), 13);
         assert!(d[0].ends_with("}n0") && d[12].ends_with("}n12"));
@@ -429,7 +441,7 @@ mod tests {
 
     #[test]
     fn portrait_video_uses_its_own_size() {
-        let ass = danmaku_to_ass(&[dm(0.0, 5, "縦")], 1080, 1920);
+        let ass = danmaku_to_ass(&[dm(0.0, 5, "縦")], 1080, 1920).0;
         assert!(ass.contains("PlayResX: 1080\nPlayResY: 1920"));
         assert!(ass.contains("Style: Danmaku,Sans,23,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,1,0,7,0,0,0,0"));
         assert!(dialogues(&ass)[0].contains("{\\an8\\pos(540,0)}縦"));
@@ -437,20 +449,21 @@ mod tests {
 
     #[test]
     fn escapes_override_braces_backslash_and_newlines() {
-        let ass = danmaku_to_ass(&[dm(0.0, 5, "a{b}\r\nc\\d")], 1920, 1080);
+        let ass = danmaku_to_ass(&[dm(0.0, 5, "a{b}\r\nc\\d")], 1920, 1080).0;
         assert!(dialogues(&ass)[0].ends_with("}a\\{b\\}\\Nc＼d"));
     }
 
     #[test]
     fn sorts_by_progress_and_formats_hours() {
-        let ass = danmaku_to_ass(&[dm(3661.5, 5, "late"), dm(2.0, 5, "early")], 1920, 1080);
+        let ass = danmaku_to_ass(&[dm(3661.5, 5, "late"), dm(2.0, 5, "early")], 1920, 1080).0;
         let d = dialogues(&ass);
         assert!(d[0].contains("}early") && d[1].starts_with("Dialogue: 2,1:01:01.50,1:01:05.50,"));
     }
 
     #[test]
     fn empty_input_has_no_events() {
-        let ass = danmaku_to_ass(&[], 1920, 1080);
+        let (ass, rendered) = danmaku_to_ass(&[], 1920, 1080);
+        assert_eq!(rendered, 0);
         assert!(dialogues(&ass).is_empty());
         assert!(ass.contains("[Events]"));
     }
@@ -497,13 +510,13 @@ mod tests {
 
     #[test]
     fn escape_turns_lone_newlines_and_carriage_returns_into_breaks() {
-        let ass = danmaku_to_ass(&[dm(0.0, 5, "a\nb\rc")], 1920, 1080);
+        let ass = danmaku_to_ass(&[dm(0.0, 5, "a\nb\rc")], 1920, 1080).0;
         assert!(dialogues(&ass)[0].ends_with("}a\\Nb\\Nc"));
     }
 
     #[test]
     fn tiny_width_clamps_font_size() {
-        let ass = danmaku_to_ass(&[dm(0.0, 5, "x")], 100, 100);
+        let ass = danmaku_to_ass(&[dm(0.0, 5, "x")], 100, 100).0;
         assert!(ass.contains("Style: Danmaku,Sans,8,"));
     }
 
@@ -524,7 +537,7 @@ mod tests {
             sized(0.0, 5, 25, "標準"),
             sized(0.0, 5, 36, "大"),
         ];
-        let ass = danmaku_to_ass(&items, 1920, 1080);
+        let ass = danmaku_to_ass(&items, 1920, 1080).0;
         let d = dialogues(&ass);
         assert!(d[0].contains("{\\fs29\\an8\\pos(960,0)}小"));
         assert!(d[1].contains("{\\an8\\pos(960,40)}標準"));
@@ -536,7 +549,7 @@ mod tests {
         let mut items: Vec<Danmaku> = (0..11).map(|i| dm(0.0, 1, &format!("n{i}"))).collect();
         items.push(sized(0.0, 1, 36, "大"));
         items.push(dm(0.0, 1, "last"));
-        let ass = danmaku_to_ass(&items, 1920, 1080);
+        let ass = danmaku_to_ass(&items, 1920, 1080).0;
         let d = dialogues(&ass);
         assert_eq!(d.len(), 12);
         assert!(d[11].contains("{\\fs58\\an7\\move(1920,440,-58,440)}大"));
@@ -545,15 +558,35 @@ mod tests {
 
     #[test]
     fn small_bottom_danmaku_sits_flush_with_the_bottom_edge() {
-        let ass = danmaku_to_ass(&[sized(0.0, 4, 18, "小")], 1920, 1080);
+        let ass = danmaku_to_ass(&[sized(0.0, 4, 18, "小")], 1920, 1080).0;
         assert!(dialogues(&ass)[0].contains("{\\fs29\\an8\\pos(960,1051)}小"));
     }
 
     #[test]
     fn reverse_danmaku_scroll_left_to_right_in_their_own_lanes() {
-        let ass = danmaku_to_ass(&[dm(1.0, 1, "右から"), dm(1.0, 6, "左から")], 1920, 1080);
+        let ass = danmaku_to_ass(&[dm(1.0, 1, "右から"), dm(1.0, 6, "左から")], 1920, 1080).0;
         let d = dialogues(&ass);
         assert!(d[0].contains("{\\an7\\move(1920,0,-120,0)}右から"));
         assert!(d[1].contains("{\\an7\\move(-120,0,1920,0)}左から"));
+    }
+
+    #[test]
+    fn multiline_danmaku_reserve_one_lane_per_rendered_line() {
+        let ass = danmaku_to_ass(&[dm(0.0, 5, "one\ntwo"), dm(0.0, 5, "three")], 1920, 1080).0;
+        let d = dialogues(&ass);
+        assert!(d[0].contains("{\\an8\\pos(960,0)}one\\Ntwo"));
+        assert!(d[1].contains("{\\an8\\pos(960,80)}three"));
+    }
+
+    #[test]
+    fn multiline_bottom_danmaku_stay_inside_the_frame() {
+        let ass = danmaku_to_ass(&[dm(0.0, 4, "a\nb")], 1920, 1080).0;
+        assert!(dialogues(&ass)[0].contains("{\\an8\\pos(960,1000)}a\\Nb"));
+    }
+
+    #[test]
+    fn multiline_scroll_width_uses_the_longest_line() {
+        let ass = danmaku_to_ass(&[dm(0.0, 1, "short\nlongerline")], 1920, 1080).0;
+        assert!(dialogues(&ass)[0].contains("\\move(1920,0,-400,0)"));
     }
 }

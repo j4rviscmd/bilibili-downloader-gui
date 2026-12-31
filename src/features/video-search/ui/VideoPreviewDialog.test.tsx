@@ -530,6 +530,39 @@ describe('VideoPreviewDialog (official embed overlay)', () => {
     ])
   })
 
+  it('re-syncs after the open settles when a resize fired mid-open', async () => {
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    stubRect(48, 120, 800, 450)
+    let resolveOpen!: (value: unknown) => void
+    const openPromise = new Promise<unknown>((resolve) => {
+      resolveOpen = resolve
+    })
+    mockInvoke.mockImplementationOnce(() => openPromise)
+    renderWithProviders(<VideoPreviewDialog entry={entry} onClose={() => {}} />)
+    await waitFor(() => {
+      expect(openCalls()).toHaveLength(1)
+    })
+    mockInvoke.mockClear()
+
+    stubRect(48, 120, 640, 360)
+    vi.useFakeTimers()
+    act(() => {
+      MockResizeObserver.instances.at(-1)!.callback([], {} as ResizeObserver)
+    })
+    vi.advanceTimersByTime(100)
+    expect(syncCalls()).toHaveLength(0)
+
+    await act(async () => {
+      resolveOpen(undefined)
+    })
+    vi.useRealTimers()
+    expect(syncCalls()).toHaveLength(1)
+    expect(syncCalls()[0]).toEqual([
+      'sync_preview_player',
+      { rect: { x: 48, y: 120, width: 640, height: 360 } },
+    ])
+  })
+
   it('re-syncs on viewport resize when only the placeholder moved (size-capped recenter)', async () => {
     vi.stubGlobal('ResizeObserver', MockResizeObserver)
     stubRect(333, 130, 1077, 605)
