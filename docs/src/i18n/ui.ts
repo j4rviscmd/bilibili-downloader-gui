@@ -235,7 +235,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         quality:
           "Choose from 360p to 4K quality. Pick the best quality for your device and internet speed.\nMaximum quality depends on your Bilibili membership level.",
         subtitle:
-          "Download subtitles in up to 15 languages. Choose soft subtitles as separate files or hard-burn them into the video. AI-generated subtitles are also supported.",
+          "Download subtitles in up to 15 languages. Choose soft subtitles as separate files or hard-burn them into the video. AI-generated subtitles are also supported. Danmaku (bullet comments) can also be burned into the saved video.",
         cdn: "Automatically selects the fastest server for you, with automatic retry on network errors. No more waiting on slow downloads.",
         batch:
           "Download a whole series or collection at once — paste the link, pick the videos or parts you want, and add them in one go.",
@@ -388,7 +388,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         quality:
           "360pから4Kまで選べる画質。端末やインターネット速度に合わせて最適な画質を選べます。\n利用可能な最高画質はBilibiliの会員ランクによって異なります。",
         subtitle:
-          "最大15言語の字幕をダウンロード。字幕別ファイル(soft)または動画埋め込み(hard)を選択可能。AI生成字幕にも対応。",
+          "最大15言語の字幕をダウンロード。字幕別ファイル(soft)または動画埋め込み(hard)を選択可能。AI生成字幕にも対応。保存する動画に弾幕を焼き付けることもできます。",
         cdn: "最も高速なサーバーを自動で選択。ネットワークエラー時は自動でリトライします。遅いダウンロードで待たされるストレスから解放されます。",
         batch:
           "シリーズやコレクションをまとめてダウンロード。リンクを貼るだけで、欲しい動画やパートを選んで一括追加できます。",
@@ -538,7 +538,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         quality:
           "从360p到4K画质任您选择。根据您的设备和网络速度选择最佳画质。\n最高可用画质取决于您的Bilibili会员等级。",
         subtitle:
-          "支持最多15种语言的字幕下载。可选择软字幕（独立文件）或硬字幕（嵌入视频）。也支持AI生成字幕。",
+          "支持最多15种语言的字幕下载。可选择软字幕（独立文件）或硬字幕（嵌入视频）。也支持AI生成字幕。还可以将弹幕烧录进保存的视频。",
         cdn: "自动选择最快的下载服务器，网络错误时自动重试。告别漫长的等待。",
         batch:
           "系列或合集一次全部下载。粘贴链接，勾选想要的视频或分P，一次性加入下载队列。",
@@ -688,7 +688,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         quality:
           "360p부터 4K까지 선택 가능. 기기와 인터넷 속도에 맞는 최적의 화질을 선택하세요.\n이용 가능한 최고 화질은 Bilibili 회원 등급에 따라 다릅니다.",
         subtitle:
-          "최대 15개 언어 자막을 다운로드하세요. 소프트 자막(별도 파일) 또는 하드 자막(비디오 내장) 선택 가능. AI 생성 자막도 지원합니다.",
+          "최대 15개 언어 자막을 다운로드하세요. 소프트 자막(별도 파일) 또는 하드 자막(비디오 내장) 선택 가능. AI 생성 자막도 지원합니다. 저장되는 영상에 탄막을 새기는 것도 지원합니다.",
         cdn: "가장 빠른 서버를 자동으로 선택하며, 네트워크 오류 시 자동으로 재시도합니다. 느린 다운로드로 기다릴 필요가 없습니다.",
         batch:
           "시리즈나 모음을 한 번에 다운로드. 링크를 붙여넣고 원하는 영상이나 파트만 골라 일괄 추가하세요.",
@@ -842,7 +842,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         quality:
           "Elige entre calidad de 360p a 4K. Selecciona la mejor calidad para tu dispositivo y velocidad de internet.\nLa calidad máxima disponible depende de tu nivel de membresía en Bilibili.",
         subtitle:
-          "Descarga subtítulos en hasta 15 idiomas. Elige entre subtítulos suaves (archivos separados) o duros (incrustados en el video). También se admiten subtítulos generados por IA.",
+          "Descarga subtítulos en hasta 15 idiomas. Elige entre subtítulos suaves (archivos separados) o duros (incrustados en el video). También se admiten subtítulos generados por IA. El danmaku (comentarios flotantes) también puede incrustarse en el video guardado.",
         cdn: "Selecciona automáticamente el servidor más rápido para ti, con reintento automático ante errores de red. Olvídate de las descargas lentas.",
         batch:
           "Descarga una serie o colección entera de una vez: pega el enlace, elige los vídeos o las partes que quieras y añádelos todos juntos.",
@@ -996,7 +996,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
         quality:
           "Choisissez parmi des qualités de 360p à 4K. Sélectionnez la meilleure qualité pour votre appareil et votre connexion.\nLa qualité maximale disponible dépend de votre niveau d'abonnement Bilibili.",
         subtitle:
-          "Téléchargez des sous-titres dans jusqu'à 15 langues. Choisissez entre sous-titres soft (fichiers séparés) ou hard (incrustés dans la vidéo). Les sous-titres générés par IA sont également pris en charge.",
+          "Téléchargez des sous-titres dans jusqu'à 15 langues. Choisissez entre sous-titres soft (fichiers séparés) ou hard (incrustés dans la vidéo). Les sous-titres générés par IA sont également pris en charge. Le danmaku (commentaires flottants) peut également être incrusté dans la vidéo enregistrée.",
         cdn: "Sélectionne automatiquement le serveur le plus rapide pour vous, avec réessai automatique en cas d'erreurs réseau. Finis les téléchargements lents.",
         batch:
           "Téléchargez une série ou une collection entière en une fois : collez le lien, choisissez les vidéos ou les parties voulues et ajoutez-les toutes ensemble.",
