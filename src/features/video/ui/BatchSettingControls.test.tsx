@@ -74,6 +74,20 @@ describe('BatchSettingControls', () => {
     expect(onChange).toHaveBeenCalledWith(false)
   })
 
+  it('DanmakuTargetSelect ignores Ctrl+Enter so the download shortcut wins', async () => {
+    renderWithProviders(
+      <DanmakuTargetSelect value={null} fallback={false} onChange={vi.fn()} />,
+    )
+    const trigger = screen.getByTestId('batch-danmaku-trigger')
+
+    fireEvent.keyDown(trigger, { key: 'Enter', ctrlKey: true })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(trigger).toHaveAttribute('data-state', 'closed')
+
+    fireEvent.keyDown(trigger, { key: 'Enter' })
+    expect(await screen.findByRole('menu')).toBeInTheDocument()
+  })
+
   it('DanmakuTargetSelect mirrors the settings default without a pick', () => {
     const onChange = vi.fn()
     const { rerender } = renderWithProviders(

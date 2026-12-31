@@ -262,6 +262,45 @@ describe('local real app: virtualized parts list', () => {
     ).to.be.false
   })
 
+  it('keeps a batch dropdown closed when Ctrl+Enter queues the selection', async () => {
+    await loadRealVideo(LARGE_VIDEO_URL)
+    await waitForPart(0)
+
+    const trigger = await browser.$('[data-testid="batch-quality-trigger"]')
+    await trigger.waitForDisplayed({ timeout: 10_000 })
+    await browser.execute(() => {
+      ;(
+        document.querySelector(
+          '[data-testid="batch-quality-trigger"]',
+        ) as HTMLElement | null
+      )?.focus()
+    })
+    expect(
+      await browser.execute(
+        () => document.activeElement?.getAttribute('data-testid') ?? null,
+      ),
+      'trigger received focus',
+    ).to.equal('batch-quality-trigger')
+    await browser.keys(['Control', 'Enter'])
+
+    const dialog = await browser.$(S.BATCH_CONFIRM)
+    await dialog.waitForExist({ timeout: 10_000 })
+    expect(
+      await (await browser.$('[role="menu"]')).isExisting(),
+      'dropdown opened on Ctrl+Enter',
+    ).to.be.false
+    expect(
+      await trigger.getAttribute('data-state'),
+      'dropdown stays closed under the download shortcut',
+    ).to.equal('closed')
+
+    await (await browser.$(S.BATCH_CONFIRM_CANCEL)).click()
+    await browser.waitUntil(async () => !(await dialog.isExisting()), {
+      timeout: 10_000,
+      timeoutMsg: 'confirmation dialog never closed',
+    })
+  })
+
   it('keeps the dock on the sidebar toggle line with a one-line CTA', async () => {
     await loadRealVideo(MULTIPART_VIDEO_URL)
     await waitForPart(0)
