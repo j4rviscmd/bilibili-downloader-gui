@@ -19,8 +19,8 @@
     "webdriverio": "^10.2.0"
   },
   "overrides": {
+    "glob": "^15.0.14",
     "mocha": {
-      "glob": "^15.0.0",
       "minimatch": "^11.0.8"
     },
     "readdir-glob": {
