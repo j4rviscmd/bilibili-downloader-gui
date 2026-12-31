@@ -177,6 +177,19 @@ Wait for the goal state, not for a means:
 - Always pass a `timeoutMsg` that names the condition and the selector.
   Timeouts are a safety net: if a longer timeout would fix it, the
   condition is wrong.
+- Keyboard chords: WebKit's WebDriver drops the modifier from
+  `browser.keys(['Control', 'Enter'])` (the keydown arrives with
+  `ctrlKey: false`), so a `ctrlKey`-dependent shortcut never fires and a
+  focused Radix trigger opens on the plain Enter. Dispatch a synthetic
+  `KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true,
+cancelable: true })` on the focused element or window, as
+  `playlist.local.e2e.ts` (`pressDownloadChord`) and `parts-list.local.e2e.ts`
+  do.
+- Playlist selection survives reopening the same playlist: the first load
+  selects every video by default, but after a test clears it, reopening
+  the same collection keeps it empty. Do not assert
+  `waitForBar(total, total)` after re-opening the same collection; navigate
+  away first or set the selection state the test needs.
 
 ## Real data and the API
 

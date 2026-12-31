@@ -281,7 +281,20 @@ describe('local real app: virtualized parts list', () => {
       ),
       'trigger received focus',
     ).to.equal('batch-quality-trigger')
-    await browser.keys(['Control', 'Enter'])
+    // Why: WebKit WebDriver drops the Ctrl modifier from browser.keys, so the
+    // chord must be dispatched synthetically (.claude/skills/local-e2e/SKILL.md)
+    await browser.execute(() => {
+      const el = document.activeElement
+      if (!(el instanceof HTMLElement)) return
+      el.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+    })
 
     const dialog = await browser.$(S.BATCH_CONFIRM)
     await dialog.waitForExist({ timeout: 10_000 })

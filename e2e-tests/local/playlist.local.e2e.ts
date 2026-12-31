@@ -1189,7 +1189,6 @@ describe('local real API: playlist screen', () => {
       COLLECTION_SMALL.url,
       rowBadge(COLLECTION_SMALL.firstBvid, true),
     )
-    await waitForBar(COLLECTION_SMALL.total, COLLECTION_SMALL.total)
     await clearPlaylistSelection()
     await clickRowCheckbox(COLLECTION_SMALL.firstBvid)
     await waitForBar(1, 1)
