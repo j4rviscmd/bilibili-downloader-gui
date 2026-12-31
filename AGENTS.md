@@ -175,9 +175,9 @@ of marketing assets.
 
 - **CI** (`.github/workflows/ci.yml`) runs on Ubuntu and is aggregated
 into the **required** `ci-status` status check. The `coverage` job
-(nightly cargo-llvm-cov) IS part of ci-status: its
-`--fail-under-lines` ratchet fails the PR on a coverage regression
-(only the codecov upload inside is report-only).
+(nightly cargo-llvm-cov, runs when `src-tauri/` changed) IS part of
+ci-status: its `--fail-under-lines` ratchet fails the PR on a coverage
+regression (only the codecov upload inside is report-only).
 <!-- Why: pull_request-only trigger because post-merge push runs cost
      ~60min of runner time per merge and never caught a failure the PR
      run had missed (user decision 2026-09-11) — merged commits on main
@@ -208,11 +208,26 @@ into the **required** `ci-status` status check. The `coverage` job
   JavaScript/TypeScript, Actions, and Rust (build-mode: none) for
   vulnerability patterns. Advanced setup because default setup does
   not support Rust. Its checks are **required** in the main branch
-  ruleset: the three `Analyze (...)` matrix checks fail on analysis/
+  ruleset: the three `Analyze (...)` checks fail on analysis/
   configuration errors, and the `CodeQL` code-scanning-results check
   fails on alerts of severity error/critical/high (GitHub default;
   lower-severity alerts are triaged in the Security tab — alert
   history so far is warning-level only).
+- **Path-gated jobs**: ci.yml, codeql.yml and e2e.yml classify the PR's
+  changed paths in a `changes` job (`.github/actions/changed-paths`) and
+  skip unrelated heavy jobs with a job-level `if:`. Rust jobs (ci.yml:
+  Rust Test / Rust Clippy / Rust Format / Coverage) and CodeQL
+  `Analyze (rust)` run only when `src-tauri/` changed. Frontend jobs
+  (Lint / Frontend Build / Test), CodeQL `Analyze (javascript-typescript)`
+  and E2E run only when something outside `docs/`, `.github/` and `*.md`
+  changed. Format, Docs Format, gitleaks, `PR Title` and CodeQL
+  `Analyze (actions)` always run. A workflow-level `paths:` filter is
+  deliberately not used: a skipped workflow leaves its required checks
+  pending and blocks merging, while a skipped job reports success
+  (GitHub docs, "Handling skipped but required checks"). When the
+  `changes` job fails, the required checks fail instead of skipping.
+  A change to a workflow file itself or to `.github/actions/changed-paths`
+  forces every group on for that workflow.
 - **Socket Security** (GitHub App — no workflow files) scans dependency
   manifest changes on PRs for supply-chain attacks (known malware,
   typosquats, obfuscated code) across npm and Cargo. Analyzes package
@@ -232,7 +247,9 @@ into the **required** `ci-status` status check. The `coverage` job
   **required**; it also re-runs on `edited`, so a title fix alone
   clears it.
 - **E2E Tests** (`.github/workflows/e2e.yml`) run in a macOS +
-  Windows matrix and are **NOT a required** status check.
+  Windows matrix and are **NOT a required** status check. They run
+  only when the PR changes files outside `docs/`, `.github/` and `*.md`
+  (see Path-gated jobs).
 - When monitoring CI (e.g. during `worktree-finish`), do **not** wait
   for the E2E workflow to finish — all required checks passing
   (`ci-status`, `Secret Scan`, `PR Title`, CodeQL `Analyze (...)` +

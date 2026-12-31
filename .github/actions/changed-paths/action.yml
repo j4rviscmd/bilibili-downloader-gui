@@ -1,0 +1,33 @@
+name: Changed paths
+description: Classify the changed paths of a pull request into path groups
+inputs:
+  workflow:
+    description: Path of the calling workflow; a change to it forces every group to true
+    required: true
+outputs:
+  rust:
+    description: '"true" when src-tauri/ changed'
+    value: ${{ steps.classify.outputs.rust }}
+  app:
+    description: '"true" when anything outside docs/, .github/ and *.md changed'
+    value: ${{ steps.classify.outputs.app }}
+runs:
+  using: composite
+  steps:
+    - id: classify
+      shell: bash
+      env:
+        WORKFLOW_FILE: ${{ inputs.workflow }}
+      run: |
+        script="$GITHUB_ACTION_PATH/classify.sh"
+        # Why --force for non-PR events: push/schedule/dispatch have no PR base
+        # to diff against, so every group must run (AGENTS.md, Path-gated jobs)
+        if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ]; then
+          # Why core.quotePath=false: git otherwise quotes and octal-escapes
+          # non-ASCII paths, defeating the prefix matching in classify.sh
+          # Why HEAD^1 HEAD: pull_request checkouts are merge commits with the
+          # PR base as the first parent (fetch-depth: 2 in the caller)
+          git -c core.quotePath=false diff --name-only HEAD^1 HEAD | bash "$script"
+        else
+          bash "$script" --force < /dev/null
+        fi
