@@ -425,6 +425,7 @@
     "stage_waiting": "等待中...",
     "stage_merging": "处理中...",
     "stage_subtitle": "字幕",
+    "stage_danmaku": "弹幕",
     "merging": "合并中...",
     "download_complete": "完成",
     "open_file": "打开文件",

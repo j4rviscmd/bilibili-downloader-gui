@@ -6,6 +6,7 @@
  * - the per-part danmaku checkbox driving a real download; the output
  *   file is a real MP4 and the part badge reports the resolved
  *   burn-in state
+ * - the danmaku stage column appearing on the running /downloads row
  * - the batch danmaku target reaching parts without an explicit pick
  * - the settings-level default seeding the per-part checkbox
  *
@@ -147,6 +148,16 @@ async function gotoDownloadsViaBar(): Promise<void> {
     },
     { timeout: 15_000, timeoutMsg: 'expected queue rows after bar click' },
   )
+}
+
+// Note: mirrors video.stage_danmaku in src/i18n/locales/*.json — update both
+// when a locale's label changes.
+async function danmakuStageLabel(): Promise<string> {
+  const lang = await browser.execute(() => document.documentElement.lang)
+  if (lang.startsWith('ja')) return '弾幕'
+  if (lang.startsWith('zh')) return '弹幕'
+  if (lang.startsWith('ko')) return '탄막'
+  return 'Danmaku'
 }
 
 async function waitForQueueIdle(): Promise<void> {
@@ -324,6 +335,15 @@ describe('local real API: danmaku burn-in', () => {
     await selectOnlyFirstPart()
     await clickDownloadDock()
     await gotoDownloadsViaBar()
+    await (
+      await browser.$(
+        `${S.QUEUE_PART_ROW} [aria-label="${await danmakuStageLabel()}"]`,
+      )
+    ).waitForExist({
+      timeout: 30_000,
+      timeoutMsg: 'danmaku stage column never appeared on the running row',
+    })
+    await saveScreenshot('local', '30b-danmaku-stage')
     await waitForQueueIdle()
 
     const fresh = listMp4s(downloadEnv?.outputDir as string).filter(

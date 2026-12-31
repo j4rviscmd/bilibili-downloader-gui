@@ -13,13 +13,35 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    if: github.head_ref != 'release-please--branches--main'
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.classify.outputs.app }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Why fetch-depth: 2: pull_request checks out a merge commit, so
+          # depth 2 is needed to keep HEAD^1 (the PR base) for the diff
+          fetch-depth: 2
+
+      - name: Classify changed paths
+        id: classify
+        uses: ./.github/actions/changed-paths
+        with:
+          workflow: .github/workflows/e2e.yml
+
   e2e:
     name: E2E Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     # Why skip: a release-please PR only bumps versions/CHANGELOG — the
     # code was already E2E-validated on the feature PRs, and the release
     # PR is merged before this expensive matrix could finish anyway
-    if: github.head_ref != 'release-please--branches--main'
+    needs: changes
+    if: github.head_ref != 'release-please--branches--main' && needs.changes.outputs.app == 'true'
     # Cold Windows runs (no Rust/tauri-webdriver cache yet) compile the full
     # Tauri dep tree + driver and download ~100MB ffmpeg; 45min keeps the
     # job alive past that so post-step caches save (cancellation skips them)

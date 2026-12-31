@@ -425,6 +425,7 @@
     "stage_waiting": "Waiting...",
     "stage_merging": "Processing...",
     "stage_subtitle": "Subtitles",
+    "stage_danmaku": "Danmaku",
     "merging": "Merging...",
     "download_complete": "Complete",
     "open_file": "Open File",
