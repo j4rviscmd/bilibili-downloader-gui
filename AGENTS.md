@@ -224,14 +224,21 @@ into the **required** `ci-status` status check. The `coverage` job
   real attack vector. Renovate is a ruleset bypass actor, but its
   automerge only merges green branches, so a failing Socket check
   stalls the bump for human review.
+- **PR Title** (`.github/workflows/pr-title.yml`) validates that the PR
+  title starts with a Conventional Commits type (`feat`, `fix`, `perf`,
+  `revert`, `docs`, `style`, `refactor`, `test`, `chore`, `ci`; scope
+  optional), because squash merges use the title as the commit message
+  and release-please keys on its type. Its `PR Title` check is
+  **required**; it also re-runs on `edited`, so a title fix alone
+  clears it.
 - **E2E Tests** (`.github/workflows/e2e.yml`) run in a macOS +
   Windows matrix and are **NOT a required** status check.
 - When monitoring CI (e.g. during `worktree-finish`), do **not** wait
   for the E2E workflow to finish — all required checks passing
-  (`ci-status`, `Secret Scan`, CodeQL `Analyze (...)` + `CodeQL`, and
-  `Socket Security: Pull Request Alerts`) is sufficient to treat CI
-  as green. Treat E2E as informational (screenshots are still useful
-  for visual review).
+  (`ci-status`, `Secret Scan`, `PR Title`, CodeQL `Analyze (...)` +
+  `CodeQL`, and `Socket Security: Pull Request Alerts`) is sufficient
+  to treat CI as green. Treat E2E as informational (screenshots are
+  still useful for visual review).
 - **stale** (`.github/workflows/stale.yml`) auto-closes inactive issues:
   after 60 days without activity an issue is marked `stale` with a
   warning comment; 14 more days without activity closes it as not
@@ -270,7 +277,7 @@ version — both are maintained by release-please, never edit by hand):
   tooling, docs) must use a non-triggering type (`chore:`, `style:`,
   `test:`, `docs:`, `refactor:`, `ci:`). PRs are squash-merged with
   the PR title as the commit message, so the title must carry the
-  type.
+  type (enforced by the required `PR Title` check).
 - The release PR's `synchronize` pushes (github-actions[bot]) DO
   create PR workflow runs, but those runs never instantiate jobs (they
   sit `action_required` or fail at the platform level with zero jobs),

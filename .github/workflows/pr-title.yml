@@ -1,0 +1,46 @@
+name: PR Title
+
+# Why: a separate workflow, not a job in ci.yml — the `edited` trigger
+# re-runs only this ~5-second check when just the title is fixed, while
+# adding `edited` to ci.yml would re-run the full ~60min CI on any
+# PR-body edit (and cancel-in-progress would cancel its running jobs).
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  title:
+    name: PR Title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Why: PRs are squash-merged with the title as the `main` commit
+      # message and release-please keys release detection on the commit
+      # type, so a mistyped title must be rejected before merge
+      # (AGENTS.md, Releases section).
+      - name: Check conventional commit prefix
+        # Why: the title is user input — hand it to the shell via env
+        # instead of ${{ }} interpolation inside run:, which would allow
+        # command injection.
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          # Why: exactly these 10 types — CONTRIBUTING.md's commit-type
+          # table (8) plus the release-triggering perf/revert from the
+          # Releases section in AGENTS.md.
+          # Why: the regex lives in a variable; inline patterns in bash
+          # `[[ =~ ]]` are a quoting pitfall.
+          # Note: no special case for release-please (`chore(main): release
+          # X.Y.Z`) or Renovate (`chore(deps): ...`) titles — both match.
+          re='^(feat|fix|perf|revert|docs|style|refactor|test|chore|ci)(\([^)]+\))?!?: [[:space:]]*[^[:space:]].*'
+          if [[ ! "$PR_TITLE" =~ $re ]]; then
+            # Why: workflow-command message bodies decode %XX sequences
+            # (same escaping as @actions/core), so % in the raw title is
+            # escaped before emission.
+            echo "::error::PR title must follow Conventional Commits, e.g. 'feat(video): change downloads' (the scope and breaking-change marker '!' are optional; <type> is one of feat, fix, perf, revert, docs, style, refactor, test, chore, ci — see CONTRIBUTING.md). Got: ${PR_TITLE//%/%25}"
+            exit 1
+          fi
