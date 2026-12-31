@@ -39,6 +39,7 @@ export { resetVideo, setVideo, videoSlice } from './model/videoSlice'
 export { HARD_DEFAULT_LANS_UI, QUALITY_AUTO } from './lib/batchSettings'
 export {
   AudioQualityTargetSelect,
+  DanmakuTargetSelect,
   OutputDirPicker,
   SubtitleTargetSelect,
   VideoQualityTargetSelect,

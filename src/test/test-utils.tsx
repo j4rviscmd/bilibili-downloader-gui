@@ -67,6 +67,7 @@ export function seedSession(
       page: p.partIndex,
       epId: null,
       subtitle: null,
+      danmaku: false,
     },
   }))
   store.dispatch(enqueueSession({ videoId, videoTitle: videoId, parts: specs }))

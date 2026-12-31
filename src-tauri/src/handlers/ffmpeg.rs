@@ -55,6 +55,19 @@ pub enum MergeMode {
     /// Subtitles are always visible and cannot be toggled off.
     /// Uses `libx264` with `fast` preset for encoding.
     HardSub(SubtitleMergeOptions),
+    Danmaku {
+        subtitles: Box<MergeMode>,
+        ass: PathBuf,
+    },
+}
+
+impl MergeMode {
+    pub fn base(&self) -> &MergeMode {
+        match self {
+            MergeMode::Danmaku { subtitles, .. } => subtitles.base(),
+            mode => mode,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -733,6 +746,40 @@ impl AudioCodec {
     }
 }
 
+fn split_danmaku(mode: &MergeMode) -> Result<(Option<String>, &MergeMode), String> {
+    match mode {
+        MergeMode::Danmaku { subtitles, ass } => {
+            Ok((Some(subtitles_filter(ass)?), subtitles.base()))
+        }
+        mode => Ok((None, mode)),
+    }
+}
+
+fn subtitles_filter(path: &Path) -> Result<String, String> {
+    let escaped = path
+        .to_str()
+        .ok_or_else(|| "Invalid path".to_string())?
+        .replace('\\', "\\\\")
+        .replace(':', "\\:")
+        .replace('\'', "'\\''");
+    Ok(format!("subtitles='{escaped}'"))
+}
+
+fn video_filter_args(filter: String, audio: Option<&str>) -> Vec<String> {
+    let mut args = vec![
+        "-vf".to_string(),
+        filter,
+        "-c:v".to_string(),
+        "libx264".to_string(),
+        "-preset".to_string(),
+        "fast".to_string(),
+    ];
+    if let Some(audio) = audio {
+        args.extend(["-c:a".to_string(), audio.to_string()]);
+    }
+    args
+}
+
 /// Builds ffmpeg merge arguments for the given subtitle mode and audio codec.
 ///
 /// The audio codec is parameterized so a single builder serves both the
@@ -762,6 +809,7 @@ fn build_merge_args(
         return build_video_only_args(video_path, output_path, subtitle_mode, tags);
     };
     let audio = audio_codec.as_str();
+    let (danmaku_filter, subtitle_mode) = split_danmaku(subtitle_mode)?;
 
     let mut args: Vec<String> = vec![
         "-i".to_string(),
@@ -774,10 +822,13 @@ fn build_merge_args(
     let mut always_map = false;
 
     let codecs: Vec<String> = match subtitle_mode {
-        MergeMode::None => ["-c:v", "copy", "-c:a", audio]
-            .iter()
-            .map(|s| s.to_string())
-            .collect(),
+        MergeMode::None => match danmaku_filter {
+            Some(filter) => video_filter_args(filter, Some(audio)),
+            None => ["-c:v", "copy", "-c:a", audio]
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+        },
         MergeMode::SoftSub(subtitles) => {
             always_map = true;
             for (i, sub) in subtitles.iter().enumerate() {
@@ -792,32 +843,27 @@ fn build_merge_args(
                 stream_meta.push(format!("title={}", sub.title));
             }
 
-            ["-c:v", "copy", "-c:a", audio, "-c:s", "mov_text"]
-                .iter()
-                .map(|s| s.to_string())
-                .collect()
+            match danmaku_filter {
+                Some(filter) => {
+                    let mut codecs = video_filter_args(filter, Some(audio));
+                    codecs.extend(["-c:s".to_string(), "mov_text".to_string()]);
+                    codecs
+                }
+                None => ["-c:v", "copy", "-c:a", audio, "-c:s", "mov_text"]
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
+            }
         }
         MergeMode::HardSub(subtitle) => {
-            let sub_str = subtitle.path.to_str().ok_or_else(to_str_err)?;
-
-            let escaped_sub = sub_str
-                .replace('\\', "\\\\")
-                .replace(':', "\\:")
-                .replace('\'', "'\\''");
-
-            let filter = format!("subtitles='{}'", escaped_sub);
-
-            vec![
-                "-vf".to_string(),
-                filter,
-                "-c:v".to_string(),
-                "libx264".to_string(),
-                "-preset".to_string(),
-                "fast".to_string(),
-                "-c:a".to_string(),
-                audio.to_string(),
-            ]
+            let hard = subtitles_filter(&subtitle.path)?;
+            let filter = match danmaku_filter {
+                Some(danmaku) => format!("{danmaku},{hard}"),
+                None => hard,
+            };
+            video_filter_args(filter, Some(audio))
         }
+        MergeMode::Danmaku { .. } => unreachable!("danmaku wrappers are unwrapped above"),
     };
 
     attach_tags(
@@ -848,9 +894,13 @@ fn build_video_only_args(
     let mut maps = vec!["0:v".to_string()];
     let mut stream_meta = Vec::new();
     let mut always_map = false;
+    let (danmaku_filter, subtitle_mode) = split_danmaku(subtitle_mode)?;
 
     let codecs: Vec<String> = match subtitle_mode {
-        MergeMode::None => ["-c:v", "copy"].iter().map(|s| s.to_string()).collect(),
+        MergeMode::None => match danmaku_filter {
+            Some(filter) => video_filter_args(filter, None),
+            None => ["-c:v", "copy"].iter().map(|s| s.to_string()).collect(),
+        },
         MergeMode::SoftSub(subtitles) => {
             always_map = true;
             for (i, sub) in subtitles.iter().enumerate() {
@@ -866,30 +916,27 @@ fn build_video_only_args(
                 stream_meta.push(format!("title={}", sub.title));
             }
 
-            ["-c:v", "copy", "-c:s", "mov_text"]
-                .iter()
-                .map(|s| s.to_string())
-                .collect()
+            match danmaku_filter {
+                Some(filter) => {
+                    let mut codecs = video_filter_args(filter, None);
+                    codecs.extend(["-c:s".to_string(), "mov_text".to_string()]);
+                    codecs
+                }
+                None => ["-c:v", "copy", "-c:s", "mov_text"]
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
+            }
         }
         MergeMode::HardSub(subtitle) => {
-            let sub_str = subtitle.path.to_str().ok_or_else(to_str_err)?;
-
-            let escaped_sub = sub_str
-                .replace('\\', "\\\\")
-                .replace(':', "\\:")
-                .replace('\'', "'\\''");
-
-            let filter = format!("subtitles='{}'", escaped_sub);
-
-            vec![
-                "-vf".to_string(),
-                filter,
-                "-c:v".to_string(),
-                "libx264".to_string(),
-                "-preset".to_string(),
-                "fast".to_string(),
-            ]
+            let hard = subtitles_filter(&subtitle.path)?;
+            let filter = match danmaku_filter {
+                Some(danmaku) => format!("{danmaku},{hard}"),
+                None => hard,
+            };
+            video_filter_args(filter, None)
         }
+        MergeMode::Danmaku { .. } => unreachable!("danmaku wrappers are unwrapped above"),
     };
 
     attach_tags(
@@ -2620,5 +2667,162 @@ mod tests {
 
         let log = std::fs::read_to_string(&args_log).unwrap();
         assert_eq!(log.matches("title=T").count(), 2);
+    }
+
+    fn danmaku_mode(base: MergeMode) -> MergeMode {
+        MergeMode::Danmaku {
+            subtitles: Box::new(base),
+            ass: std::path::PathBuf::from("dm.ass"),
+        }
+    }
+
+    #[test]
+    fn danmaku_with_none_base_reencodes_video() {
+        let args = build_merge_args(
+            "v.m4s",
+            Some("a.m4s"),
+            "out.mp4",
+            &danmaku_mode(MergeMode::None),
+            AudioCodec::Copy,
+            None,
+        )
+        .unwrap();
+        let vf = args.iter().position(|a| a == "-vf").unwrap();
+        assert_eq!(args[vf + 1], "subtitles='dm.ass'");
+        assert!(args.contains(&"libx264".to_string()) && args.contains(&"fast".to_string()));
+        assert_audio_codec_pair(&args, "copy");
+    }
+
+    #[test]
+    fn danmaku_with_softsub_keeps_tracks_and_reencodes_video() {
+        let sub = SubtitleMergeOptions {
+            path: "subtitle1.srt".into(),
+            language: "eng".into(),
+            title: "English".into(),
+        };
+        let args = build_merge_args(
+            "v.m4s",
+            Some("a.m4s"),
+            "out.mp4",
+            &danmaku_mode(MergeMode::SoftSub(vec![sub])),
+            AudioCodec::Copy,
+            None,
+        )
+        .unwrap();
+        assert!(args.contains(&"subtitles='dm.ass'".to_string()));
+        assert!(args
+            .windows(2)
+            .any(|w| w[0] == "-i" && w[1] == "subtitle1.srt"));
+        assert!(args.contains(&"mov_text".to_string()) && args.contains(&"libx264".to_string()));
+        assert!(args.contains(&"2:0".to_string()));
+    }
+
+    #[test]
+    fn danmaku_with_hardsub_chains_filters_danmaku_first() {
+        let sub = SubtitleMergeOptions {
+            path: "sub.srt".into(),
+            language: "chi".into(),
+            title: "中文".into(),
+        };
+        let args = build_merge_args(
+            "v.m4s",
+            Some("a.m4s"),
+            "out.mp4",
+            &danmaku_mode(MergeMode::HardSub(sub)),
+            AudioCodec::Aac,
+            None,
+        )
+        .unwrap();
+        assert!(args.contains(&"subtitles='dm.ass',subtitles='sub.srt'".to_string()));
+        assert_audio_codec_pair(&args, "aac");
+    }
+
+    #[test]
+    fn danmaku_video_only_merges_reencode_video() {
+        let args = build_merge_args(
+            "v.m4s",
+            None,
+            "out.mp4",
+            &danmaku_mode(MergeMode::None),
+            AudioCodec::Copy,
+            None,
+        )
+        .unwrap();
+        assert!(
+            args.contains(&"subtitles='dm.ass'".to_string())
+                && args.contains(&"libx264".to_string())
+        );
+        assert!(!args.contains(&"-c:a".to_string()));
+    }
+
+    #[test]
+    fn base_unwraps_danmaku() {
+        assert_eq!(danmaku_mode(MergeMode::None).base(), &MergeMode::None);
+        assert_eq!(MergeMode::None.base(), &MergeMode::None);
+    }
+
+    #[test]
+    fn danmaku_video_only_softsub_keeps_tracks_and_reencodes_video() {
+        let sub = SubtitleMergeOptions {
+            path: "subtitle1.srt".into(),
+            language: "eng".into(),
+            title: "English".into(),
+        };
+        let args = build_merge_args(
+            "v.m4s",
+            None,
+            "out.mp4",
+            &danmaku_mode(MergeMode::SoftSub(vec![sub])),
+            AudioCodec::Copy,
+            None,
+        )
+        .unwrap();
+        assert!(args.contains(&"subtitles='dm.ass'".to_string()));
+        assert!(args
+            .windows(2)
+            .any(|w| w[0] == "-i" && w[1] == "subtitle1.srt"));
+        assert!(args.contains(&"mov_text".to_string()) && args.contains(&"libx264".to_string()));
+        assert!(!args.contains(&"-c:a".to_string()));
+    }
+
+    #[test]
+    fn danmaku_video_only_hardsub_chains_filters() {
+        let sub = SubtitleMergeOptions {
+            path: "sub.srt".into(),
+            language: "chi".into(),
+            title: "中文".into(),
+        };
+        let args = build_merge_args(
+            "v.m4s",
+            None,
+            "out.mp4",
+            &danmaku_mode(MergeMode::HardSub(sub)),
+            AudioCodec::Copy,
+            None,
+        )
+        .unwrap();
+        assert!(args.contains(&"subtitles='dm.ass',subtitles='sub.srt'".to_string()));
+        assert!(!args.contains(&"-c:a".to_string()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn danmaku_with_non_utf8_ass_path_errors() {
+        use std::ffi::OsString;
+        use std::os::unix::ffi::OsStringExt;
+        let mode = MergeMode::Danmaku {
+            subtitles: Box::new(MergeMode::None),
+            ass: std::path::PathBuf::from(OsString::from_vec(vec![b'd', 0x80, b'.'])),
+        };
+        let err = build_merge_args(
+            "v.m4s",
+            Some("a.m4s"),
+            "out.mp4",
+            &mode,
+            AudioCodec::Copy,
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(err, "Invalid path");
     }
 }

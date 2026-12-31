@@ -20,7 +20,7 @@ export const resolveQueueTarget: PartResolver = async (target) => {
   // List pages without batch controls (#1064) mirror a plain search-page
   // download — auto qualities and the settings' default subtitle mode — while
   // playlist targets carry their batch settings on the target (#1065).
-  const { defaultSubtitleMode, defaultSubtitleHardLans } =
+  const { defaultSubtitleMode, defaultSubtitleHardLans, defaultDanmaku } =
     store.getState().settings
   const settings = target.settings
   const resolvePart = (
@@ -35,6 +35,7 @@ export const resolveQueueTarget: PartResolver = async (target) => {
           defaultSubtitleMode,
           defaultSubtitleHardLans,
         ),
+        defaultDanmaku: defaultDanmaku ?? false,
       }),
       index + 1,
       {
@@ -45,6 +46,7 @@ export const resolveQueueTarget: PartResolver = async (target) => {
           videoQuality: settings?.videoQuality ?? null,
           audioQuality: settings?.audioQuality ?? null,
           subtitle: settings?.subtitle ?? null,
+          danmaku: settings?.danmaku ?? null,
         },
         outputDir: settings?.outputDir ?? null,
       },

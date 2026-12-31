@@ -74,6 +74,7 @@ function payload(cid: number): DownloadPartPayload {
     page: cid,
     epId: null,
     subtitle: null,
+    danmaku: false,
   }
 }
 
@@ -152,6 +153,7 @@ async function enqueueWholeVideo() {
         videoQuality: null,
         audioQuality: null,
         subtitle: null,
+        danmaku: null,
         outputDir: null,
         outputSubdir: null,
       },

@@ -50,7 +50,12 @@ export const defaultSubtitleConfig: SubtitleConfig = {
 const initialState: Input = {
   url: '',
   partInputs: [],
-  batchSettings: { videoQuality: null, audioQuality: null, subtitle: null },
+  batchSettings: {
+    videoQuality: null,
+    audioQuality: null,
+    subtitle: null,
+    danmaku: null,
+  },
   pendingDownload: null,
   outputDirOverride: null,
 }
@@ -115,12 +120,14 @@ export const inputSlice = createSlice({
           selected: boolean
           duration: number
           subtitle?: SubtitleConfig
+          danmaku?: boolean
         }[]
       >,
     ) => {
       state.partInputs = action.payload.map((p) => ({
         ...p,
         subtitle: p.subtitle ?? defaultSubtitleConfig,
+        danmaku: p.danmaku ?? false,
       }))
       // Video refetch boundary: batch targets belong to the previous
       // video and must not leak into the new one.
@@ -128,6 +135,7 @@ export const inputSlice = createSlice({
         videoQuality: null,
         audioQuality: null,
         subtitle: null,
+        danmaku: null,
       }
     },
     /**
@@ -180,6 +188,7 @@ export const inputSlice = createSlice({
         videoQuality?: string | null
         audioQuality?: string | null
         subtitle?: SubtitleConfig | null
+        danmaku?: boolean | null
       }>,
     ) => {
       const b = state.batchSettings
@@ -187,6 +196,7 @@ export const inputSlice = createSlice({
       if (p.videoQuality !== undefined) b.videoQuality = p.videoQuality
       if (p.audioQuality !== undefined) b.audioQuality = p.audioQuality
       if (p.subtitle !== undefined) b.subtitle = p.subtitle
+      if (p.danmaku !== undefined) b.danmaku = p.danmaku
     },
     /**
      * Updates the selection state of a specific part.
@@ -242,6 +252,7 @@ export const inputSlice = createSlice({
         videoQuality: null,
         audioQuality: null,
         subtitle: null,
+        danmaku: null,
       }
       state.outputDirOverride = null
     },
@@ -287,6 +298,21 @@ export const inputSlice = createSlice({
       if (target) {
         target.subtitle = config
         if (explicit !== undefined) target.subtitleExplicit = explicit
+      }
+    },
+    updateDanmakuConfig: (
+      state,
+      action: PayloadAction<{
+        index: number
+        value: boolean
+        explicit?: boolean
+      }>,
+    ) => {
+      const { index, value, explicit } = action.payload
+      const target = state.partInputs[index]
+      if (target) {
+        target.danmaku = value
+        if (explicit !== undefined) target.danmakuExplicit = explicit
       }
     },
     /**
@@ -443,6 +469,7 @@ export const inputSlice = createSlice({
         page: number
         subtitleMode: 'off' | 'soft' | 'hard'
         subtitleLanguageLabels: string[]
+        danmakuBurnedIn: boolean
       }>,
     ) => {
       const { page, ...subtitle } = action.payload
@@ -501,6 +528,7 @@ export const {
   setResolvedSubtitle,
   setSubtitlesLoading,
   setUrl,
+  updateDanmakuConfig,
   updatePartInputByIndex,
   updatePartSelected,
   updateSubtitleConfig,

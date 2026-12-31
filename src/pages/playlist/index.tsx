@@ -295,6 +295,7 @@ export function PlaylistContent() {
               playlistTitle={playlist.title}
               baseDir={settings.dlOutputPath ?? ''}
               fallbackMode={settings.defaultSubtitleMode ?? 'off'}
+              fallbackDanmaku={settings.defaultDanmaku ?? false}
               hardDefaultLans={
                 settings.defaultSubtitleHardLans?.length
                   ? settings.defaultSubtitleHardLans

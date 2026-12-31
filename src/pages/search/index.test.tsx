@@ -113,7 +113,12 @@ const initialInput = {
   url: '',
   partInputs: [],
   pendingDownload: null,
-  batchSettings: { videoQuality: null, audioQuality: null, subtitle: null },
+  batchSettings: {
+    videoQuality: null,
+    audioQuality: null,
+    subtitle: null,
+    danmaku: null,
+  },
 }
 
 /** Part count that exceeds one former page (10) in list-level tests. */

@@ -223,6 +223,12 @@ pub struct Settings {
         skip_serializing_if = "Option::is_none"
     )]
     pub default_subtitle_hard_lans: Option<Vec<String>>,
+    #[serde(
+        rename = "defaultDanmaku",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub default_danmaku: Option<bool>,
     /// Whether to show download progress on the taskbar. Defaults to true.
     #[serde(
         rename = "showTaskbarProgress",
@@ -851,6 +857,24 @@ mod tests {
         );
         let json = serde_json::to_value(&with_lans).unwrap();
         assert_eq!(json["defaultSubtitleHardLans"][0], "ja");
+    }
+
+    #[test]
+    fn test_default_danmaku_defaults_and_roundtrip() {
+        let legacy: Settings =
+            serde_json::from_str(r#"{"dlOutputPath": "/tmp/a", "language": "en"}"#).unwrap();
+        assert_eq!(legacy.default_danmaku, None);
+        assert!(serde_json::to_value(&legacy)
+            .unwrap()
+            .get("defaultDanmaku")
+            .is_none());
+
+        let on: Settings = serde_json::from_str(
+            r#"{"dlOutputPath": "/tmp/a", "language": "en", "defaultDanmaku": true}"#,
+        )
+        .unwrap();
+        assert_eq!(on.default_danmaku, Some(true));
+        assert_eq!(serde_json::to_value(&on).unwrap()["defaultDanmaku"], true);
     }
 
     // ---- max_concurrent_downloads (serde only; FE enforces) ----

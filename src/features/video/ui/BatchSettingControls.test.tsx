@@ -7,6 +7,7 @@ import { act, useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  DanmakuTargetSelect,
   OutputDirPicker,
   SubtitleTargetSelect,
   VideoQualityTargetSelect,
@@ -51,6 +52,43 @@ describe('BatchSettingControls', () => {
     expect(menuItem(menu, '360p')).not.toHaveAttribute('aria-disabled')
     await user.click(within(menu).getByText('360p'))
     expect(onSelect).toHaveBeenCalledWith(16)
+  })
+
+  it('DanmakuTargetSelect picks the batch danmaku target', async () => {
+    const onChange = vi.fn()
+    const { user } = renderWithProviders(
+      <DanmakuTargetSelect value={null} fallback={false} onChange={onChange} />,
+    )
+
+    const trigger = screen.getByRole('button', { name: 'video.danmaku' })
+    expect(trigger).toHaveAttribute('data-value', 'off')
+    expect(trigger).toHaveTextContent('video.danmaku_batch_off')
+    await user.click(trigger)
+    const menu = await screen.findByRole('menu')
+    await user.click(menuItem(menu, 'video.danmaku_batch_on'))
+    expect(onChange).toHaveBeenCalledWith(true)
+
+    await user.click(trigger)
+    const menu2 = await screen.findByRole('menu')
+    await user.click(menuItem(menu2, 'video.danmaku_batch_off'))
+    expect(onChange).toHaveBeenCalledWith(false)
+  })
+
+  it('DanmakuTargetSelect mirrors the settings default without a pick', () => {
+    const onChange = vi.fn()
+    const { rerender } = renderWithProviders(
+      <DanmakuTargetSelect value={null} fallback onChange={onChange} />,
+    )
+    const trigger = screen.getByTestId('batch-danmaku-trigger')
+    expect(trigger).toHaveAttribute('data-value', 'on')
+    expect(trigger).toHaveTextContent('video.danmaku_batch_on')
+    expect(screen.queryByTestId('batch-danmaku-default')).toBeNull()
+
+    rerender(<DanmakuTargetSelect value={false} fallback onChange={onChange} />)
+    expect(screen.getByTestId('batch-danmaku-trigger')).toHaveAttribute(
+      'data-value',
+      'off',
+    )
   })
 
   it('VideoQualityTargetSelect opens VIP tiers for VIP accounts', async () => {

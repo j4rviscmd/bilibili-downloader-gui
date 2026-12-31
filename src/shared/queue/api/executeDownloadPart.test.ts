@@ -28,6 +28,7 @@ describe('executeDownloadPart', () => {
       epId: 42,
       outputSubdir: '合集·拾枝杂谈',
       subtitle: { mode: 'soft' as const, selectedLans: ['zh'], subtitles: [] },
+      danmaku: false,
     }
 
     const outputPath = await executeDownloadPart(payload, {
@@ -53,9 +54,35 @@ describe('executeDownloadPart', () => {
         outputDir: null,
         outputSubdir: '合集·拾枝杂谈',
         subtitle: payload.subtitle,
+        danmaku: payload.danmaku,
       },
     })
     expect(outputPath).toBe('/out/video.mp4')
+  })
+
+  it('forwards a true danmaku flag', async () => {
+    mockInvoke.mockResolvedValueOnce('/out/video.mp4')
+    await executeDownloadPart(
+      {
+        videoId: 'BV1test',
+        cid: 1,
+        filename: 'x',
+        quality: null,
+        audioQuality: null,
+        durationSeconds: 0,
+        thumbnailUrl: null,
+        rawTitle: null,
+        ownerName: null,
+        page: null,
+        epId: null,
+        subtitle: null,
+        danmaku: true,
+      },
+      { downloadId: 'd1', parentId: 'p1' },
+    )
+    expect(mockInvoke).toHaveBeenCalledWith('download_video', {
+      options: expect.objectContaining({ danmaku: true }),
+    })
   })
 
   it('propagates the raw rejection for the runner to classify', async () => {
@@ -73,6 +100,7 @@ describe('executeDownloadPart', () => {
           page: null,
           epId: null,
           subtitle: null,
+          danmaku: false,
         },
         { downloadId: 'd1', parentId: 'p1' },
       ),

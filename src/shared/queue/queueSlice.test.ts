@@ -55,6 +55,7 @@ function spec(partIndex: number, cid: number): EnqueuePartSpec {
       page: partIndex,
       epId: null,
       subtitle: null,
+      danmaku: false,
     },
   }
 }
@@ -119,6 +120,7 @@ const settings = {
   videoQuality: '64',
   audioQuality: null,
   subtitle: null,
+  danmaku: null,
   outputDir: null,
   outputSubdir: '合集',
 }
@@ -683,6 +685,7 @@ describe('expandQueueParts', () => {
       page,
       epId: null,
       subtitle: null,
+      danmaku: false,
       outputSubdir: '合集',
     },
   })

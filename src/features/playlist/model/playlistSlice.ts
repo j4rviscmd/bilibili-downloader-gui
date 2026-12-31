@@ -33,6 +33,7 @@ const initialState: PlaylistUiState = {
     videoQuality: null,
     audioQuality: null,
     subtitle: null,
+    danmaku: null,
     outputDir: null,
     outputSubdir: null,
   },

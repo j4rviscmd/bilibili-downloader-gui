@@ -78,6 +78,7 @@ export function VideoPreviewDialog({
   // call so an always-mounted dialog (entry starts null) does not fire a
   // pointless close command on every app start.
   const hadEntryRef = useRef(false)
+  const openedRef = useRef(false)
 
   // Open/retarget the overlay once the dialog layout settles. Double
   // rAF waits out the open transition so the rect matches what the user
@@ -88,6 +89,7 @@ export function VideoPreviewDialog({
       // mount-once effect below — this arm covers entry→null).
       if (hadEntryRef.current) {
         hadEntryRef.current = false
+        openedRef.current = false
         void closePreviewPlayer().catch(() => {})
       }
       return
@@ -110,6 +112,7 @@ export function VideoPreviewDialog({
           },
           entry.page ?? 1,
         )
+        openedRef.current = true
       } catch (e) {
         // Why this shape: invoke rejects with a plain string for backend
         // ERR::* codes and an Error elsewhere (same normalization as
@@ -146,6 +149,7 @@ export function VideoPreviewDialog({
     const schedule = () => {
       window.clearTimeout(timer)
       timer = window.setTimeout(() => {
+        if (!openedRef.current) return
         const r = el.getBoundingClientRect()
         void syncPreviewPlayer({
           x: r.x,

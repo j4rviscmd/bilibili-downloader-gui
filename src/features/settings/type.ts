@@ -114,6 +114,7 @@ export interface Settings {
    * if not specified.
    */
   defaultSubtitleHardLans?: string[]
+  defaultDanmaku?: boolean
   /**
    * UI theme: 'light' or 'dark'.
    * Persisted to settings.json via Tauri backend.

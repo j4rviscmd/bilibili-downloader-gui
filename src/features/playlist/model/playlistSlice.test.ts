@@ -117,6 +117,7 @@ describe('playlistSlice', () => {
       videoQuality: null,
       audioQuality: null,
       subtitle: null,
+      danmaku: null,
       outputDir: null,
       outputSubdir: '合集',
     })

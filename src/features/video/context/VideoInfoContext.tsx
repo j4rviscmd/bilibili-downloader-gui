@@ -186,7 +186,7 @@ export function VideoInfoProvider({ children }: VideoInfoProviderProps) {
     const pending = processingPendingRef.current
     // Settings-level default subtitle selection: applied to every part at
     // init; explicit per-part and batch changes still win afterwards.
-    const { defaultSubtitleMode, defaultSubtitleHardLans } =
+    const { defaultSubtitleMode, defaultSubtitleHardLans, defaultDanmaku } =
       store.getState().settings
     const defaultSubtitle = defaultSubtitleConfigFor(
       defaultSubtitleMode,
@@ -197,7 +197,13 @@ export function VideoInfoProvider({ children }: VideoInfoProviderProps) {
     // paths build identical part inputs (issue #1055).
     store.dispatch(
       initPartInputs(
-        v.parts.map((p) => partInputFor(v, p, { pending, defaultSubtitle })),
+        v.parts.map((p) =>
+          partInputFor(v, p, {
+            pending,
+            defaultSubtitle,
+            defaultDanmaku: defaultDanmaku ?? false,
+          }),
+        ),
       ),
     )
 

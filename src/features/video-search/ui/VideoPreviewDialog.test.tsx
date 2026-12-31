@@ -315,6 +315,33 @@ describe('VideoPreviewDialog (official embed overlay)', () => {
     })
   })
 
+  it('does not sync a resize before the overlay has opened', async () => {
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    stubRect(48, 120, 800, 450)
+    renderWithProviders(<VideoPreviewDialog entry={entry} onClose={() => {}} />)
+    const observer = MockResizeObserver.instances.at(-1)!
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    act(() => {
+      observer!.callback([], {} as ResizeObserver)
+    })
+    vi.advanceTimersByTime(100)
+    expect(syncCalls()).toHaveLength(0)
+    vi.useRealTimers()
+
+    await waitFor(() => {
+      expect(openCalls()).toHaveLength(1)
+    })
+    mockInvoke.mockClear()
+    vi.useFakeTimers()
+    stubRect(48, 120, 640, 360)
+    act(() => {
+      observer!.callback([], {} as ResizeObserver)
+    })
+    vi.advanceTimersByTime(100)
+    expect(syncCalls()).toHaveLength(1)
+  })
+
   it('syncs the overlay when the placeholder resizes (debounced)', async () => {
     vi.stubGlobal('ResizeObserver', MockResizeObserver)
     stubRect(48, 120, 800, 450)

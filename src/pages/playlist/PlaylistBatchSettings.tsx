@@ -4,6 +4,7 @@ import {
   AudioQualityTargetSelect,
   BatchSelectAllButton,
   BatchSettingsShell,
+  DanmakuTargetSelect,
   OutputDirPicker,
   QUALITY_AUTO,
   SubtitleTargetSelect,
@@ -80,6 +81,7 @@ export function PlaylistBatchSettings({
   playlistTitle,
   baseDir,
   fallbackMode,
+  fallbackDanmaku,
   hardDefaultLans,
   value,
   onChange,
@@ -90,6 +92,7 @@ export function PlaylistBatchSettings({
   playlistTitle: string
   baseDir: string
   fallbackMode: 'off' | 'soft' | 'hard'
+  fallbackDanmaku: boolean
   hardDefaultLans: readonly string[]
   value: QueueTargetSettings
   onChange: (patch: Partial<QueueTargetSettings>) => void
@@ -156,6 +159,11 @@ export function PlaylistBatchSettings({
         fallbackMode={fallbackMode}
         hardDefaultLans={hardDefaultLans}
         onChange={(subtitle) => onChange({ subtitle })}
+      />
+      <DanmakuTargetSelect
+        value={value.danmaku}
+        fallback={fallbackDanmaku}
+        onChange={(danmaku) => onChange({ danmaku })}
       />
       <OutputDirPicker
         value={base}

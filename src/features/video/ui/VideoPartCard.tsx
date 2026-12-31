@@ -35,10 +35,12 @@ import {
   setPartSubtitles,
   setQualitiesLoading,
   setSubtitlesLoading,
+  updateDanmakuConfig,
   updatePartSelected,
   updateSubtitleConfig,
 } from '@/features/video/model/inputSlice'
 import type { Video } from '@/features/video/types'
+import { DanmakuSection } from '@/features/video/ui/DanmakuSection'
 import { QualityRadioGroup } from '@/features/video/ui/QualityRadioGroup'
 import { SubtitleSection } from '@/features/video/ui/SubtitleSection'
 import { Checkbox } from '@/shared/animate-ui/radix/checkbox'
@@ -308,6 +310,10 @@ const VideoPartCard = memo(function VideoPartCard({
   const effectiveSubtitle = partInput?.subtitleExplicit
     ? partInput?.subtitle
     : batch?.subtitle
+  const effectiveDanmaku = partInput?.danmakuExplicit
+    ? partInput?.danmaku
+    : (batch?.danmaku ?? partInput?.danmaku)
+  const danmakuBurnedIn = partInput?.resolvedSubtitle?.danmakuBurnedIn === true
 
   const isSilentVideo = resolvedQuality
     ? resolvedQuality.audioAbsent
@@ -667,6 +673,19 @@ const VideoPartCard = memo(function VideoPartCard({
       }
     },
     [page, subtitle?.mode, scrollCardIntoView],
+  )
+
+  const handleDanmakuChange = useCallback(
+    (checked: boolean) => {
+      store.dispatch(
+        updateDanmakuConfig({
+          index: page - 1,
+          value: checked,
+          explicit: true,
+        }),
+      )
+    },
+    [page],
   )
 
   // Per-part URL copy (mockup plan C): one quiet icon at the row's right
@@ -1038,6 +1057,23 @@ const VideoPartCard = memo(function VideoPartCard({
                           })}
                     </span>
                   )}
+                  {effectiveDanmaku && (
+                    <span
+                      data-testid={`part-danmaku-badge-${page}`}
+                      data-burned-in={
+                        partInput?.resolvedSubtitle
+                          ? String(partInput.resolvedSubtitle.danmakuBurnedIn)
+                          : undefined
+                      }
+                      className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[11px] font-medium"
+                    >
+                      {t(
+                        danmakuBurnedIn
+                          ? 'video.danmaku_burned'
+                          : 'video.danmaku',
+                      )}
+                    </span>
+                  )}
                   {(predictedAdjustment != null ||
                     resolvedVideoActual != null) && (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 tabular-nums dark:border-amber-700 dark:bg-amber-950 dark:text-amber-300">
@@ -1373,6 +1409,12 @@ const VideoPartCard = memo(function VideoPartCard({
                               />
                             </div>
                           )}
+                          <DanmakuSection
+                            checked={effectiveDanmaku ?? false}
+                            disabled={disabled}
+                            page={page}
+                            onCheckedChange={handleDanmakuChange}
+                          />
                           {selected && isSubtitleInvalid && (
                             <div className="text-destructive text-xs">
                               {t('video.subtitle_select_required')}

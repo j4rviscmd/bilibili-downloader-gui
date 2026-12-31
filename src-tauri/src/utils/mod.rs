@@ -1,11 +1,12 @@
 //! Utility Modules
 //!
 //! This module contains utility functions for downloads, path resolution,
-//! WBI signature generation, subtitle conversion,
+//! WBI signature generation, subtitle conversion, danmaku conversion,
 //! filename sanitization, error handling, and log cleanup.
 
 pub mod cdn_selector;
 pub mod codec;
+pub mod danmaku;
 pub mod downloads;
 pub mod error_handler;
 pub mod ffmpeg_probe;

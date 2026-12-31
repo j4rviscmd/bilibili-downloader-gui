@@ -99,6 +99,7 @@ export type DownloadPartPayload = {
   epId: number | null
   /** Subtitle options (already filtered to the selected languages) */
   subtitle: DownloadSubtitleOptions | null
+  danmaku: boolean
   /**
    * Per-download output directory override (batch-settings temporary
    * override). Null keeps the settings' dl_output_path.
@@ -124,6 +125,7 @@ export type QueueTargetSettings = {
   videoQuality: string | null
   audioQuality: string | null
   subtitle: SubtitleConfig | null
+  danmaku: boolean | null
   outputDir: string | null
   outputSubdir: string | null
 }

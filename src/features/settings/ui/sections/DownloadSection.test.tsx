@@ -512,7 +512,7 @@ describe('DownloadSection', () => {
     const { container } = renderWithProviders(<DownloadSection />)
 
     expect(container.querySelectorAll('[data-slot="separator"]')).toHaveLength(
-      6,
+      7,
     )
   })
 
@@ -526,6 +526,36 @@ describe('DownloadSection', () => {
 
     await waitFor(() =>
       expect(lastSetSettings()).toMatchObject({ defaultSubtitleMode: 'hard' }),
+    )
+  })
+
+  it('persists the default danmaku toggle via patch_settings', async () => {
+    seedSettings()
+    const { user } = renderWithProviders(<DownloadSection />)
+
+    await user.click(
+      screen
+        .getByTestId('setting-default-danmaku')
+        .querySelector('button[role="switch"]')!,
+    )
+
+    await waitFor(() =>
+      expect(lastSetSettings()).toMatchObject({ defaultDanmaku: true }),
+    )
+  })
+
+  it('reflects and clears a saved default danmaku preference', async () => {
+    seedSettings({ defaultDanmaku: true })
+    const { user } = renderWithProviders(<DownloadSection />)
+    const toggle = screen
+      .getByTestId('setting-default-danmaku')
+      .querySelector('button[role="switch"]')!
+
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    await user.click(toggle)
+
+    await waitFor(() =>
+      expect(lastSetSettings()).toMatchObject({ defaultDanmaku: false }),
     )
   })
 

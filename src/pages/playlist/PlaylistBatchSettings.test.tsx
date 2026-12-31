@@ -13,6 +13,7 @@ const defaults = (): QueueTargetSettings => ({
   videoQuality: null,
   audioQuality: null,
   subtitle: null,
+  danmaku: null,
   outputDir: null,
   outputSubdir: '拾枝杂谈',
 })
@@ -31,6 +32,7 @@ function renderSettings(
       playlistTitle="拾枝杂谈"
       baseDir="D:/downloads"
       fallbackMode="off"
+      fallbackDanmaku={false}
       hardDefaultLans={['zh-Hans', '*']}
       value={value}
       onChange={onChange}
@@ -116,6 +118,21 @@ describe('PlaylistBatchSettings', () => {
     expect(
       screen.queryByText('search.output_dir_reset'),
     ).not.toBeInTheDocument()
+  })
+
+  it('shows the settings default for the danmaku target without a pick', () => {
+    renderSettings()
+    expect(screen.getByTestId('batch-danmaku-trigger')).toHaveAttribute(
+      'data-value',
+      'off',
+    )
+  })
+
+  it('picks the batch danmaku target', async () => {
+    const { onChange, user } = renderSettings()
+    await user.click(screen.getByTestId('batch-danmaku-trigger'))
+    await user.click(await screen.findByTestId('batch-danmaku-on'))
+    expect(onChange).toHaveBeenCalledWith({ danmaku: true })
   })
 
   it('turns the subfolder back on with the playlist title', () => {

@@ -73,6 +73,7 @@ describe('resolveQueueTarget', () => {
         videoQuality: '64',
         audioQuality: null,
         subtitle: { mode: 'off', selectedLans: [] },
+        danmaku: null,
         outputDir: null,
         outputSubdir: '合集',
       },
@@ -121,6 +122,7 @@ describe('resolveQueueTarget', () => {
         videoQuality: '64',
         audioQuality: '30216',
         subtitle: { mode: 'off', selectedLans: [] },
+        danmaku: null,
         outputDir: 'D:/out',
         outputSubdir: '合集',
       },
@@ -144,6 +146,7 @@ describe('resolveQueueTarget', () => {
         videoQuality: null,
         audioQuality: null,
         subtitle: { mode: 'soft', selectedLans: ['*'] },
+        danmaku: null,
         outputDir: null,
         outputSubdir: null,
       },
@@ -165,6 +168,7 @@ describe('resolveQueueTarget', () => {
         videoQuality: null,
         audioQuality: null,
         subtitle: { mode: 'hard', selectedLans: ['en'] },
+        danmaku: null,
         outputDir: null,
         outputSubdir: null,
       },
@@ -186,6 +190,7 @@ describe('resolveQueueTarget', () => {
         videoQuality: null,
         audioQuality: null,
         subtitle: { mode: 'off', selectedLans: [] },
+        danmaku: null,
         outputDir: null,
         outputSubdir: null,
       },
@@ -207,6 +212,7 @@ describe('resolveQueueTarget', () => {
         videoQuality: null,
         audioQuality: null,
         subtitle: null,
+        danmaku: null,
         outputDir: null,
         outputSubdir: null,
       },
@@ -242,5 +248,29 @@ describe('resolveQueueTarget', () => {
       selectedLans: ['*'],
       subtitles: [],
     })
+  })
+
+  it('propagates the batch danmaku target over the settings default', async () => {
+    store.dispatch(setSettings({ defaultDanmaku: true }))
+    const r = await resolvePart({
+      videoId: 'BV1',
+      page: 1,
+      cid: 100,
+      settings: {
+        videoQuality: null,
+        audioQuality: null,
+        subtitle: null,
+        danmaku: false,
+        outputDir: null,
+        outputSubdir: null,
+      },
+    })
+    expect(r.payload.danmaku).toBe(false)
+  })
+
+  it("uses the settings' default danmaku when the target has no pick", async () => {
+    store.dispatch(setSettings({ defaultDanmaku: true }))
+    const r = await resolvePart({ videoId: 'BV1', page: 1, cid: 100 })
+    expect(r.payload.danmaku).toBe(true)
   })
 })

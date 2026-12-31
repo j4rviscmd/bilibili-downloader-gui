@@ -23,12 +23,14 @@ import {
   selectAll,
   selectHasSelectedParts,
   setAccordionOpen,
+  setBatchSettings,
   setInput,
   setPartQualities,
   setPendingDownload,
   setResolvedQuality,
   setResolvedSubtitle,
   setUrl,
+  updateDanmakuConfig,
   updatePartInputByIndex,
   updatePartSelected,
 } from './inputSlice'
@@ -82,7 +84,12 @@ describe('whole-state replacement', () => {
       url: 'https://www.bilibili.com/video/BV1xx411c7XD',
       partInputs: [],
       pendingDownload: { bvid: 'BV1', cid: 1, page: 1 } as PendingDownload,
-      batchSettings: { videoQuality: null, audioQuality: null, subtitle: null },
+      batchSettings: {
+        videoQuality: null,
+        audioQuality: null,
+        subtitle: null,
+        danmaku: null,
+      },
     }
 
     store.dispatch(setInput(next))
@@ -311,12 +318,14 @@ describe('resolved info reducers', () => {
         page: 3,
         subtitleMode: 'soft',
         subtitleLanguageLabels: ['zh-CN', 'en'],
+        danmakuBurnedIn: true,
       }),
     )
 
     expect(input().partInputs[2].resolvedSubtitle).toEqual({
       subtitleMode: 'soft',
       subtitleLanguageLabels: ['zh-CN', 'en'],
+      danmakuBurnedIn: true,
     })
   })
 
@@ -330,6 +339,7 @@ describe('resolved info reducers', () => {
           page,
           subtitleMode: 'off',
           subtitleLanguageLabels: [],
+          danmakuBurnedIn: false,
         }),
       )
     })
@@ -341,7 +351,48 @@ describe('resolved info reducers', () => {
     expect(input().partInputs[1].resolvedSubtitle).toEqual({
       subtitleMode: 'off',
       subtitleLanguageLabels: [],
+      danmakuBurnedIn: false,
     })
+  })
+})
+
+describe('danmaku', () => {
+  it('updateDanmakuConfig sets the value and marks explicit', () => {
+    seedParts()
+    store.dispatch(
+      updateDanmakuConfig({ index: 0, value: true, explicit: true }),
+    )
+    expect(input().partInputs[0]).toMatchObject({
+      danmaku: true,
+      danmakuExplicit: true,
+    })
+  })
+
+  it('setBatchSettings stores the danmaku target', () => {
+    store.dispatch(setBatchSettings({ danmaku: true }))
+    expect(input().batchSettings.danmaku).toBe(true)
+    store.dispatch(setBatchSettings({ danmaku: null }))
+    expect(input().batchSettings.danmaku).toBeNull()
+  })
+
+  it('updateDanmakuConfig without explicit leaves the explicit flag untouched', () => {
+    seedParts()
+    store.dispatch(
+      updateDanmakuConfig({ index: 0, value: true, explicit: true }),
+    )
+    store.dispatch(updateDanmakuConfig({ index: 0, value: false }))
+    expect(input().partInputs[0]).toMatchObject({
+      danmaku: false,
+      danmakuExplicit: true,
+    })
+  })
+
+  it('updateDanmakuConfig ignores an out-of-range index', () => {
+    seedParts()
+    store.dispatch(
+      updateDanmakuConfig({ index: 9, value: true, explicit: true }),
+    )
+    expect(input().partInputs.every((p) => p.danmaku === false)).toBe(true)
   })
 })
 
@@ -363,6 +414,7 @@ describe('resetVideoView', () => {
       videoQuality: null,
       audioQuality: null,
       subtitle: null,
+      danmaku: null,
     })
     expect(state.outputDirOverride).toBeNull()
     // pendingDownload owns the next fetch — it does not belong to the

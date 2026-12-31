@@ -34,7 +34,13 @@ const selectedPages = (
   } | null,
 ) =>
   parts
-    .map((p) => partInputFor(video, p, { pending, defaultSubtitle }))
+    .map((p) =>
+      partInputFor(video, p, {
+        pending,
+        defaultSubtitle,
+        defaultDanmaku: false,
+      }),
+    )
     .filter((pi) => pi.selected)
     .map((pi) => pi.page)
 
@@ -57,6 +63,7 @@ describe('partInputFor', () => {
           partInputFor({ ...video, parts: many }, p, {
             pending: null,
             defaultSubtitle,
+            defaultDanmaku: false,
           }).selected,
       ),
     ).toEqual(many.map(() => true))
@@ -64,7 +71,11 @@ describe('partInputFor', () => {
 
   it('maps part fields with empty quality and the default subtitle', () => {
     const [pi] = parts.map((p) =>
-      partInputFor(video, p, { pending: null, defaultSubtitle }),
+      partInputFor(video, p, {
+        pending: null,
+        defaultSubtitle,
+        defaultDanmaku: false,
+      }),
     )
     expect(pi).toEqual({
       cid: 100,
@@ -75,9 +86,21 @@ describe('partInputFor', () => {
       selected: true,
       duration: 60,
       subtitle: defaultSubtitle,
+      danmaku: false,
       thumbnailUrl: 'https://i0.hdslb.com/thumb.jpg',
       rawTitle: 'Part',
       qualitiesLoading: false,
     })
+  })
+
+  it('carries the default danmaku flag', () => {
+    const [pi] = parts.map((p) =>
+      partInputFor(video, p, {
+        pending: null,
+        defaultSubtitle,
+        defaultDanmaku: true,
+      }),
+    )
+    expect(pi.danmaku).toBe(true)
   })
 })

@@ -123,6 +123,7 @@ export const ListenerProvider: FC<{ children: ReactNode }> = ({ children }) => {
     let unlistenQualityResolved: UnlistenFn | undefined
     let unlistenSubtitleResolved: UnlistenFn | undefined
     let unlistenSubtitleWarning: UnlistenFn | undefined
+    let unlistenDanmakuWarning: UnlistenFn | undefined
     let unlistenRetrying: UnlistenFn | undefined
     let unlistenSettings: UnlistenFn | undefined
 
@@ -268,12 +269,18 @@ export const ListenerProvider: FC<{ children: ReactNode }> = ({ children }) => {
           ) {
             return
           }
-          const { page, subtitleMode, subtitleLanguageLabels } = event.payload
+          const {
+            page,
+            subtitleMode,
+            subtitleLanguageLabels,
+            danmakuBurnedIn,
+          } = event.payload
           store.dispatch(
             setResolvedSubtitle({
               page,
               subtitleMode,
               subtitleLanguageLabels,
+              danmakuBurnedIn,
             }),
           )
         },
@@ -291,6 +298,13 @@ export const ListenerProvider: FC<{ children: ReactNode }> = ({ children }) => {
             }),
             { duration: 6000 },
           )
+        },
+      )
+
+      unlistenDanmakuWarning = await listen<{ downloadId: string }>(
+        'download-danmaku-warning',
+        () => {
+          toast.warning(i18n.t('video.danmaku_burn_failed'), { duration: 6000 })
         },
       )
 
@@ -334,6 +348,7 @@ export const ListenerProvider: FC<{ children: ReactNode }> = ({ children }) => {
       unlistenQualityResolved?.()
       unlistenSubtitleResolved?.()
       unlistenSubtitleWarning?.()
+      unlistenDanmakuWarning?.()
       unlistenRetrying?.()
       unlistenSettings?.()
     }
