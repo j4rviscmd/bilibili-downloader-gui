@@ -20,6 +20,10 @@ pub const REFERER: &str = "https://www.bilibili.com";
 /// Bilibili web-API origin used by every API fetcher (see `BiliApi`).
 pub const API_BASE: &str = "https://api.bilibili.com";
 
+// Note: bilibili's documented per-cid danmaku endpoint, equivalent to the
+// api.bilibili.com/x/v1/dm/list.so API (references/bilibili-api-docs/docs/danmaku/danmaku_xml.md)
+pub const DANMAKU_XML_BASE: &str = "https://comment.bilibili.com";
+
 /// `fnval` bitmap for playurl requests — "all available DASH streams"
 /// (issue #584).
 ///

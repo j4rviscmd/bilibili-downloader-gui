@@ -17,7 +17,12 @@ describe('inputSlice', () => {
     url: '',
     partInputs: [],
     pendingDownload: null,
-    batchSettings: { videoQuality: null, audioQuality: null, subtitle: null },
+    batchSettings: {
+      videoQuality: null,
+      audioQuality: null,
+      subtitle: null,
+      danmaku: null,
+    },
     outputDirOverride: null,
   }
 
@@ -115,6 +120,34 @@ describe('inputSlice', () => {
 
       expect(state.partInputs[0].subtitle).toEqual(customConfig)
     })
+
+    it('should preserve an explicit danmaku selection and default to off', () => {
+      const parts = [
+        {
+          cid: 123,
+          page: 1,
+          title: 'Part 1',
+          videoQuality: '80',
+          audioQuality: '30216',
+          selected: true,
+          duration: 120,
+          danmaku: true,
+        },
+        {
+          cid: 124,
+          page: 2,
+          title: 'Part 2',
+          videoQuality: '80',
+          audioQuality: '30216',
+          selected: true,
+          duration: 120,
+        },
+      ]
+
+      const state = inputReducer(initialState, initPartInputs(parts))
+
+      expect(state.partInputs.map((p) => p.danmaku)).toEqual([true, false])
+    })
   })
 
   describe('updateSubtitleConfig', () => {
@@ -131,6 +164,7 @@ describe('inputSlice', () => {
             selected: true,
             duration: 120,
             subtitle: defaultSubtitleConfig,
+            danmaku: false,
           },
         ],
       }
@@ -161,6 +195,7 @@ describe('inputSlice', () => {
             selected: true,
             duration: 120,
             subtitle: defaultSubtitleConfig,
+            danmaku: false,
           },
         ],
       }
@@ -193,6 +228,7 @@ describe('inputSlice', () => {
             selected: true,
             duration: 120,
             subtitle: defaultSubtitleConfig,
+            danmaku: false,
           },
         ],
       }
@@ -218,6 +254,7 @@ describe('inputSlice', () => {
             selected: true,
             duration: 120,
             subtitle: defaultSubtitleConfig,
+            danmaku: false,
             subtitlesLoading: true,
           },
         ],
@@ -246,6 +283,7 @@ describe('inputSlice', () => {
             selected: true,
             duration: 120,
             subtitle: defaultSubtitleConfig,
+            danmaku: false,
             subtitlesLoading: true,
           },
         ],
@@ -288,6 +326,7 @@ describe('inputSlice', () => {
             selected: true,
             duration: 120,
             subtitle: defaultSubtitleConfig,
+            danmaku: false,
             subtitlesLoading: true,
           },
         ],
@@ -317,6 +356,7 @@ describe('inputSlice', () => {
             selected: true,
             duration: 120,
             subtitle: defaultSubtitleConfig,
+            danmaku: false,
           },
         ],
       }
@@ -344,6 +384,7 @@ describe('inputSlice', () => {
             selected: true,
             duration: 120,
             subtitle: defaultSubtitleConfig,
+            danmaku: false,
             qualitiesLoading: true,
           },
         ],
@@ -377,6 +418,7 @@ describe('inputSlice', () => {
             selected: true,
             duration: 120,
             subtitle: defaultSubtitleConfig,
+            danmaku: false,
             qualitiesLoading: true,
           },
         ],
@@ -412,6 +454,7 @@ describe('inputSlice', () => {
               mode: 'soft',
               selectedLans: ['zh-CN'],
             } as SubtitleConfig,
+            danmaku: false,
             subtitles: [
               {
                 lan: 'zh-CN',
@@ -428,6 +471,7 @@ describe('inputSlice', () => {
           videoQuality: null,
           audioQuality: null,
           subtitle: null,
+          danmaku: null,
         },
       }
 

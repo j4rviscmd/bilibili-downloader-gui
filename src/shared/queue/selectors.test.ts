@@ -29,6 +29,7 @@ function payload(cid: number, videoId = 'BV1'): DownloadPartPayload {
     page: 1,
     epId: null,
     subtitle: null,
+    danmaku: false,
   }
 }
 

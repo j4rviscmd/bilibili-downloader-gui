@@ -313,6 +313,7 @@ describe('quality/subtitle resolved events', () => {
               page: 1,
               epId: null,
               subtitle: null,
+              danmaku: false,
             },
           },
         ],
@@ -371,11 +372,13 @@ describe('quality/subtitle resolved events', () => {
         page: 2,
         subtitleMode: 'soft',
         subtitleLanguageLabels: ['日本語', 'English'],
+        danmakuBurnedIn: true,
       })
     })
     const sub = store.getState().input.partInputs[1]?.resolvedSubtitle
     expect(sub?.subtitleMode).toBe('soft')
     expect(sub?.subtitleLanguageLabels).toEqual(['日本語', 'English'])
+    expect(sub?.danmakuBurnedIn).toBe(true)
   })
 })
 
@@ -391,6 +394,18 @@ describe('download-subtitle-warning', () => {
       'video.subtitle_download_failed',
       { duration: 6000 },
     )
+  })
+})
+
+describe('download-danmaku-warning', () => {
+  it('warns that the danmaku could not be burned in', async () => {
+    await mount()
+    act(() => {
+      emitTauriEvent('download-danmaku-warning', { downloadId: 'dl-danmaku' })
+    })
+    expect(toast.warning).toHaveBeenCalledWith('video.danmaku_burn_failed', {
+      duration: 6000,
+    })
   })
 })
 

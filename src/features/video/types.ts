@@ -42,6 +42,8 @@ export type PartInput = {
   audioQualityExplicit?: boolean
   /** True when the USER configured this part's subtitles. */
   subtitleExplicit?: boolean
+  danmaku: boolean
+  danmakuExplicit?: boolean
   /** Available subtitles (lazy-loaded) */
   subtitles?: SubtitleInfo[]
   /** Whether subtitles are currently loading */
@@ -101,6 +103,7 @@ export type Input = {
     videoQuality: string | null
     audioQuality: string | null
     subtitle: SubtitleConfig | null
+    danmaku: boolean | null
   }
   /**
    * Batch-settings output directory override for the NEXT enqueue (null
@@ -254,6 +257,7 @@ export type ResolvedSubtitle = {
   subtitleMode: 'off' | 'soft' | 'hard'
   /** Language labels from Bilibili (e.g., 'Español', '日本語') */
   subtitleLanguageLabels: string[]
+  danmakuBurnedIn: boolean
 }
 
 /**

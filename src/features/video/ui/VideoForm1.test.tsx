@@ -45,6 +45,7 @@ function setupAt(initialRoute: string, targets: string[]) {
         videoQuality: null,
         audioQuality: null,
         subtitle: null,
+        danmaku: null,
       },
     }),
   )
@@ -78,7 +79,12 @@ function setup(isFetching = false, isSilentFetching = false, initialUrl = '') {
       url: initialUrl,
       partInputs: [],
       pendingDownload: null,
-      batchSettings: { videoQuality: null, audioQuality: null, subtitle: null },
+      batchSettings: {
+        videoQuality: null,
+        audioQuality: null,
+        subtitle: null,
+        danmaku: null,
+      },
     }),
   )
   vi.mocked(useVideoInfo).mockReturnValue({
@@ -110,6 +116,7 @@ describe('VideoForm1', () => {
           videoQuality: null,
           audioQuality: null,
           subtitle: null,
+          danmaku: null,
         },
       }),
     )

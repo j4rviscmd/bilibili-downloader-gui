@@ -385,6 +385,65 @@ export function SubtitleTargetSelect({
   )
 }
 
+export function DanmakuTargetSelect({
+  value,
+  fallback,
+  onChange,
+}: {
+  value: boolean | null
+  fallback: boolean
+  onChange: (value: boolean) => void
+}) {
+  const { t } = useTranslation()
+  const display = value ?? fallback
+  const items = [
+    { id: 'on', value: true, label: t('video.danmaku_batch_on') },
+    { id: 'off', value: false, label: t('video.danmaku_batch_off') },
+  ] as const
+  const currentLabel =
+    items.find((item) => item.value === display)?.label ?? items[0].label
+
+  return (
+    <div className="flex flex-col">
+      <span className="text-muted-foreground mb-1 text-[11px] font-semibold">
+        {t('video.danmaku')}
+      </span>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={t('video.danmaku')}
+          data-testid="batch-danmaku-trigger"
+          data-value={display ? 'on' : 'off'}
+          className="bg-card hover:bg-muted data-[state=open]:border-brand-strong/40 inline-flex h-10 items-center justify-between gap-2 rounded-lg border px-3 text-[13px] font-semibold disabled:opacity-50"
+        >
+          <span className="max-w-60 truncate">{currentLabel}</span>
+          <ChevronDown className="size-3.5 opacity-60" aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-56">
+          {items.map((item) => (
+            <DropdownMenuItem
+              key={item.id}
+              data-testid={`batch-danmaku-${item.id}`}
+              onClick={() => onChange(item.value)}
+              className={cn(
+                'flex justify-between gap-4',
+                display === item.value &&
+                  'text-brand-strong dark:text-brand font-bold',
+              )}
+            >
+              <span>{item.label}</span>
+              {display === item.value && (
+                <span className="text-muted-foreground text-[10px] font-semibold">
+                  <Check className="size-3" aria-hidden />
+                </span>
+              )}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  )
+}
+
 export function OutputDirPicker({
   value,
   onPick,

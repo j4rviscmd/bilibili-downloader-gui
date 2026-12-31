@@ -13,6 +13,7 @@ const makeInput = (o: Partial<PartInput> = {}): PartInput => ({
   duration: 60,
   thumbnailUrl: 'https://i0.hdslb.com/thumb.jpg',
   subtitle: { mode: 'off', selectedLans: [] },
+  danmaku: false,
   ...o,
 })
 
@@ -20,7 +21,12 @@ const ctx = {
   videoId: 'BV1',
   epId: null,
   outputDir: null,
-  batch: { videoQuality: null, audioQuality: null, subtitle: null },
+  batch: {
+    videoQuality: null,
+    audioQuality: null,
+    subtitle: null,
+    danmaku: null,
+  },
 }
 const payloadQuality = (
   pi: Partial<PartInput>,
@@ -96,6 +102,27 @@ describe('buildEnqueuePart', () => {
       quality: 64,
       audioQuality: 30232,
     })
+  })
+
+  it('prefers an explicit per-part danmaku over the batch value', () => {
+    expect(
+      payloadQuality(
+        { danmaku: false, danmakuExplicit: true },
+        { ...ctx.batch, danmaku: true },
+      ).danmaku,
+    ).toBe(false)
+  })
+
+  it('prefers the batch danmaku over a non-explicit part value', () => {
+    expect(
+      payloadQuality({ danmaku: false }, { ...ctx.batch, danmaku: true })
+        .danmaku,
+    ).toBe(true)
+  })
+
+  it('keeps the part danmaku when the batch value is unset', () => {
+    expect(payloadQuality({ danmaku: true }).danmaku).toBe(true)
+    expect(payloadQuality({ danmaku: false }).danmaku).toBe(false)
   })
 
   it('passes unfetched soft subtitles through with the selected languages', () => {

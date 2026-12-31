@@ -107,6 +107,7 @@ function createPartInput(overrides: Partial<PartInput> = {}): PartInput {
     selected: true,
     duration: 125,
     subtitle: { mode: 'off', selectedLans: [] },
+    danmaku: false,
     ...overrides,
   }
 }
@@ -185,7 +186,12 @@ function setup({
       url: '',
       partInputs: [createPartInput(partInput)],
       pendingDownload: null,
-      batchSettings: { videoQuality: null, audioQuality: null, subtitle: null },
+      batchSettings: {
+        videoQuality: null,
+        audioQuality: null,
+        subtitle: null,
+        danmaku: null,
+      },
     } satisfies Input),
   )
   vi.mocked(useVideoInfo).mockReturnValue(
@@ -234,6 +240,7 @@ function loadOtherVideo() {
           videoQuality: null,
           audioQuality: null,
           subtitle: null,
+          danmaku: null,
         },
       } satisfies Input),
     )
@@ -796,6 +803,111 @@ describe('VideoPartCard', () => {
     ).toBeInTheDocument()
   })
 
+  it('shows the danmaku checkbox even before subtitles are fetched', () => {
+    setup({
+      partInput: {
+        accordionOpen: true,
+        videoQualities: [{ id: 80, quality: '1080p' }],
+        audioQualities: [],
+      },
+    })
+    expect(screen.getByTestId('part-danmaku-1')).toBeInTheDocument()
+  })
+
+  it('shows the danmaku badge with the resolved burn-in state', () => {
+    setup({
+      partInput: {
+        danmaku: true,
+        danmakuExplicit: true,
+        resolvedSubtitle: {
+          subtitleMode: 'off',
+          subtitleLanguageLabels: [],
+          danmakuBurnedIn: true,
+        },
+      },
+    })
+    expect(screen.getByTestId('part-danmaku-badge-1')).toHaveAttribute(
+      'data-burned-in',
+      'true',
+    )
+    expect(screen.getByTestId('part-danmaku-badge-1')).toHaveTextContent(
+      'video.danmaku_burned',
+    )
+  })
+
+  it('keeps the burned badge after the danmaku setting turns off', () => {
+    setup({
+      partInput: {
+        danmaku: false,
+        resolvedSubtitle: {
+          subtitleMode: 'off',
+          subtitleLanguageLabels: [],
+          danmakuBurnedIn: true,
+        },
+      },
+    })
+    expect(screen.getByTestId('part-danmaku-badge-1')).toHaveAttribute(
+      'data-burned-in',
+      'true',
+    )
+    expect(screen.getByTestId('part-danmaku-badge-1')).toHaveTextContent(
+      'video.danmaku_burned',
+    )
+  })
+
+  it('clicking the danmaku checkbox updates the part explicitly', async () => {
+    const { user } = setup({
+      partInput: {
+        accordionOpen: true,
+        videoQualities: [{ id: 80, quality: '1080p' }],
+        audioQualities: [],
+        subtitles: [],
+      },
+    })
+    await user.click(screen.getByTestId('part-danmaku-1'))
+    expect(store.getState().input.partInputs[0]).toMatchObject({
+      danmaku: true,
+      danmakuExplicit: true,
+    })
+  })
+
+  it('applies a batch danmaku target to a non-explicit part', async () => {
+    const { user } = setup({
+      partInput: {
+        accordionOpen: true,
+        videoQualities: [{ id: 80, quality: '1080p' }],
+        audioQualities: [],
+        subtitles: [],
+        danmaku: false,
+      },
+    })
+    act(() => store.dispatch(setBatchSettings({ danmaku: true })))
+    expect(screen.getByTestId('part-danmaku-1')).toBeChecked()
+    expect(screen.getByTestId('part-danmaku-badge-1')).toHaveTextContent(
+      'video.danmaku',
+    )
+    await user.click(screen.getByTestId('part-danmaku-1'))
+    expect(store.getState().input.partInputs[0]).toMatchObject({
+      danmaku: false,
+      danmakuExplicit: true,
+    })
+  })
+
+  it('keeps an explicit off pick over the batch danmaku target', () => {
+    setup({
+      partInput: { danmaku: false, danmakuExplicit: true },
+    })
+    act(() => store.dispatch(setBatchSettings({ danmaku: true })))
+    expect(screen.queryByTestId('part-danmaku-badge-1')).not.toBeInTheDocument()
+  })
+
+  it('shows an unbaked danmaku badge before the merge result arrives', () => {
+    setup({ partInput: { danmaku: true, danmakuExplicit: true } })
+    const badge = screen.getByTestId('part-danmaku-badge-1')
+    expect(badge).toHaveTextContent('video.danmaku')
+    expect(badge).not.toHaveAttribute('data-burned-in')
+  })
+
   // --- Unavailable episodes ------------------------------------------------------
 
   it('shows the VIP-only warning for status 13 episodes without qualities', () => {
@@ -1340,6 +1452,7 @@ describe('VideoPartCard', () => {
           videoQuality: null,
           audioQuality: null,
           subtitle: null,
+          danmaku: null,
         },
       } satisfies Input),
     )
@@ -1375,6 +1488,7 @@ describe('VideoPartCard', () => {
           videoQuality: null,
           audioQuality: null,
           subtitle: null,
+          danmaku: null,
         },
       } satisfies Input),
     )

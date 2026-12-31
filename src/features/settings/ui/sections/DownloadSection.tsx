@@ -402,6 +402,22 @@ export function DownloadSection() {
           </div>
         </SettingField>
       )}
+      <Separator />
+      <SettingRow
+        label={t('settings.danmaku_default_label')}
+        description={t('settings.danmaku_default_description')}
+        htmlFor="default-danmaku"
+      >
+        <div data-testid="setting-default-danmaku">
+          <Switch
+            id="default-danmaku"
+            checked={settings.defaultDanmaku ?? false}
+            onCheckedChange={(checked) => {
+              saveByForm({ defaultDanmaku: checked })
+            }}
+          />
+        </div>
+      </SettingRow>
     </div>
   )
 }

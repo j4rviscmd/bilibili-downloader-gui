@@ -150,6 +150,7 @@ beforeEach(() => {
     setSettings({
       defaultSubtitleMode: 'off',
       defaultSubtitleHardLans: undefined,
+      defaultDanmaku: undefined,
     }),
   )
   store.dispatch(resetInput())
@@ -326,6 +327,34 @@ describe('onValid1', () => {
     expect(store.getState().input.partInputs.map((p) => p.subtitle)).toEqual([
       { mode: 'hard', selectedLans: ['ja', 'en'] },
       { mode: 'hard', selectedLans: ['ja', 'en'] },
+    ])
+  })
+
+  it('seeds every part with the settings default danmaku', async () => {
+    store.dispatch(setSettings({ defaultDanmaku: true }))
+    renderProvider()
+
+    await act(async () => {
+      await ctx.onValid1(VIDEO_URL)
+    })
+
+    expect(store.getState().input.partInputs).toHaveLength(2)
+    for (const part of store.getState().input.partInputs) {
+      expect(part.danmaku).toBe(true)
+      expect(part.danmakuExplicit).toBeUndefined()
+    }
+  })
+
+  it('leaves danmaku off without a settings default', async () => {
+    renderProvider()
+
+    await act(async () => {
+      await ctx.onValid1(VIDEO_URL)
+    })
+
+    expect(store.getState().input.partInputs.map((p) => p.danmaku)).toEqual([
+      false,
+      false,
     ])
   })
 

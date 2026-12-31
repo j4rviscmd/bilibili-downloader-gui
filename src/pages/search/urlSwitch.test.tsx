@@ -112,6 +112,7 @@ describe('URL switch fetching state', () => {
           videoQuality: null,
           audioQuality: null,
           subtitle: null,
+          danmaku: null,
         },
       }),
     )
@@ -139,6 +140,7 @@ describe('URL switch fetching state', () => {
           videoQuality: null,
           audioQuality: null,
           subtitle: null,
+          danmaku: null,
         },
       }),
     )

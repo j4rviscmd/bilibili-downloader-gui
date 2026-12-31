@@ -543,6 +543,7 @@ mod tests {
             thumbnail_url: None,
             page: None,
             subtitle: None,
+            danmaku: false,
             ep_id: None,
             output_dir: None,
             raw_title: None,

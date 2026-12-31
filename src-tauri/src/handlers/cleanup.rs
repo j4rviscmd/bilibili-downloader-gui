@@ -347,6 +347,7 @@ fn is_part_file(path: &Path) -> bool {
 /// assert!(is_temp_file(Path::new("temp_video_123.m4s")));
 /// assert!(is_temp_file(Path::new("temp_audio_456.m4s")));
 /// assert!(is_temp_file(Path::new("temp_sub_789.srt")));
+/// assert!(is_temp_file(Path::new("temp_sub_789_danmaku.ass")));
 /// assert!(!is_temp_file(Path::new("final_video.mp4")));
 /// ```
 fn is_temp_file(path: &Path) -> bool {
@@ -357,7 +358,8 @@ fn is_temp_file(path: &Path) -> bool {
 
     let is_video = file_name.starts_with("temp_video_") && file_name.ends_with(".m4s");
     let is_audio = file_name.starts_with("temp_audio_") && file_name.ends_with(".m4s");
-    let is_subtitle = file_name.starts_with("temp_sub_") && file_name.ends_with(".srt");
+    let is_subtitle = file_name.starts_with("temp_sub_")
+        && (file_name.ends_with(".srt") || file_name.ends_with(".ass"));
     let is_cover = file_name.starts_with("temp_cover_")
         && (file_name.ends_with(".jpg") || file_name.ends_with(".bin"));
 
@@ -368,6 +370,12 @@ fn is_temp_file(path: &Path) -> bool {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn is_temp_file_matches_danmaku_ass_files() {
+        assert!(is_temp_file(Path::new("temp_sub_dl-1_danmaku.ass")));
+        assert!(!is_temp_file(Path::new("final.ass")));
+    }
 
     #[test]
     fn is_temp_file_matches_temp_cover_files() {

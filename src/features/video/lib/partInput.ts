@@ -10,7 +10,11 @@ import { shouldSelectPart } from './partSelection'
 export function partInputFor(
   video: Video,
   part: VideoPart,
-  ctx: { pending: PendingDownload | null; defaultSubtitle: SubtitleConfig },
+  ctx: {
+    pending: PendingDownload | null
+    defaultSubtitle: SubtitleConfig
+    defaultDanmaku: boolean
+  },
 ): PartInput {
   return {
     cid: part.cid,
@@ -31,6 +35,7 @@ export function partInputFor(
     }),
     duration: part.duration,
     subtitle: ctx.defaultSubtitle,
+    danmaku: ctx.defaultDanmaku,
     thumbnailUrl: part.thumbnail.url,
     rawTitle: part.rawTitle,
     qualitiesLoading: false,

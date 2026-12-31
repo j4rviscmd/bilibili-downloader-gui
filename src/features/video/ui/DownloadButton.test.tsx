@@ -17,7 +17,12 @@ const emptyInput: Input = {
   url: 'https://www.bilibili.com/video/BV1xx411c7XD',
   partInputs: [],
   pendingDownload: null,
-  batchSettings: { videoQuality: null, audioQuality: null, subtitle: null },
+  batchSettings: {
+    videoQuality: null,
+    audioQuality: null,
+    subtitle: null,
+    danmaku: null,
+  },
 }
 
 /** Builds a useVideoInfo return value with the "ready to download" defaults. */

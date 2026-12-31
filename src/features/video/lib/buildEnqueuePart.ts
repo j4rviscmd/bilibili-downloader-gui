@@ -44,6 +44,8 @@ export function buildEnqueuePart(
       : batch.audioQuality
   const effSubtitle =
     pi.subtitleExplicit || !batch.subtitle ? pi.subtitle : batch.subtitle
+  const effDanmaku =
+    pi.danmakuExplicit || batch.danmaku == null ? pi.danmaku : batch.danmaku
   const subtitles = pi.subtitles ?? []
   // Match by exact or ai-stripped code, then sort by the
   // user's priority order (selectedLans index) with manual
@@ -109,6 +111,7 @@ export function buildEnqueuePart(
       // Batch-settings temporary override; null keeps settings.
       outputDir,
       subtitle: { mode: effSubtitle.mode, selectedLans, subtitles: matched },
+      danmaku: effDanmaku,
     },
   }
 }

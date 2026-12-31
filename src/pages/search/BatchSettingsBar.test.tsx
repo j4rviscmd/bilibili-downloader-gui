@@ -176,6 +176,25 @@ describe('BatchSettingsBar', () => {
     expect(qualityTrigger).toBeEnabled()
   })
 
+  it('stores a batch danmaku target', async () => {
+    seed([true, true])
+    const { user } = renderBar()
+
+    const trigger = await screen.findByTestId('batch-danmaku-trigger')
+    expect(trigger).toHaveAttribute('data-value', 'off')
+    await user.click(trigger)
+    await user.click(await screen.findByTestId('batch-danmaku-on'))
+    expect(store.getState().input.batchSettings.danmaku).toBe(true)
+    expect(screen.getByTestId('batch-danmaku-trigger')).toHaveAttribute(
+      'data-value',
+      'on',
+    )
+
+    await user.click(screen.getByTestId('batch-danmaku-trigger'))
+    await user.click(await screen.findByTestId('batch-danmaku-off'))
+    expect(store.getState().input.batchSettings.danmaku).toBe(false)
+  })
+
   it('renders with the summary and whole-video select control when nothing is selected', () => {
     seed([false, false])
     renderBar()

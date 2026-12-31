@@ -117,6 +117,7 @@ pub struct SubtitleResolvedPayload {
     pub subtitle_mode: String,
     /// Language labels from Bilibili (e.g., "Español", "日本語")
     pub subtitle_language_labels: Vec<String>,
+    pub danmaku_burned_in: bool,
 }
 
 /// Download options for a video part.
@@ -153,6 +154,8 @@ pub struct DownloadOptions {
     /// Subtitle configuration options (optional)
     #[serde(default)]
     pub subtitle: Option<SubtitleOptions>,
+    #[serde(default)]
+    pub danmaku: bool,
     /// Episode ID for bangumi content (optional)
     #[serde(default)]
     pub ep_id: Option<i64>,
@@ -192,6 +195,7 @@ use crate::models::frontend_dto::{
 };
 pub use crate::models::frontend_dto::{SearchFilters, SearchResponse, SearchResultEntry};
 use crate::models::settings::Settings;
+use crate::utils::danmaku::Danmaku;
 use crate::utils::downloads::{download_url, progress_sidecar_path};
 use crate::utils::paths::get_lib_path;
 use crate::{constants::USER_AGENT, models::frontend_dto::User};
@@ -971,7 +975,7 @@ async fn download_video_impl_with<R: tauri::Runtime>(
         if player_result.dash.is_none() {
             // Finalize: rename the completed staging file to its final name;
             // on error the reservation's Drop removes the staging file.
-            return download_bangumi_durl(
+            let result = download_bangumi_durl(
                 app,
                 options,
                 reservation.reserved_path(),
@@ -982,8 +986,15 @@ async fn download_video_impl_with<R: tauri::Runtime>(
                 segment_concurrency,
             )
             .await
-            .and_then(|_| reservation.complete())
-            .map(|p| p.to_string_lossy().into_owned());
+            .and_then(|_| reservation.complete());
+            if options.danmaku && result.is_ok() {
+                app.emit(
+                    "download-danmaku-warning",
+                    serde_json::json!({ "downloadId": options.download_id }),
+                )
+                .ok();
+            }
+            return result.map(|p| p.to_string_lossy().into_owned());
         }
         // DASH format: convert the already-fetched result instead of re-fetching.
         (
@@ -1124,11 +1135,16 @@ async fn download_video_impl_with<R: tauri::Runtime>(
         // Finalize: rename the completed staging file to its final name; on
         // error the reservation's Drop removes the staging file. Registry
         // cleanup is handled by the CancelTokenGuard held in download_video.
-        let result = result
-            .and_then(|_| reservation.complete())
-            .map(|p| p.to_string_lossy().into_owned());
+        let result = result.and_then(|_| reservation.complete());
+        if options.danmaku && result.is_ok() {
+            app.emit(
+                "download-danmaku-warning",
+                serde_json::json!({ "downloadId": options.download_id }),
+            )
+            .ok();
+        }
 
-        return result;
+        return result.map(|p| p.to_string_lossy().into_owned());
     }
 
     let dash_data = data.dash.unwrap();
@@ -1426,12 +1442,31 @@ async fn download_video_impl_with<R: tauri::Runtime>(
             &lib_path,
             Some(options.duration_seconds as f64),
         );
-        let (subtitle_mode, subtitle_language_labels, subtitle_failed_labels) = match audio_download
-        {
-            Some(audio) => tokio::try_join!(audio, video_download, subtitle_prep)?.2,
-            // Silent source: no audio future was created
-            None => tokio::try_join!(video_download, subtitle_prep)?.1,
+        let danmaku_fetch = async {
+            if !options.danmaku {
+                return Ok::<_, String>(Ok(Vec::new()));
+            }
+            let url = danmaku_xml_url(options.cid);
+            let fetched = tokio::select! {
+                fetched = fetch_danmaku_xml(&api.http, &url) => fetched,
+                _ = cancel_token.cancelled() => Err("ERR::CANCELLED".to_string()),
+            };
+            Ok::<_, String>(fetched)
         };
+        let (subtitle_mode, subtitle_language_labels, subtitle_failed_labels, danmaku) =
+            match audio_download {
+                // Silent source: no audio future was created
+                Some(audio) => {
+                    let (_, _, subtitles, danmaku) =
+                        tokio::try_join!(audio, video_download, subtitle_prep, danmaku_fetch)?;
+                    (subtitles.0, subtitles.1, subtitles.2, danmaku)
+                }
+                None => {
+                    let (_, subtitles, danmaku) =
+                        tokio::try_join!(video_download, subtitle_prep, danmaku_fetch)?;
+                    (subtitles.0, subtitles.1, subtitles.2, danmaku)
+                }
+            };
 
         // Check for cancellation after download completes but before merge starts.
         // This TOCTOU fix prevents wasted ffmpeg launches when the user cancels
@@ -1440,11 +1475,28 @@ async fn download_video_impl_with<R: tauri::Runtime>(
             return Err("ERR::CANCELLED".to_string());
         }
 
+        let danmaku_resolution = match &danmaku {
+            Ok(items) if !items.is_empty() => crate::utils::ffmpeg_probe::probe_video_resolution(
+                &crate::utils::paths::get_ffmpeg_path(app),
+                &temp_video_path.to_string_lossy(),
+            )
+            .await
+            .map(|r| (r.width, r.height)),
+            _ => None,
+        };
+        let (subtitle_mode, danmaku_burned_in, danmaku_failed) = prepare_danmaku_merge_mode(
+            &danmaku,
+            danmaku_resolution,
+            &lib_path,
+            &options.download_id,
+            subtitle_mode,
+        );
+
         // Emit subtitle resolved event to frontend
-        let subtitle_mode_str = match &subtitle_mode {
+        let subtitle_mode_str = match subtitle_mode.base() {
             crate::handlers::ffmpeg::MergeMode::SoftSub(_) => "soft",
             crate::handlers::ffmpeg::MergeMode::HardSub(_) => "hard",
-            crate::handlers::ffmpeg::MergeMode::None => "off",
+            _ => "off",
         };
         app.emit(
             "download-subtitle-resolved",
@@ -1452,7 +1504,8 @@ async fn download_video_impl_with<R: tauri::Runtime>(
                 download_id: options.download_id.clone(),
                 page,
                 subtitle_mode: subtitle_mode_str.to_string(),
-                subtitle_language_labels,
+                subtitle_language_labels: subtitle_language_labels.clone(),
+                danmaku_burned_in: false,
             },
         )
         .ok();
@@ -1469,16 +1522,16 @@ async fn download_video_impl_with<R: tauri::Runtime>(
             .ok();
         }
 
+        if options.danmaku && danmaku_failed {
+            app.emit(
+                "download-danmaku-warning",
+                serde_json::json!({ "downloadId": options.download_id }),
+            )
+            .ok();
+        }
+
         // Keep subtitle file paths for cleanup
-        let subtitle_paths: Vec<PathBuf> = match &subtitle_mode {
-            crate::handlers::ffmpeg::MergeMode::SoftSub(subs) => {
-                subs.iter().map(|s| s.path.clone()).collect()
-            }
-            crate::handlers::ffmpeg::MergeMode::HardSub(sub) => {
-                vec![sub.path.clone()]
-            }
-            _ => vec![],
-        };
+        let subtitle_paths: Vec<PathBuf> = merge_mode_paths(&subtitle_mode);
 
         // Check cancellation before starting merge. A cancel that arrived
         // during the final chunk write can slip past download_url's check
@@ -1520,6 +1573,20 @@ async fn download_video_impl_with<R: tauri::Runtime>(
                 String::from("ERR::MERGE_FAILED")
             }
         })?;
+
+        if danmaku_burned_in {
+            app.emit(
+                "download-subtitle-resolved",
+                SubtitleResolvedPayload {
+                    download_id: options.download_id.clone(),
+                    page,
+                    subtitle_mode: subtitle_mode_str.to_string(),
+                    subtitle_language_labels: subtitle_language_labels.clone(),
+                    danmaku_burned_in,
+                },
+            )
+            .ok();
+        }
 
         // Release semaphore after merge completes
         drop(permit);
@@ -1589,7 +1656,7 @@ async fn download_video_impl_with<R: tauri::Runtime>(
 
 /// Cleans up temporary subtitle files for a download.
 ///
-/// Removes any `.srt` files matching the download ID prefix from the lib directory.
+/// Removes any `.srt`/`.ass` files matching the download ID prefix from the lib directory.
 /// This is called after download completion or failure to ensure temporary
 /// files are removed.
 ///
@@ -1613,10 +1680,144 @@ fn cleanup_subtitle_files(lib_path: &std::path::Path, download_id: &str) {
     if let Ok(entries) = std::fs::read_dir(lib_path) {
         for entry in entries.flatten() {
             if let Some(name) = entry.file_name().to_str() {
-                if name.starts_with(&prefix) && name.ends_with(".srt") {
+                if name.starts_with(&prefix) && (name.ends_with(".srt") || name.ends_with(".ass")) {
                     let _ = std::fs::remove_file(entry.path());
                 }
             }
+        }
+    }
+}
+
+const DANMAKU_DOWNLOAD_TIMEOUT_SECS: u64 = 30;
+
+fn danmaku_xml_url(cid: i64) -> String {
+    format!("{}/{cid}.xml", crate::constants::DANMAKU_XML_BASE)
+}
+
+async fn fetch_danmaku_xml(client: &Client, url: &str) -> Result<Vec<Danmaku>, String> {
+    fetch_danmaku_xml_with_delays(client, url, &[2, 4]).await
+}
+
+async fn fetch_danmaku_xml_with_delays(
+    client: &Client,
+    url: &str,
+    delays_secs: &[u64],
+) -> Result<Vec<Danmaku>, String> {
+    let mut last_err = String::new();
+    for attempt in 0..=delays_secs.len() {
+        if attempt > 0 {
+            tokio::time::sleep(Duration::from_secs(delays_secs[attempt - 1])).await;
+        }
+        match fetch_danmaku_once(client, url).await {
+            Ok(items) => return Ok(items),
+            Err(e) => {
+                log::warn!(
+                    "[BE] fetch_danmaku_xml: attempt {} failed for '{}': {}",
+                    attempt + 1,
+                    url,
+                    e
+                );
+                last_err = e;
+            }
+        }
+    }
+    Err(last_err)
+}
+
+async fn fetch_danmaku_once(client: &Client, url: &str) -> Result<Vec<Danmaku>, String> {
+    let response = client
+        .get(url)
+        .header(header::REFERER, REFERER)
+        .timeout(Duration::from_secs(DANMAKU_DOWNLOAD_TIMEOUT_SECS))
+        .send()
+        .await
+        .map_err(|e| format!("Failed to download danmaku '{url}': {e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP error {} for '{url}'", response.status()));
+    }
+    let encoding = response
+        .headers()
+        .get(header::CONTENT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_ascii_lowercase());
+    let body = response
+        .bytes()
+        .await
+        .map_err(|e| format!("Failed to read danmaku '{url}': {e}"))?;
+    // Why: this endpoint serves deflate-compressed bodies, but the shared
+    // client only auto-decompresses gzip/brotli (Cargo features), so the
+    // body must be decoded here
+    // (references/bilibili-api-docs/docs/danmaku/danmaku_xml.md)
+    let decoded = match encoding.as_deref() {
+        Some("deflate") => inflate_deflate_body(&body)?,
+        _ => body.to_vec(),
+    };
+    crate::utils::danmaku::parse_danmaku_xml(&String::from_utf8_lossy(&decoded))
+}
+
+fn inflate_deflate_body(body: &[u8]) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let mut out = Vec::new();
+    if flate2::read::DeflateDecoder::new(body)
+        .read_to_end(&mut out)
+        .is_ok()
+    {
+        return Ok(out);
+    }
+    out.clear();
+    flate2::read::ZlibDecoder::new(body)
+        .read_to_end(&mut out)
+        .map_err(|e| format!("Failed to decompress deflate danmaku body: {e}"))?;
+    Ok(out)
+}
+
+fn prepare_danmaku_merge_mode(
+    fetched: &Result<Vec<Danmaku>, String>,
+    resolution: Option<(u32, u32)>,
+    lib_path: &Path,
+    download_id: &str,
+    subtitle_mode: crate::handlers::ffmpeg::MergeMode,
+) -> (crate::handlers::ffmpeg::MergeMode, bool, bool) {
+    use crate::handlers::ffmpeg::MergeMode;
+    let Ok(items) = fetched else {
+        return (subtitle_mode, false, true);
+    };
+    let (width, height) = resolution.unwrap_or((1920, 1080));
+    let (ass_text, rendered) = crate::utils::danmaku::danmaku_to_ass(items, width, height);
+    if rendered == 0 {
+        return (subtitle_mode, false, false);
+    }
+    let ass = lib_path.join(format!("temp_sub_{download_id}_danmaku.ass"));
+    match std::fs::write(&ass, ass_text) {
+        Ok(()) => (
+            MergeMode::Danmaku {
+                subtitles: Box::new(subtitle_mode),
+                ass,
+            },
+            true,
+            false,
+        ),
+        Err(e) => {
+            log::error!(
+                "[BE] prepare_danmaku_merge_mode: failed to write '{}': {}",
+                ass.display(),
+                e
+            );
+            (subtitle_mode, false, true)
+        }
+    }
+}
+
+fn merge_mode_paths(mode: &crate::handlers::ffmpeg::MergeMode) -> Vec<PathBuf> {
+    use crate::handlers::ffmpeg::MergeMode;
+    match mode {
+        MergeMode::None => vec![],
+        MergeMode::SoftSub(subs) => subs.iter().map(|s| s.path.clone()).collect(),
+        MergeMode::HardSub(sub) => vec![sub.path.clone()],
+        MergeMode::Danmaku { subtitles, ass } => {
+            let mut paths = vec![ass.clone()];
+            paths.extend(merge_mode_paths(subtitles));
+            paths
         }
     }
 }
@@ -7485,11 +7686,361 @@ pub(crate) mod tests {
             thumbnail_url: None,
             page: Some(1),
             subtitle: None,
+            danmaku: false,
             ep_id,
             output_dir: None,
             raw_title: None,
             owner_name: None,
         }
+    }
+
+    fn gzip_bytes(data: &str) -> Vec<u8> {
+        use std::io::Write;
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(data.as_bytes()).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    fn one_danmaku() -> Danmaku {
+        Danmaku {
+            progress_secs: 0.0,
+            mode: 5,
+            font_size: 25,
+            color: 16777215,
+            pool: 0,
+            text: "x".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn fetch_danmaku_xml_decodes_gzip_body() {
+        let server = wiremock::MockServer::start().await;
+        let xml = "<i><d p=\"1.0,1,25,16777215,1,0,a,1,5\">hi</d></i>";
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path("/62131.xml"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200)
+                    .insert_header("Content-Encoding", "gzip")
+                    .set_body_bytes(gzip_bytes(xml)),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        let items = fetch_danmaku_xml(
+            &build_client().unwrap(),
+            &format!("{}/62131.xml", server.uri()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].text, "hi");
+    }
+
+    fn deflate_bytes(data: &str) -> Vec<u8> {
+        use std::io::Write;
+        let mut encoder =
+            flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(data.as_bytes()).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    #[tokio::test]
+    async fn fetch_danmaku_xml_decodes_raw_deflate_body() {
+        let server = wiremock::MockServer::start().await;
+        let xml = "<i><d p=\"1.0,1,25,16777215,1,0,a,1,5\">hi</d></i>";
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200)
+                    .insert_header("Content-Encoding", "deflate")
+                    .set_body_bytes(deflate_bytes(xml)),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        let items = fetch_danmaku_xml(
+            &build_client().unwrap(),
+            &format!("{}/41418820848.xml", server.uri()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].text, "hi");
+    }
+
+    #[tokio::test]
+    async fn fetch_danmaku_xml_retries_then_fails() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .respond_with(wiremock::ResponseTemplate::new(503))
+            .expect(3)
+            .mount(&server)
+            .await;
+        let err = fetch_danmaku_xml_with_delays(
+            &build_client().unwrap(),
+            &format!("{}/1.xml", server.uri()),
+            &[0, 0],
+        )
+        .await
+        .unwrap_err();
+        assert!(err.contains("503"));
+    }
+
+    #[test]
+    fn prepare_wraps_mode_and_writes_ass_for_the_resolution() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mode, burned, failed) = prepare_danmaku_merge_mode(
+            &Ok(vec![one_danmaku()]),
+            Some((1080, 1920)),
+            dir.path(),
+            "dl-1",
+            MergeMode::None,
+        );
+        assert!(burned);
+        assert!(!failed);
+        let MergeMode::Danmaku { ass, .. } = &mode else {
+            panic!("not danmaku");
+        };
+        assert_eq!(ass, &dir.path().join("temp_sub_dl-1_danmaku.ass"));
+        let text = std::fs::read_to_string(ass).unwrap();
+        assert!(text.contains("PlayResX: 1080\nPlayResY: 1920"));
+    }
+
+    #[test]
+    fn prepare_reports_fetch_failure_but_not_missing_comments() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mode, burned, failed) = prepare_danmaku_merge_mode(
+            &Err("boom".to_string()),
+            None,
+            dir.path(),
+            "dl-2",
+            MergeMode::None,
+        );
+        assert!(!burned);
+        assert!(failed);
+        assert_eq!(mode, MergeMode::None);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn prepare_treats_empty_and_unrenderable_as_no_comments_not_failures() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut pool = one_danmaku();
+        pool.pool = 1;
+        let mut adv = one_danmaku();
+        adv.mode = 7;
+        for fetched in [&Ok(Vec::new()), &Ok(vec![pool, adv])] {
+            let (mode, burned, failed) = prepare_danmaku_merge_mode(
+                fetched,
+                Some((1920, 1080)),
+                dir.path(),
+                "dl-2",
+                MergeMode::None,
+            );
+            assert!(!burned);
+            assert!(!failed);
+            assert_eq!(mode, MergeMode::None);
+        }
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn prepare_falls_back_to_1080p_without_resolution() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mode, _, _) = prepare_danmaku_merge_mode(
+            &Ok(vec![one_danmaku()]),
+            None,
+            dir.path(),
+            "dl-3",
+            MergeMode::None,
+        );
+        let MergeMode::Danmaku { ass, .. } = mode else {
+            panic!("not danmaku");
+        };
+        assert!(std::fs::read_to_string(ass)
+            .unwrap()
+            .contains("PlayResX: 1920\nPlayResY: 1080"));
+    }
+
+    #[test]
+    fn merge_mode_paths_includes_danmaku_ass_and_inner_subtitles() {
+        let mode = MergeMode::Danmaku {
+            subtitles: Box::new(MergeMode::HardSub(
+                crate::handlers::ffmpeg::SubtitleMergeOptions {
+                    path: "sub.srt".into(),
+                    language: "chi".into(),
+                    title: "中文".into(),
+                },
+            )),
+            ass: "dm.ass".into(),
+        };
+        assert_eq!(
+            merge_mode_paths(&mode),
+            vec![PathBuf::from("dm.ass"), PathBuf::from("sub.srt")]
+        );
+        assert!(merge_mode_paths(&MergeMode::None).is_empty());
+    }
+
+    #[test]
+    fn cleanup_removes_danmaku_ass_too() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("temp_sub_dl-4_danmaku.ass"), "x").unwrap();
+        std::fs::write(dir.path().join("temp_sub_dl-5_danmaku.ass"), "x").unwrap();
+        cleanup_subtitle_files(dir.path(), "dl-4");
+        assert!(!dir.path().join("temp_sub_dl-4_danmaku.ass").exists());
+        assert!(dir.path().join("temp_sub_dl-5_danmaku.ass").exists());
+    }
+
+    #[test]
+    fn danmaku_xml_url_uses_the_comment_host() {
+        assert_eq!(
+            danmaku_xml_url(62131),
+            "https://comment.bilibili.com/62131.xml"
+        );
+    }
+
+    #[test]
+    fn download_options_deserializes_danmaku_default_false_and_true() {
+        let base = serde_json::json!({
+            "bvid": "BV1", "cid": 1, "filename": "v", "quality": 16,
+            "downloadId": "d", "parentId": "p", "durationSeconds": 60
+        });
+        let parsed: DownloadOptions = serde_json::from_value(base.clone()).unwrap();
+        assert!(!parsed.danmaku);
+        let mut on = base;
+        on["danmaku"] = serde_json::json!(true);
+        let parsed: DownloadOptions = serde_json::from_value(on).unwrap();
+        assert!(parsed.danmaku);
+    }
+
+    fn zlib_bytes(data: &str) -> Vec<u8> {
+        use std::io::Write;
+        let mut encoder =
+            flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(data.as_bytes()).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    #[tokio::test]
+    async fn fetch_danmaku_xml_decodes_zlib_deflate_body() {
+        let server = wiremock::MockServer::start().await;
+        let xml = "<i><d p=\"1.0,1,25,16777215,1,0,a,1,5\">hi</d></i>";
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200)
+                    .insert_header("Content-Encoding", "deflate")
+                    .set_body_bytes(zlib_bytes(xml)),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        let items = fetch_danmaku_xml(&build_client().unwrap(), &format!("{}/1.xml", server.uri()))
+            .await
+            .unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].text, "hi");
+    }
+
+    #[tokio::test]
+    async fn fetch_danmaku_xml_errors_on_corrupt_deflate_body() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200)
+                    .insert_header("Content-Encoding", "deflate")
+                    .set_body_bytes(b"not deflate".to_vec()),
+            )
+            .expect(3)
+            .mount(&server)
+            .await;
+        let err = fetch_danmaku_xml_with_delays(
+            &build_client().unwrap(),
+            &format!("{}/1.xml", server.uri()),
+            &[0, 0],
+        )
+        .await
+        .unwrap_err();
+        assert!(err.contains("decompress"));
+    }
+
+    #[tokio::test]
+    async fn fetch_danmaku_xml_retries_then_succeeds() {
+        let server = wiremock::MockServer::start().await;
+        let xml = "<i><d p=\"1.0,1,25,16777215,1,0,a,1,5\">hi</d></i>";
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .respond_with(wiremock::ResponseTemplate::new(503))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_string(xml))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let items = fetch_danmaku_xml_with_delays(
+            &build_client().unwrap(),
+            &format!("{}/1.xml", server.uri()),
+            &[0],
+        )
+        .await
+        .unwrap();
+        assert_eq!(items.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn fetch_danmaku_xml_surfaces_parse_errors() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200)
+                    .set_body_string("<i><d p=\"0,1,25,16777215,1,0,a,1,5\">x</b></i>"),
+            )
+            .expect(2)
+            .mount(&server)
+            .await;
+        let err = fetch_danmaku_xml_with_delays(
+            &build_client().unwrap(),
+            &format!("{}/1.xml", server.uri()),
+            &[0],
+        )
+        .await
+        .unwrap_err();
+        assert!(err.contains("Failed to parse danmaku XML"));
+    }
+
+    #[test]
+    fn prepare_falls_back_when_ass_cannot_be_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("no-such-dir");
+        let (mode, burned, failed) = prepare_danmaku_merge_mode(
+            &Ok(vec![one_danmaku()]),
+            None,
+            &missing,
+            "dl-x",
+            MergeMode::None,
+        );
+        assert!(!burned);
+        assert!(failed);
+        assert_eq!(mode, MergeMode::None);
+    }
+
+    #[test]
+    fn merge_mode_paths_includes_softsub_tracks() {
+        let mode = MergeMode::SoftSub(vec![
+            crate::handlers::ffmpeg::SubtitleMergeOptions {
+                path: "a.srt".into(),
+                language: "eng".into(),
+                title: "English".into(),
+            },
+            crate::handlers::ffmpeg::SubtitleMergeOptions {
+                path: "b.srt".into(),
+                language: "chi".into(),
+                title: "中文".into(),
+            },
+        ]);
+        assert_eq!(
+            merge_mode_paths(&mode),
+            vec![PathBuf::from("a.srt"), PathBuf::from("b.srt")]
+        );
     }
 
     fn all_on() -> crate::models::settings::EmbedMetadata {

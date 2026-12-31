@@ -111,7 +111,7 @@ fn resolve_lib_path(settings_path: &Path, default_path: &Path) -> PathBuf {
 /// # Returns
 ///
 /// Returns the absolute path to the ffmpeg executable.
-pub fn get_ffmpeg_path(app: &AppHandle) -> PathBuf {
+pub fn get_ffmpeg_path<R: tauri::Runtime>(app: &impl Manager<R>) -> PathBuf {
     ffmpeg_path_in_lib(&get_lib_path(app))
 }
 

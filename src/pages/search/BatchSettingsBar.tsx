@@ -6,6 +6,7 @@ import {
   AudioQualityTargetSelect,
   BatchSelectAllButton,
   BatchSettingsShell,
+  DanmakuTargetSelect,
   HARD_DEFAULT_LANS_UI,
   OutputDirPicker,
   QUALITY_AUTO,
@@ -127,6 +128,10 @@ export function BatchSettingsBar() {
     (subtitle: SubtitleConfig) => dispatch(setBatchSettings({ subtitle })),
     [dispatch],
   )
+  const applyDanmaku = useCallback(
+    (danmaku: boolean) => dispatch(setBatchSettings({ danmaku })),
+    [dispatch],
+  )
 
   const { settings } = useSettings()
   const outputDirOverride = useSelector(
@@ -177,6 +182,11 @@ export function BatchSettingsBar() {
         fallbackMode={settings.defaultSubtitleMode ?? 'off'}
         hardDefaultLans={hardDefaultLans}
         onChange={applySubtitle}
+      />
+      <DanmakuTargetSelect
+        value={batch.danmaku}
+        fallback={settings.defaultDanmaku ?? false}
+        onChange={applyDanmaku}
       />
       <OutputDirPicker
         value={outputDirLabel}
