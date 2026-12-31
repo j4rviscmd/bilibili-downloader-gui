@@ -16,8 +16,8 @@ export const ALL_STAGES: ExpectedStages = {
 
 /**
  * Share of the overall bar owned by the stages after the streams: the ffmpeg
- * merge, split with the subtitle download once a subtitle entry exists
- * (0.1 = 10%).
+ * merge, split evenly with the subtitle/danmaku downloads once their entries
+ * exist (0.1 = 10%).
  *
  * Why so small: the common `-c:a copy` remux finishes in seconds, so the
  * old equal-thirds split capped downloaded bytes at ~67% of the bar for
@@ -38,9 +38,9 @@ const MERGE_SHARE = 0.1
  * @param entries - Progress entries for one downloadId
  * @param expected - Which stages this download runs (snapshotted at enqueue
  *   time on the queue item). Weights the bar by stage shares (merge =
- *   MERGE_SHARE, the rest split evenly between audio and video; once a
- *   subtitle entry exists the merge share is split evenly between subtitles
- *   and merge) so silent sources (no audio) and durl downloads (muxed, no
+ *   MERGE_SHARE, the rest split evenly between audio and video; the merge
+ *   share is split evenly between merge and whichever of subtitles/danmaku
+ *   have an entry) so silent sources (no audio) and durl downloads (muxed, no
  *   merge) are not pinned below 100% (issue #446).
  */
 export function pickStageData(
@@ -91,7 +91,9 @@ export function pickStageData(
     entries.find((p) => p.stage === 'merge-fallback' && !p.isComplete) ??
     byStage('merge')
   const subtitle = byStage('subtitle')
+  const danmaku = byStage('danmaku')
   const hasSubtitle = entries.some((p) => p.stage === 'subtitle')
+  const hasDanmaku = entries.some((p) => p.stage === 'danmaku')
   const audioPct = audio?.percentage ?? (merge ? 100 : 0)
   const videoPct = video?.percentage ?? (merge ? 100 : 0)
   // Why: merging implies the subtitle phase is over — counting it done keeps
@@ -105,13 +107,18 @@ export function pickStageData(
   const subtitlePct = merge
     ? 100
     : Math.min(subtitle?.percentage ?? 0, streamPct)
+  // Note: danmaku shares this cap for the same reason — it finishes within
+  // seconds inside the stream try_join! (issue #1003).
+  const danmakuPct = merge ? 100 : Math.min(danmaku?.percentage ?? 0, streamPct)
   const mergePct = merge?.percentage ?? 0
-  // Why: split the tail with subtitles only once a subtitle entry exists —
-  // a download without subtitles keeps the whole tail, or it would cap at
-  // 95% instead of 100% (issue #989).
+  // Why: split the tail with side stages only once their entry exists —
+  // a download without subtitles or danmaku keeps the whole tail, or it would
+  // cap at 95% instead of 100% (issue #989).
   const lastShare = expected.mergeStage ? MERGE_SHARE : 0
-  const subtitleShare = hasSubtitle ? lastShare / 2 : 0
-  const mergeShare = lastShare - subtitleShare
+  const sideShare = lastShare / (1 + Number(hasSubtitle) + Number(hasDanmaku))
+  const subtitleShare = hasSubtitle ? sideShare : 0
+  const danmakuShare = hasDanmaku ? sideShare : 0
+  const mergeShare = lastShare - subtitleShare - danmakuShare
   // Remaining share split evenly between video and (if expected) audio.
   const streamShare = (1 - lastShare) / (expected.audioStage ? 2 : 1)
   return {
@@ -119,6 +126,7 @@ export function pickStageData(
       (expected.audioStage ? streamShare * audioPct : 0) +
       streamShare * videoPct +
       subtitleShare * subtitlePct +
+      danmakuShare * danmakuPct +
       mergeShare * mergePct,
     audio: audio
       ? { percentage: audio.percentage, transferRate: audio.transferRate }
@@ -139,7 +147,7 @@ export function pickStageData(
     //   and the row would jump straight from "subtitle downloading" to
     //   "complete".
     //   Prioritizing merge lets the merge stage render once ffmpeg starts.
-    stage: merge ? 'merge' : subtitle ? 'subtitle' : 'download',
+    stage: merge ? 'merge' : ((subtitle ?? danmaku)?.stage ?? 'download'),
     isComplete: false,
   }
 }

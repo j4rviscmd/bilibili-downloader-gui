@@ -58,6 +58,45 @@ describe('pickStageData weighted percentage', () => {
     expect(rep.stage).toBe('subtitle')
   })
 
+  it('splits the last 10% between danmaku and merge once a danmaku entry exists', () => {
+    const rep = pickStageData([
+      entry('audio', 100),
+      entry('video', 100),
+      entry('danmaku', 100),
+    ])
+    expect(rep.percentage).toBeCloseTo(90 + 0.05 * 100)
+    expect(rep.stage).toBe('danmaku')
+  })
+
+  it('splits the last 10% evenly between subtitles, danmaku and merge', () => {
+    const rep = pickStageData([
+      entry('audio', 100),
+      entry('video', 100),
+      entry('subtitle', 50),
+      entry('danmaku', 100),
+    ])
+    expect(rep.percentage).toBeCloseTo(90 + (0.1 / 3) * 50 + (0.1 / 3) * 100)
+  })
+
+  it('caps the danmaku share by the stream progress', () => {
+    const rep = pickStageData([
+      entry('audio', 20),
+      entry('video', 20),
+      entry('danmaku', 100),
+    ])
+    expect(rep.percentage).toBeCloseTo(0.45 * 20 + 0.45 * 20 + 0.05 * 20)
+  })
+
+  it('labels the running stage as subtitle while both subtitle and danmaku run', () => {
+    const rep = pickStageData([
+      entry('audio', 50),
+      entry('video', 50),
+      entry('subtitle', 100),
+      entry('danmaku', 100),
+    ])
+    expect(rep.stage).toBe('subtitle')
+  })
+
   it('counts the subtitle share as done once merging runs', () => {
     const rep = pickStageData([
       entry('audio', 100),
@@ -66,6 +105,39 @@ describe('pickStageData weighted percentage', () => {
       entry('merge', 30),
     ])
     expect(rep.percentage).toBeCloseTo(90 + 0.05 * 100 + 0.05 * 30)
+  })
+
+  it('counts the danmaku share as done once merging runs', () => {
+    const rep = pickStageData([
+      entry('audio', 100),
+      entry('video', 100),
+      entry('danmaku', 40),
+      entry('merge', 30),
+    ])
+    expect(rep.percentage).toBeCloseTo(90 + 0.05 * 100 + 0.05 * 30)
+    expect(rep.stage).toBe('merge')
+  })
+
+  it('splits the tail three ways once subtitle, danmaku and merge all exist', () => {
+    const rep = pickStageData([
+      entry('audio', 100),
+      entry('video', 100),
+      entry('subtitle', 40),
+      entry('danmaku', 40),
+      entry('merge', 30),
+    ])
+    expect(rep.percentage).toBeCloseTo(
+      90 + (0.1 / 3) * 100 + (0.1 / 3) * 100 + (0.1 / 3) * 30,
+    )
+    expect(rep.stage).toBe('merge')
+  })
+
+  it('claims no danmaku share for a durl download with no merge stage', () => {
+    const rep = pickStageData([entry('video', 100), entry('danmaku', 100)], {
+      audioStage: false,
+      mergeStage: false,
+    })
+    expect(rep.percentage).toBe(100)
   })
 
   it('keeps a durl download at its stream share when subtitles run', () => {

@@ -136,9 +136,8 @@ describe('PartDownloadProgress', () => {
     expect(screen.getAllByText('12.3')).toHaveLength(2)
     expect(screen.getAllByText('45.6')).toHaveLength(2)
     // Merge waits until audio and video both finish
-    expect(
-      screen.getByText('video.stage_merge: video.stage_waiting'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('video.stage_merge:')).toBeInTheDocument()
+    expect(screen.getByText('video.stage_waiting')).toBeInTheDocument()
 
     // The icon cancel button is the only button in the downloading row
     await actor.click(screen.getByRole('button'))
@@ -158,6 +157,9 @@ describe('PartDownloadProgress', () => {
     )
 
     expect(screen.getByText('video.stage_merge')).toBeInTheDocument()
+    expect(screen.getByText('video.stage_merge')).toHaveClass(
+      '@max-[7.5rem]:hidden',
+    )
     expect(screen.getByText('40%')).toBeInTheDocument()
     // Killing ffmpeg mid-merge races the final write, so no cancel control
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
@@ -321,9 +323,113 @@ describe('PartDownloadProgress', () => {
     )
 
     expect(screen.queryByLabelText('video.stage_subtitle')).toBeNull()
+    expect(screen.getByText('video.stage_merge:')).toBeInTheDocument()
+    expect(screen.getByText('video.stage_waiting')).toBeInTheDocument()
+  })
+
+  it('renders the danmaku stage column with rate and sizes', () => {
+    const { container } = setup(
+      createMockStatus({
+        isDownloading: true,
+        progressEntries: [
+          stage({ stage: 'audio', percentage: 100 }),
+          stage({ stage: 'video', percentage: 100 }),
+          stage({
+            stage: 'danmaku',
+            percentage: 100,
+            transferRate: 118,
+            filesizeBytes: 121_036,
+            downloadedBytes: 121_036,
+          }),
+        ],
+      }),
+    )
+
+    expect(screen.getByLabelText('video.stage_danmaku')).toBeInTheDocument()
+    expect(screen.getByText('118KB/s')).toBeInTheDocument()
+    expect(screen.getByText('118.2kb/118.2kb')).toBeInTheDocument()
+    const grid = container.querySelector('.grid-cols-5')
+    expect(grid?.children).toHaveLength(4)
     expect(
-      screen.getByText('video.stage_merge: video.stage_waiting'),
-    ).toBeInTheDocument()
+      grid?.children[2].querySelector('[aria-label="video.stage_danmaku"]'),
+    ).not.toBeNull()
+  })
+
+  it('packs the present stage columns forward without an empty subtitle cell', () => {
+    const { container } = setup(
+      createMockStatus({
+        isDownloading: true,
+        progressEntries: [stage({ stage: 'audio' }), stage({ stage: 'video' })],
+      }),
+    )
+
+    const grid = container.querySelector('.grid-cols-5')
+    expect(grid?.children).toHaveLength(3)
+  })
+
+  it('fills all five cells when subtitle and danmaku are both present', () => {
+    const { container } = setup(
+      createMockStatus({
+        isDownloading: true,
+        progressEntries: [
+          stage({ stage: 'audio' }),
+          stage({ stage: 'video' }),
+          stage({ stage: 'subtitle', percentage: 50 }),
+          stage({ stage: 'danmaku', percentage: 100 }),
+        ],
+      }),
+    )
+
+    const grid = container.querySelector('.grid-cols-5')
+    expect(grid?.children).toHaveLength(5)
+    expect(
+      grid?.children[2].querySelector('[aria-label="video.stage_subtitle"]'),
+    ).not.toBeNull()
+    expect(
+      grid?.children[3].querySelector('[aria-label="video.stage_danmaku"]'),
+    ).not.toBeNull()
+  })
+
+  it('leaves the danmaku column out until the stage reports', () => {
+    setup(
+      createMockStatus({
+        isDownloading: true,
+        progressEntries: [stage({ stage: 'audio' }), stage({ stage: 'video' })],
+      }),
+    )
+
+    expect(screen.queryByLabelText('video.stage_danmaku')).toBeNull()
+  })
+
+  it('hides the merge label below the column width but keeps its state', () => {
+    setup(
+      createMockStatus({
+        isDownloading: true,
+        progressEntries: [stage({ stage: 'audio' }), stage({ stage: 'video' })],
+      }),
+    )
+
+    expect(screen.getByText('video.stage_merge:')).toHaveClass(
+      '@max-[7.5rem]:hidden',
+    )
+    expect(screen.getByText('video.stage_waiting')).toBeInTheDocument()
+  })
+
+  it('hides the merge label during the merging state but keeps the status', () => {
+    setup(
+      createMockStatus({
+        isDownloading: true,
+        progressEntries: [
+          stage({ stage: 'audio', percentage: 100 }),
+          stage({ stage: 'video', percentage: 100 }),
+        ],
+      }),
+    )
+
+    expect(screen.getByText('video.stage_merge')).toHaveClass(
+      '@max-[7.5rem]:hidden',
+    )
+    expect(screen.getByText('video.stage_merging')).toBeInTheDocument()
   })
 
   it('shows merge progress beside the finished subtitle stage', () => {
@@ -465,5 +571,29 @@ describe('PartDownloadProgress', () => {
     expect(screen.getByLabelText('video.stage_subtitle')).toBeInTheDocument()
     expect(screen.getByText('330kb/660kb')).toBeInTheDocument()
     expect(screen.getAllByText('30%')).toHaveLength(2)
+  })
+
+  it('keeps the danmaku column in the video-only layout', () => {
+    const { container } = setup(
+      createMockStatus({
+        isDownloading: true,
+        progressEntries: [
+          stage({ stage: 'video', percentage: 100 }),
+          stage({
+            stage: 'danmaku',
+            percentage: 100,
+            filesizeBytes: 121_036,
+            downloadedBytes: 121_036,
+          }),
+          stage({ stage: 'merge', percentage: 30 }),
+        ],
+      }),
+      undefined,
+      { hasEmbeddedAudio: true },
+    )
+
+    expect(screen.getByLabelText('video.stage_danmaku')).toBeInTheDocument()
+    expect(screen.getByText('118.2kb/118.2kb')).toBeInTheDocument()
+    expect(container.querySelector('.grid-cols-5')?.children).toHaveLength(3)
   })
 })

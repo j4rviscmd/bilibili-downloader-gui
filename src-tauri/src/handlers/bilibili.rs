@@ -1444,13 +1444,27 @@ async fn download_video_impl_with<R: tauri::Runtime>(
         );
         let danmaku_fetch = async {
             if !options.danmaku {
-                return Ok::<_, String>(Ok(Vec::new()));
+                return Ok::<_, String>(Ok((Vec::new(), 0)));
             }
+            // Why: emit the stage up front so the running row shows the
+            // danmaku column while the XML is in flight
+            // (e2e-tests/local/danmaku-burn-in.local.e2e.ts); the body
+            // arrives in one non-streaming read, so there is no interim
+            // progress and total + downloaded are both set on arrival.
+            let emits = crate::emits::Emits::new(app.clone(), options.download_id.clone(), None);
+            emits.set_stage("danmaku").await;
             let url = danmaku_xml_url(options.cid);
             let fetched = tokio::select! {
                 fetched = fetch_danmaku_xml(&api.http, &url) => fetched,
-                _ = cancel_token.cancelled() => Err("ERR::CANCELLED".to_string()),
+                _ = cancel_token.cancelled() => {
+                    return Ok::<_, String>(Err("ERR::CANCELLED".to_string()));
+                }
             };
+            if let Ok((_, bytes)) = &fetched {
+                emits.update_total(*bytes).await;
+                emits.update_progress(*bytes);
+            }
+            emits.stop().await;
             Ok::<_, String>(fetched)
         };
         let (subtitle_mode, subtitle_language_labels, subtitle_failed_labels, danmaku) =
@@ -1476,12 +1490,14 @@ async fn download_video_impl_with<R: tauri::Runtime>(
         }
 
         let danmaku_resolution = match &danmaku {
-            Ok(items) if !items.is_empty() => crate::utils::ffmpeg_probe::probe_video_resolution(
-                &crate::utils::paths::get_ffmpeg_path(app),
-                &temp_video_path.to_string_lossy(),
-            )
-            .await
-            .map(|r| (r.width, r.height)),
+            Ok((items, _)) if !items.is_empty() => {
+                crate::utils::ffmpeg_probe::probe_video_resolution(
+                    &crate::utils::paths::get_ffmpeg_path(app),
+                    &temp_video_path.to_string_lossy(),
+                )
+                .await
+                .map(|r| (r.width, r.height))
+            }
             _ => None,
         };
         let (subtitle_mode, danmaku_burned_in, danmaku_failed) = prepare_danmaku_merge_mode(
@@ -1694,7 +1710,7 @@ fn danmaku_xml_url(cid: i64) -> String {
     format!("{}/{cid}.xml", crate::constants::DANMAKU_XML_BASE)
 }
 
-async fn fetch_danmaku_xml(client: &Client, url: &str) -> Result<Vec<Danmaku>, String> {
+async fn fetch_danmaku_xml(client: &Client, url: &str) -> Result<(Vec<Danmaku>, u64), String> {
     fetch_danmaku_xml_with_delays(client, url, &[2, 4]).await
 }
 
@@ -1702,14 +1718,14 @@ async fn fetch_danmaku_xml_with_delays(
     client: &Client,
     url: &str,
     delays_secs: &[u64],
-) -> Result<Vec<Danmaku>, String> {
+) -> Result<(Vec<Danmaku>, u64), String> {
     let mut last_err = String::new();
     for attempt in 0..=delays_secs.len() {
         if attempt > 0 {
             tokio::time::sleep(Duration::from_secs(delays_secs[attempt - 1])).await;
         }
         match fetch_danmaku_once(client, url).await {
-            Ok(items) => return Ok(items),
+            Ok(fetched) => return Ok(fetched),
             Err(e) => {
                 log::warn!(
                     "[BE] fetch_danmaku_xml: attempt {} failed for '{}': {}",
@@ -1724,7 +1740,7 @@ async fn fetch_danmaku_xml_with_delays(
     Err(last_err)
 }
 
-async fn fetch_danmaku_once(client: &Client, url: &str) -> Result<Vec<Danmaku>, String> {
+async fn fetch_danmaku_once(client: &Client, url: &str) -> Result<(Vec<Danmaku>, u64), String> {
     let response = client
         .get(url)
         .header(header::REFERER, REFERER)
@@ -1744,6 +1760,7 @@ async fn fetch_danmaku_once(client: &Client, url: &str) -> Result<Vec<Danmaku>, 
         .bytes()
         .await
         .map_err(|e| format!("Failed to read danmaku '{url}': {e}"))?;
+    let received_bytes = body.len() as u64;
     // Why: this endpoint serves deflate-compressed bodies, but the shared
     // client only auto-decompresses gzip/brotli (Cargo features), so the
     // body must be decoded here
@@ -1752,7 +1769,8 @@ async fn fetch_danmaku_once(client: &Client, url: &str) -> Result<Vec<Danmaku>, 
         Some("deflate") => inflate_deflate_body(&body)?,
         _ => body.to_vec(),
     };
-    crate::utils::danmaku::parse_danmaku_xml(&String::from_utf8_lossy(&decoded))
+    let items = crate::utils::danmaku::parse_danmaku_xml(&String::from_utf8_lossy(&decoded))?;
+    Ok((items, received_bytes))
 }
 
 fn inflate_deflate_body(body: &[u8]) -> Result<Vec<u8>, String> {
@@ -1772,14 +1790,14 @@ fn inflate_deflate_body(body: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 fn prepare_danmaku_merge_mode(
-    fetched: &Result<Vec<Danmaku>, String>,
+    fetched: &Result<(Vec<Danmaku>, u64), String>,
     resolution: Option<(u32, u32)>,
     lib_path: &Path,
     download_id: &str,
     subtitle_mode: crate::handlers::ffmpeg::MergeMode,
 ) -> (crate::handlers::ffmpeg::MergeMode, bool, bool) {
     use crate::handlers::ffmpeg::MergeMode;
-    let Ok(items) = fetched else {
+    let Ok((items, _)) = fetched else {
         return (subtitle_mode, false, true);
     };
     let (width, height) = resolution.unwrap_or((1920, 1080));
@@ -7733,7 +7751,7 @@ pub(crate) mod tests {
             .expect(1)
             .mount(&server)
             .await;
-        let items = fetch_danmaku_xml(
+        let (items, bytes) = fetch_danmaku_xml(
             &build_client().unwrap(),
             &format!("{}/62131.xml", server.uri()),
         )
@@ -7741,6 +7759,7 @@ pub(crate) mod tests {
         .unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].text, "hi");
+        assert_eq!(bytes, xml.len() as u64);
     }
 
     fn deflate_bytes(data: &str) -> Vec<u8> {
@@ -7755,16 +7774,17 @@ pub(crate) mod tests {
     async fn fetch_danmaku_xml_decodes_raw_deflate_body() {
         let server = wiremock::MockServer::start().await;
         let xml = "<i><d p=\"1.0,1,25,16777215,1,0,a,1,5\">hi</d></i>";
+        let body = deflate_bytes(xml);
         wiremock::Mock::given(wiremock::matchers::method("GET"))
             .respond_with(
                 wiremock::ResponseTemplate::new(200)
                     .insert_header("Content-Encoding", "deflate")
-                    .set_body_bytes(deflate_bytes(xml)),
+                    .set_body_bytes(body.clone()),
             )
             .expect(1)
             .mount(&server)
             .await;
-        let items = fetch_danmaku_xml(
+        let (items, bytes) = fetch_danmaku_xml(
             &build_client().unwrap(),
             &format!("{}/41418820848.xml", server.uri()),
         )
@@ -7772,6 +7792,7 @@ pub(crate) mod tests {
         .unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].text, "hi");
+        assert_eq!(bytes, body.len() as u64);
     }
 
     #[tokio::test]
@@ -7796,7 +7817,7 @@ pub(crate) mod tests {
     fn prepare_wraps_mode_and_writes_ass_for_the_resolution() {
         let dir = tempfile::tempdir().unwrap();
         let (mode, burned, failed) = prepare_danmaku_merge_mode(
-            &Ok(vec![one_danmaku()]),
+            &Ok((vec![one_danmaku()], 0)),
             Some((1080, 1920)),
             dir.path(),
             "dl-1",
@@ -7835,7 +7856,7 @@ pub(crate) mod tests {
         pool.pool = 1;
         let mut adv = one_danmaku();
         adv.mode = 7;
-        for fetched in [&Ok(Vec::new()), &Ok(vec![pool, adv])] {
+        for fetched in [&Ok((Vec::new(), 0)), &Ok((vec![pool, adv], 0))] {
             let (mode, burned, failed) = prepare_danmaku_merge_mode(
                 fetched,
                 Some((1920, 1080)),
@@ -7854,7 +7875,7 @@ pub(crate) mod tests {
     fn prepare_falls_back_to_1080p_without_resolution() {
         let dir = tempfile::tempdir().unwrap();
         let (mode, _, _) = prepare_danmaku_merge_mode(
-            &Ok(vec![one_danmaku()]),
+            &Ok((vec![one_danmaku()], 0)),
             None,
             dir.path(),
             "dl-3",
@@ -7931,20 +7952,23 @@ pub(crate) mod tests {
     async fn fetch_danmaku_xml_decodes_zlib_deflate_body() {
         let server = wiremock::MockServer::start().await;
         let xml = "<i><d p=\"1.0,1,25,16777215,1,0,a,1,5\">hi</d></i>";
+        let body = zlib_bytes(xml);
         wiremock::Mock::given(wiremock::matchers::method("GET"))
             .respond_with(
                 wiremock::ResponseTemplate::new(200)
                     .insert_header("Content-Encoding", "deflate")
-                    .set_body_bytes(zlib_bytes(xml)),
+                    .set_body_bytes(body.clone()),
             )
             .expect(1)
             .mount(&server)
             .await;
-        let items = fetch_danmaku_xml(&build_client().unwrap(), &format!("{}/1.xml", server.uri()))
-            .await
-            .unwrap();
+        let (items, bytes) =
+            fetch_danmaku_xml(&build_client().unwrap(), &format!("{}/1.xml", server.uri()))
+                .await
+                .unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].text, "hi");
+        assert_eq!(bytes, body.len() as u64);
     }
 
     #[tokio::test]
@@ -7983,7 +8007,7 @@ pub(crate) mod tests {
             .expect(1)
             .mount(&server)
             .await;
-        let items = fetch_danmaku_xml_with_delays(
+        let (items, bytes) = fetch_danmaku_xml_with_delays(
             &build_client().unwrap(),
             &format!("{}/1.xml", server.uri()),
             &[0],
@@ -7991,6 +8015,7 @@ pub(crate) mod tests {
         .await
         .unwrap();
         assert_eq!(items.len(), 1);
+        assert_eq!(bytes, xml.len() as u64);
     }
 
     #[tokio::test]
@@ -8019,7 +8044,7 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let missing = dir.path().join("no-such-dir");
         let (mode, burned, failed) = prepare_danmaku_merge_mode(
-            &Ok(vec![one_danmaku()]),
+            &Ok((vec![one_danmaku()], 0)),
             None,
             &missing,
             "dl-x",
@@ -8042,7 +8067,7 @@ pub(crate) mod tests {
         permissions.set_readonly(true);
         std::fs::set_permissions(&ass, permissions).unwrap();
         let (mode, burned, failed) = prepare_danmaku_merge_mode(
-            &Ok(vec![one_danmaku()]),
+            &Ok((vec![one_danmaku()], 0)),
             None,
             dir.path(),
             "dl-ro",
