@@ -578,6 +578,11 @@
     "visit_and_login": "Assurez-vous d'être connecté à",
     "quit_app": "Quitter l'application"
   },
+  "notifications": {
+    "download_complete_title": "Téléchargement terminé",
+    "download_complete_body": "{{count}} téléchargement(s) enregistré(s).",
+    "download_complete_mixed_body": "{{done}} enregistré(s), {{failed}} en échec."
+  },
   "settings": {
     "title": "Paramètres",
     "language_label": "Langue",
@@ -757,6 +762,10 @@
     "taskbar_progress_description": "Affiche la progression du téléchargement dans la barre des tâches.",
     "flash_taskbar_on_complete_label": "Faire clignoter la barre à la fin",
     "flash_taskbar_on_complete_description": "Fait clignoter le bouton de la barre des tâches à la fin des téléchargements.",
+    "os_notify_complete_label": "Notification système à la fin",
+    "os_notify_complete_description": "Quand la fenêtre n'est pas au premier plan, affiche une notification système à la fin des téléchargements.",
+    "os_notify_error_label": "Notification système en cas d'erreur",
+    "os_notify_error_description": "Quand la fenêtre n'est pas au premier plan, affiche une notification système en cas d'échec de téléchargement ou d'expiration de session.",
     "toast_position_label": "Position des notifications",
     "toast_position_top_left": "En haut à gauche",
     "toast_position_top_center": "En haut au centre",

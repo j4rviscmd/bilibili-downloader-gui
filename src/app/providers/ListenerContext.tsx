@@ -14,6 +14,7 @@ import type {
   SubtitleResolvedPayload,
 } from '@/features/video/types'
 import i18n from '@/i18n'
+import { notifyInBackground } from '@/shared/lib/osNotification'
 import type { Progress } from '@/shared/progress'
 import {
   clearProgressByDownloadId,
@@ -292,11 +293,13 @@ export const ListenerProvider: FC<{ children: ReactNode }> = ({ children }) => {
         (event) => {
           const { failedLanguages } = event.payload
           const langList = failedLanguages.join('・')
-          toast.warning(
-            i18n.t('video.subtitle_download_failed', {
-              languages: langList,
-            }),
-            { duration: 6000 },
+          const title = i18n.t('video.subtitle_download_failed', {
+            languages: langList,
+          })
+          toast.warning(title, { duration: 6000 })
+          void notifyInBackground(
+            store.getState().settings.notifyOnError ?? true,
+            title,
           )
         },
       )
@@ -304,7 +307,12 @@ export const ListenerProvider: FC<{ children: ReactNode }> = ({ children }) => {
       unlistenDanmakuWarning = await listen<{ downloadId: string }>(
         'download-danmaku-warning',
         () => {
-          toast.warning(i18n.t('video.danmaku_burn_failed'), { duration: 6000 })
+          const title = i18n.t('video.danmaku_burn_failed')
+          toast.warning(title, { duration: 6000 })
+          void notifyInBackground(
+            store.getState().settings.notifyOnError ?? true,
+            title,
+          )
         },
       )
 

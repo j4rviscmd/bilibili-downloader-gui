@@ -146,6 +146,7 @@ and remains available after an application update.
 - **History search & export** - Export download history to JSON/CSV
 - **Theming** - Light/dark themes, 44 theme presets (incl. tweakcn), adjustable font size, and Google Fonts picker for the UI font
 - **Toast position** - Choose where in-app toasts appear (top/bottom × left/center/right); try it with the test button in Settings → Notifications
+- **OS notifications** - Get a system notification when downloads complete or fail while the window is unfocused; click the notification to bring the window back (toggle in Settings → Notifications)
 - **Startup page** - Choose which page opens at launch
 - **Page visibility** - Hide pages you don't use from the sidebar; hidden pages never mount, saving memory (core download pages stay fixed)
 - **Close to tray** - Closing the window hides it to the tray and keeps downloads running; restore from the tray menu (toggle in Settings → General)

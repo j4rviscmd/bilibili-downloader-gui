@@ -578,6 +578,11 @@
     "visit_and_login": "Make sure you are logged in to",
     "quit_app": "Quit App"
   },
+  "notifications": {
+    "download_complete_title": "Download complete",
+    "download_complete_body": "Saved {{count}} download(s).",
+    "download_complete_mixed_body": "Saved {{done}}, failed {{failed}}."
+  },
   "settings": {
     "title": "Settings",
     "language_label": "Language",
@@ -757,6 +762,10 @@
     "taskbar_progress_description": "Show download progress on the taskbar.",
     "flash_taskbar_on_complete_label": "Flash Taskbar on Completion",
     "flash_taskbar_on_complete_description": "Flash the taskbar button when downloads finish.",
+    "os_notify_complete_label": "OS Notification on Completion",
+    "os_notify_complete_description": "Show an OS notification when downloads finish while the window is not in front.",
+    "os_notify_error_label": "OS Notification on Error",
+    "os_notify_error_description": "Show an OS notification for download failures or an expired session while the window is not in front.",
     "toast_position_label": "Toast position",
     "toast_position_top_left": "Top left",
     "toast_position_top_center": "Top center",

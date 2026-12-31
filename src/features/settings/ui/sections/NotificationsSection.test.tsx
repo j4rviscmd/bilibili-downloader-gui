@@ -50,6 +50,8 @@ describe('NotificationsSection', () => {
       'settings.flash_taskbar_on_complete_label',
       { flashTaskbarOnComplete: false },
     ],
+    ['settings.os_notify_complete_label', { notifyOnDownloadComplete: false }],
+    ['settings.os_notify_error_label', { notifyOnError: false }],
   ])('toggling %s persists it', async (labelKey, expected) => {
     const { user } = renderWithProviders(<NotificationsSection />)
 
@@ -61,6 +63,17 @@ describe('NotificationsSection', () => {
     )
 
     await waitFor(() => expect(lastSetSettings()).toMatchObject(expected))
+  })
+
+  it('associates the OS notification switch labels with their switches', () => {
+    renderWithProviders(<NotificationsSection />)
+
+    for (const id of ['os-notify-complete-switch', 'os-notify-error-switch']) {
+      expect(document.querySelector(`label[for="${id}"]`)).not.toBeNull()
+      expect(
+        document.querySelector(`button[role="switch"]#${id}`),
+      ).not.toBeNull()
+    }
   })
 
   it('choosing a toast position persists it', async () => {

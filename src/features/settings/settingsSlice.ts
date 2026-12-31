@@ -23,6 +23,8 @@ const initialState: Settings = {
   showAppBarThemePreset: true,
   showTaskbarProgress: true,
   flashTaskbarOnComplete: true,
+  notifyOnDownloadComplete: true,
+  notifyOnError: true,
   // Note: must match the backend default (Settings::close_to_tray_enabled → true)
   closeToTray: true,
   videoCodecPriority: 'av1First',

@@ -100,6 +100,7 @@ tauri-plugin-log = "2"
 # with this crate (Cargo.lock: 2.3.2); JS 2.4.0 requires @tauri-apps/api
 # ^2.12.0, above the 2.10.1 this app resolves.
 tauri-plugin-os = "2"
+tauri-plugin-notification = "2"
 log = "0.4"
 
 # Note: cargo ignores `debug_assertions` in target.'cfg()' dependency

@@ -578,6 +578,11 @@
     "visit_and_login": "Firefoxでログインしていることを確認してください",
     "quit_app": "アプリを終了する"
   },
+  "notifications": {
+    "download_complete_title": "ダウンロード完了",
+    "download_complete_body": "{{count}}件のダウンロードを保存しました。",
+    "download_complete_mixed_body": "{{done}}件を保存、{{failed}}件は失敗しました。"
+  },
   "settings": {
     "title": "設定",
     "language_label": "言語",
@@ -757,6 +762,10 @@
     "taskbar_progress_description": "タスクバーにダウンロード進捗を表示します。",
     "flash_taskbar_on_complete_label": "完了時にタスクバーを点滅",
     "flash_taskbar_on_complete_description": "ダウンロード完了時にタスクバーボタンを点滅させます。",
+    "os_notify_complete_label": "完了時に OS 通知",
+    "os_notify_complete_description": "ウィンドウが前面にないとき、ダウンロード完了を OS の通知で知らせます。",
+    "os_notify_error_label": "エラー時に OS 通知",
+    "os_notify_error_description": "ウィンドウが前面にないとき、ダウンロードの失敗やセッション切れを OS の通知で知らせます。",
     "toast_position_label": "トーストの表示位置",
     "toast_position_top_left": "左上",
     "toast_position_top_center": "上中央",

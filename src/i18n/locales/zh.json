@@ -578,6 +578,11 @@
     "visit_and_login": "请确认已登录",
     "quit_app": "退出应用"
   },
+  "notifications": {
+    "download_complete_title": "下载完成",
+    "download_complete_body": "已保存 {{count}} 个下载。",
+    "download_complete_mixed_body": "已保存 {{done}} 个，{{failed}} 个失败。"
+  },
   "settings": {
     "title": "设置",
     "language_label": "语言",
@@ -757,6 +762,10 @@
     "taskbar_progress_description": "在任务栏显示下载进度。",
     "flash_taskbar_on_complete_label": "完成时闪烁任务栏",
     "flash_taskbar_on_complete_description": "下载完成时闪烁任务栏按钮。",
+    "os_notify_complete_label": "完成时发送系统通知",
+    "os_notify_complete_description": "窗口不在前台时，下载完成会通过系统通知提醒。",
+    "os_notify_error_label": "出错时发送系统通知",
+    "os_notify_error_description": "窗口不在前台时，下载失败或登录过期会通过系统通知提醒。",
     "toast_position_label": "通知显示位置",
     "toast_position_top_left": "左上",
     "toast_position_top_center": "上方居中",

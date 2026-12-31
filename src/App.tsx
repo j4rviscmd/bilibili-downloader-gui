@@ -3,6 +3,7 @@ import { MenuAboutDialog } from '@/features/about'
 import { FirefoxPermissionDialog } from '@/features/login'
 import {
   useDownloadCompletionNotifications,
+  useNotificationClickToFocus,
   useTaskbarProgress,
 } from '@/features/notifications'
 import { useFontFamilyEffect } from '@/features/settings/hooks/useFontFamilyEffect'
@@ -36,6 +37,7 @@ function App() {
   useRecordLastOpenedPage()
   useTaskbarProgress()
   useDownloadCompletionNotifications()
+  useNotificationClickToFocus()
   useRevealMainWindow()
 
   useEffect(() => {

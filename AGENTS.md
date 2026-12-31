@@ -51,6 +51,17 @@ npx shadcn@latest add <component>
   (`generate_handler!`) in `src-tauri/src/lib.rs`
 - Gate dev-only features behind `#[cfg(debug_assertions)]`
 
+### Prefer Tauri APIs over Web/DOM APIs
+
+When checking app or OS state, use the Tauri APIs
+(`@tauri-apps/api/window`, `@tauri-apps/plugin-os`, etc.) instead of
+HTML/DOM properties or browser APIs (`document.hasFocus()`,
+`document.visibilityState`, `navigator.*`). This covers window focus,
+visibility, minimized/maximized, theme, platform/architecture, monitors, and
+similar state — not only focus. Tauri APIs read the real OS state; if a query
+needs a permission, add it to `src-tauri/capabilities/default.json` (most
+window queries are already covered by `core:default`).
+
 ### Persistent User Preferences
 
 - **Do not use `localStorage` / webview storage for user preferences.**

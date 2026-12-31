@@ -2,6 +2,7 @@ import { refreshCookie, setSession } from '@/features/login'
 import type { User } from '@/features/user'
 import { setUser } from '@/features/user'
 import i18n from '@/i18n'
+import { notifyInBackground } from '@/shared/lib/osNotification'
 import { toast } from '@/shared/ui/toast'
 
 /**
@@ -28,7 +29,7 @@ export function isUnauthorizedError(error: string): boolean {
  * (which would create a circular dependency).
  */
 export type SessionStore = {
-  getState: () => { user: User }
+  getState: () => { user: User; settings?: { notifyOnError?: boolean } }
   dispatch: (action: unknown) => void
 }
 
@@ -69,19 +70,26 @@ async function tryRefreshOnce(): Promise<boolean> {
  * @param store - Redux store instance (or compatible subset)
  */
 export async function handleSessionExpiry(store: SessionStore): Promise<void> {
-  const state = store.getState()
-  const wasLoggedIn = state.user.data.isLogin
+  const wasLoggedIn = store.getState().user.data.isLogin
 
   if (!wasLoggedIn) return
 
   const refreshed = await tryRefreshOnce()
+
+  // Why: concurrent callers share tryRefreshOnce(); after a failed refresh
+  // only the first caller to resume must toast/notify/logout — later ones
+  // see isLogin already cleared by that logout dispatch and bail out here.
+  const state = store.getState()
+  if (!state.user.data.isLogin) return
 
   if (refreshed) {
     toast.info(i18n.t('login.cookie_refreshed'))
     return
   }
 
-  toast.warning(i18n.t('login.session_expired'))
+  const title = i18n.t('login.session_expired')
+  toast.warning(title)
+  void notifyInBackground(state.settings?.notifyOnError ?? true, title)
   store.dispatch(
     setUser({
       ...state.user,

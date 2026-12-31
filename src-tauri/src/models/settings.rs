@@ -245,6 +245,18 @@ pub struct Settings {
     )]
     pub flash_taskbar_on_complete: Option<bool>,
     #[serde(
+        rename = "notifyOnDownloadComplete",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub notify_on_download_complete: Option<bool>,
+    #[serde(
+        rename = "notifyOnError",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub notify_on_error: Option<bool>,
+    #[serde(
         rename = "closeToTray",
         default,
         skip_serializing_if = "Option::is_none"
@@ -1039,5 +1051,34 @@ mod tests {
         assert_eq!(out["closeToTray"], false);
         let out = serde_json::to_value(Settings::default()).unwrap();
         assert!(out.get("closeToTray").is_none());
+    }
+
+    #[test]
+    fn test_notify_fields_serde_and_default() {
+        let off: Settings = serde_json::from_value(serde_json::json!({
+            "language": "en",
+            "notifyOnDownloadComplete": false,
+            "notifyOnError": false
+        }))
+        .unwrap();
+        assert_eq!(off.notify_on_download_complete, Some(false));
+        assert_eq!(off.notify_on_error, Some(false));
+
+        let absent: Settings =
+            serde_json::from_value(serde_json::json!({ "language": "en" })).unwrap();
+        assert_eq!(absent.notify_on_download_complete, None);
+        assert_eq!(absent.notify_on_error, None);
+
+        let out = serde_json::to_value(Settings {
+            notify_on_download_complete: Some(false),
+            notify_on_error: Some(false),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(out["notifyOnDownloadComplete"], false);
+        assert_eq!(out["notifyOnError"], false);
+        let out = serde_json::to_value(Settings::default()).unwrap();
+        assert!(out.get("notifyOnDownloadComplete").is_none());
+        assert!(out.get("notifyOnError").is_none());
     }
 }

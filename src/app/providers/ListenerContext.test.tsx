@@ -31,6 +31,12 @@ import { ListenerProvider } from './ListenerContext'
 vi.mock('@/shared/ui/toast', () => ({
   toast: { info: vi.fn(), warning: vi.fn(), error: vi.fn(), success: vi.fn() },
 }))
+const { mockNotifyInBackground } = vi.hoisted(() => ({
+  mockNotifyInBackground: vi.fn(),
+}))
+vi.mock('@/shared/lib/osNotification', () => ({
+  notifyInBackground: mockNotifyInBackground,
+}))
 
 // i18n: the provider calls the raw i18n.t on the @/i18n singleton; the
 // centralized setup mock provides identity t with {{var}} interpolation.
@@ -394,6 +400,25 @@ describe('download-subtitle-warning', () => {
       'video.subtitle_download_failed',
       { duration: 6000 },
     )
+    expect(mockNotifyInBackground).toHaveBeenCalledWith(
+      true,
+      'video.subtitle_download_failed',
+    )
+  })
+
+  it('passes enabled=false when notifyOnError is off', async () => {
+    store.dispatch(setSettings({ notifyOnError: false }))
+    await mount()
+    act(() => {
+      emitTauriEvent('download-subtitle-warning', {
+        failedLanguages: ['日本語'],
+      })
+    })
+    expect(mockNotifyInBackground).toHaveBeenCalledWith(
+      false,
+      'video.subtitle_download_failed',
+    )
+    store.dispatch(setSettings({ notifyOnError: true }))
   })
 })
 
@@ -406,6 +431,23 @@ describe('download-danmaku-warning', () => {
     expect(toast.warning).toHaveBeenCalledWith('video.danmaku_burn_failed', {
       duration: 6000,
     })
+    expect(mockNotifyInBackground).toHaveBeenCalledWith(
+      true,
+      'video.danmaku_burn_failed',
+    )
+  })
+
+  it('passes enabled=false when notifyOnError is off', async () => {
+    store.dispatch(setSettings({ notifyOnError: false }))
+    await mount()
+    act(() => {
+      emitTauriEvent('download-danmaku-warning', { downloadId: 'dl-danmaku' })
+    })
+    expect(mockNotifyInBackground).toHaveBeenCalledWith(
+      false,
+      'video.danmaku_burn_failed',
+    )
+    store.dispatch(setSettings({ notifyOnError: true }))
   })
 })
 

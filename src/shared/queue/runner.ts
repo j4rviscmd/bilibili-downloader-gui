@@ -2,6 +2,7 @@ import i18n from '@/i18n'
 import { setError } from '@/shared/downloadStatus/downloadStatusSlice'
 import { logger } from '@/shared/lib/logger'
 import { mapBackendError } from '@/shared/lib/mapBackendError'
+import { notifyInBackground } from '@/shared/lib/osNotification'
 import { toast } from '@/shared/ui/toast'
 
 import type { PartExecutor } from './api/executeDownloadPart'
@@ -38,7 +39,7 @@ export type QueueRunnerStore = {
     queue: QueueItem[]
     // Structural (not imported from features/settings): the shared queue
     // domain must not depend upward on a feature layer.
-    settings: { maxConcurrentDownloads?: number }
+    settings: { maxConcurrentDownloads?: number; notifyOnError?: boolean }
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- match redux dispatch looseness without importing the store type
   dispatch: (action: any) => unknown
@@ -80,13 +81,14 @@ export function clampConcurrency(raw: unknown): number {
  * kick absorbs the subscriber notifications fired by its own dispatches.
  *
  * The executor and resolver are injected (`createQueueRunner(executor,
- * getStore, resolver)`), so runner unit tests pass fakes and assert
- * ordering/cancel/error flows without Tauri.
+ * getStore, resolver, onSessionExpiry?)`), so runner unit tests pass fakes
+ * and assert ordering/cancel/error flows without Tauri.
  */
 export function createQueueRunner(
   executor: PartExecutor,
   getStore: () => QueueRunnerStore,
   resolver: PartResolver,
+  onSessionExpiry?: () => void | Promise<void>,
 ): { start: () => () => void; stop: () => void } {
   let activeCount = 0
   let stopped = false
@@ -249,8 +251,10 @@ export function createQueueRunner(
   function notifyPartError(item: QueueItem, raw: string): void {
     const key = mapBackendError(raw)
     // Constraint: when mapBackendError has no mapping AND the raw error is
-    // ERR::UNAUTHORIZED, skip — session expiry is handled centrally by
-    // interceptInvokeError/handleSessionExpiry, which emits its own toast.
+    // ERR::UNAUTHORIZED, skip the toast/OS notification here — session
+    // expiry (refresh, logout toast, its own OS notification) is delegated
+    // to the injected onSessionExpiry callback (wired to
+    // handleSessionExpiry in main.tsx), which emits them once per expiry.
     // (Inlined check: importing app/lib from the shared queue domain would
     // invert the layering.)
     const description = key
@@ -258,7 +262,12 @@ export function createQueueRunner(
       : raw.includes('ERR::UNAUTHORIZED')
         ? null
         : raw
-    if (!description) return
+    if (!description) {
+      void Promise.resolve(onSessionExpiry?.()).catch((e) =>
+        logger.error('session expiry handling failed', e),
+      )
+      return
+    }
 
     const isTransientError = TRANSIENT_ERROR_CODES.some((code) =>
       raw.includes(code),
@@ -271,14 +280,20 @@ export function createQueueRunner(
       title: item.title,
       description,
     })
+    const title = i18n.t('video.download_failed')
     // The wrapper (`@/shared/ui/toast`) injects the Copy button and disables
     // the close button app-wide, so only the localized text is passed.
-    toast.error(i18n.t('video.download_failed'), {
+    toast.error(title, {
       duration: Infinity,
       description: retryHint
         ? `${partDescription}\n${retryHint}`
         : partDescription,
     })
+    void notifyInBackground(
+      getStore().getState().settings.notifyOnError ?? true,
+      title,
+      partDescription,
+    )
     getStore().dispatch(
       setError(retryHint ? `${description}\n${retryHint}` : description),
     )
