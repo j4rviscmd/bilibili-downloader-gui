@@ -220,8 +220,11 @@ regression (only the codecov upload inside is report-only).
   `Analyze (rust)` run only when `src-tauri/` changed. Frontend jobs
   (Lint / Frontend Build / Test), CodeQL `Analyze (javascript-typescript)`
   and E2E run only when something outside `docs/`, `.github/` and `*.md`
-  changed. Format, Docs Format, gitleaks, `PR Title` and CodeQL
-  `Analyze (actions)` always run. A workflow-level `paths:` filter is
+  changed, or when a `.ts`/`.tsx`/`.js`/`.mjs` file under `docs/` changed
+  (root tests import `docs/src/lib` and `docs/scripts`). Renames count as
+  both the old and the new path (`--no-renames`). Format, Docs Format,
+  gitleaks, `PR Title` and CodeQL `Analyze (actions)` always run. A
+  workflow-level `paths:` filter is
   deliberately not used: a skipped workflow leaves its required checks
   pending and blocks merging, while a skipped job reports success
   (GitHub docs, "Handling skipped but required checks"). When the
@@ -249,7 +252,8 @@ regression (only the codecov upload inside is report-only).
 - **E2E Tests** (`.github/workflows/e2e.yml`) run in a macOS +
   Windows matrix and are **NOT a required** status check. They run
   only when the PR changes files outside `docs/`, `.github/` and `*.md`
-  (see Path-gated jobs).
+  or a `.ts`/`.tsx`/`.js`/`.mjs` file under `docs/` (see Path-gated
+  jobs).
 - When monitoring CI (e.g. during `worktree-finish`), do **not** wait
   for the E2E workflow to finish — all required checks passing
   (`ci-status`, `Secret Scan`, `PR Title`, CodeQL `Analyze (...)` +

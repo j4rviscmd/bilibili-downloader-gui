@@ -13,9 +13,11 @@ while IFS= read -r path || [ -n "$path" ]; do
   case "$path" in
     src-tauri/*) rust=true ;;
   esac
-  # Why docs/, .github/ and *.md are excluded from app: they cannot change
-  # app behavior, so app-only checks skip them (AGENTS.md, Path-gated jobs)
+  # Why docs/, .github/ and *.md are excluded from app except docs JS/TS
+  # (root tests import docs/src/lib and docs/scripts): app-only checks skip them
+  # (AGENTS.md, Path-gated jobs)
   case "$path" in
+    docs/*.ts | docs/*.tsx | docs/*.js | docs/*.mjs) app=true ;;
     docs/* | .github/* | *.md) ;;
     *) app=true ;;
   esac

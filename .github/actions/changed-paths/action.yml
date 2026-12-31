@@ -9,7 +9,7 @@ outputs:
     description: '"true" when src-tauri/ changed'
     value: ${{ steps.classify.outputs.rust }}
   app:
-    description: '"true" when anything outside docs/, .github/ and *.md changed'
+    description: '"true" when anything outside docs/ (except .ts/.tsx/.js/.mjs), .github/ and *.md changed'
     value: ${{ steps.classify.outputs.app }}
 runs:
   using: composite
@@ -27,7 +27,7 @@ runs:
           # non-ASCII paths, defeating the prefix matching in classify.sh
           # Why HEAD^1 HEAD: pull_request checkouts are merge commits with the
           # PR base as the first parent (fetch-depth: 2 in the caller)
-          git -c core.quotePath=false diff --name-only HEAD^1 HEAD | bash "$script"
+          git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD | bash "$script"
         else
           bash "$script" --force < /dev/null
         fi
