@@ -36,11 +36,11 @@ jobs:
           # `[[ =~ ]]` are a quoting pitfall.
           # Note: no special case for release-please (`chore(main): release
           # X.Y.Z`) or Renovate (`chore(deps): ...`) titles — both match.
-          re='^(feat|fix|perf|revert|docs|style|refactor|test|chore|ci)(\([^)]+\))?!?: .+'
+          re='^(feat|fix|perf|revert|docs|style|refactor|test|chore|ci)(\([^)]+\))?!?: [[:space:]]*[^[:space:]].*'
           if [[ ! "$PR_TITLE" =~ $re ]]; then
             # Why: workflow-command message bodies decode %XX sequences
             # (same escaping as @actions/core), so % in the raw title is
             # escaped before emission.
-            echo "::error::PR title must follow Conventional Commits: <type>(<scope>)?!?: <description>, where <type> is one of feat, fix, perf, revert, docs, style, refactor, test, chore, ci (see CONTRIBUTING.md). Got: ${PR_TITLE//%/%25}"
+            echo "::error::PR title must follow Conventional Commits, e.g. 'feat(video): change downloads' (the scope and breaking-change marker '!' are optional; <type> is one of feat, fix, perf, revert, docs, style, refactor, test, chore, ci — see CONTRIBUTING.md). Got: ${PR_TITLE//%/%25}"
             exit 1
           fi
