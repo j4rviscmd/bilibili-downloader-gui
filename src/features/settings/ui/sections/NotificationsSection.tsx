@@ -100,6 +100,30 @@ export function NotificationsSection() {
           }}
         />
       </SettingRow>
+      <SettingRow
+        label={t('settings.os_notify_complete_label')}
+        description={t('settings.os_notify_complete_description')}
+      >
+        <Switch
+          data-testid="os-notify-complete-switch"
+          checked={settings.notifyOnDownloadComplete ?? true}
+          onCheckedChange={(checked) => {
+            saveByForm({ notifyOnDownloadComplete: checked })
+          }}
+        />
+      </SettingRow>
+      <SettingRow
+        label={t('settings.os_notify_error_label')}
+        description={t('settings.os_notify_error_description')}
+      >
+        <Switch
+          data-testid="os-notify-error-switch"
+          checked={settings.notifyOnError ?? true}
+          onCheckedChange={(checked) => {
+            saveByForm({ notifyOnError: checked })
+          }}
+        />
+      </SettingRow>
     </div>
   )
 }

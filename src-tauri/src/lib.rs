@@ -184,6 +184,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_os::init())
+        .plugin(tauri_plugin_notification::init())
         // Note: tauri-plugin-store is intentionally NOT registered anymore
         // (issue #560): its in-memory cache hides writes made by other app
         // processes and its save() is a plain non-atomic fs::write. All four

@@ -34,6 +34,12 @@ vi.mock('@/i18n', () => ({
       `${key}${opts ? `:${JSON.stringify(opts)}` : ''}`,
   },
 }))
+const { mockNotifyInBackground } = vi.hoisted(() => ({
+  mockNotifyInBackground: vi.fn(),
+}))
+vi.mock('@/shared/lib/osNotification', () => ({
+  notifyInBackground: mockNotifyInBackground,
+}))
 
 const resolveNone: PartResolver = async () => {
   throw new Error('unexpected resolve')
@@ -755,8 +761,40 @@ describe('createQueueRunner', () => {
     expect(
       vi.mocked(toast.error).mock.calls.at(-1)?.[1]?.description,
     ).toContain('"page":3')
+    expect(mockNotifyInBackground).toHaveBeenCalledWith(
+      true,
+      'video.download_failed',
+      expect.stringContaining('"page":3'),
+    )
     expect(executed).toEqual([2])
     expect(second.status).toBe('done')
+  })
+
+  it('passes enabled=false to the OS notification when notifyOnError is off', async () => {
+    store.dispatch(setSettings({ notifyOnError: false }))
+    store.dispatch(
+      enqueueBatch([
+        { videoId: 'BVa', page: 1, cid: null, title: 'A', thumbnailUrl: null },
+      ]) as never,
+    )
+    createQueueRunner(
+      async () => {
+        throw new Error('ERR::VIDEO_NOT_FOUND')
+      },
+      asRunnerStore,
+      async () => ({
+        cid: 1,
+        title: 'A',
+        thumbnailUrl: null,
+        payload: payload(1),
+      }),
+    ).start()
+    await settle()
+    expect(mockNotifyInBackground).toHaveBeenCalledWith(
+      false,
+      'video.download_failed',
+      expect.any(String),
+    )
   })
 
   it('reports the expanded row (not the placeholder) when an expanded part fails', async () => {

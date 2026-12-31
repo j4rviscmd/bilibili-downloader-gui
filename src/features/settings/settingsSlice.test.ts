@@ -76,6 +76,11 @@ describe('settingsSlice', () => {
     expect(settingsSlice.getInitialState().closeToTray).toBe(true)
   })
 
+  it('defaults OS notifications to on', () => {
+    expect(settingsSlice.getInitialState().notifyOnDownloadComplete).toBe(true)
+    expect(settingsSlice.getInitialState().notifyOnError).toBe(true)
+  })
+
   it('defaults disabledPages to empty and merges visibility patches', () => {
     // Empty = every page visible; a regression here would hide pages on
     // fresh installs before the persisted settings arrive.

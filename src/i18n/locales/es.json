@@ -577,6 +577,11 @@
     "visit_and_login": "Asegúrate de haber iniciado sesión en",
     "quit_app": "Salir de la aplicación"
   },
+  "notifications": {
+    "download_complete_title": "Descarga completada",
+    "download_complete_body": "Se guardaron {{count}} descargas.",
+    "download_complete_mixed_body": "Se guardaron {{done}}, fallaron {{failed}}."
+  },
   "settings": {
     "title": "Configuración",
     "language_label": "Idioma",
@@ -756,6 +761,10 @@
     "taskbar_progress_description": "Muestra el progreso de descarga en la barra de tareas.",
     "flash_taskbar_on_complete_label": "Parpadear barra al completar",
     "flash_taskbar_on_complete_description": "Hace parpadear el botón de la barra de tareas al terminar.",
+    "os_notify_complete_label": "Notificación del sistema al completar",
+    "os_notify_complete_description": "Cuando la ventana no está al frente, muestra una notificación del sistema al terminar las descargas.",
+    "os_notify_error_label": "Notificación del sistema al fallar",
+    "os_notify_error_description": "Cuando la ventana no está al frente, muestra una notificación del sistema si falla una descarga o caduca la sesión.",
     "toast_position_label": "Posición de las notificaciones",
     "toast_position_top_left": "Arriba a la izquierda",
     "toast_position_top_center": "Arriba al centro",

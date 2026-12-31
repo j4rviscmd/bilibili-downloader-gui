@@ -50,6 +50,8 @@ describe('NotificationsSection', () => {
       'settings.flash_taskbar_on_complete_label',
       { flashTaskbarOnComplete: false },
     ],
+    ['settings.os_notify_complete_label', { notifyOnDownloadComplete: false }],
+    ['settings.os_notify_error_label', { notifyOnError: false }],
   ])('toggling %s persists it', async (labelKey, expected) => {
     const { user } = renderWithProviders(<NotificationsSection />)
 

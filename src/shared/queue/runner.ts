@@ -2,6 +2,7 @@ import i18n from '@/i18n'
 import { setError } from '@/shared/downloadStatus/downloadStatusSlice'
 import { logger } from '@/shared/lib/logger'
 import { mapBackendError } from '@/shared/lib/mapBackendError'
+import { notifyInBackground } from '@/shared/lib/osNotification'
 import { toast } from '@/shared/ui/toast'
 
 import type { PartExecutor } from './api/executeDownloadPart'
@@ -38,7 +39,7 @@ export type QueueRunnerStore = {
     queue: QueueItem[]
     // Structural (not imported from features/settings): the shared queue
     // domain must not depend upward on a feature layer.
-    settings: { maxConcurrentDownloads?: number }
+    settings: { maxConcurrentDownloads?: number; notifyOnError?: boolean }
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- match redux dispatch looseness without importing the store type
   dispatch: (action: any) => unknown
@@ -271,14 +272,20 @@ export function createQueueRunner(
       title: item.title,
       description,
     })
+    const title = i18n.t('video.download_failed')
     // The wrapper (`@/shared/ui/toast`) injects the Copy button and disables
     // the close button app-wide, so only the localized text is passed.
-    toast.error(i18n.t('video.download_failed'), {
+    toast.error(title, {
       duration: Infinity,
       description: retryHint
         ? `${partDescription}\n${retryHint}`
         : partDescription,
     })
+    void notifyInBackground(
+      getStore().getState().settings.notifyOnError ?? true,
+      title,
+      partDescription,
+    )
     getStore().dispatch(
       setError(retryHint ? `${description}\n${retryHint}` : description),
     )

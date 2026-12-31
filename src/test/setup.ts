@@ -28,6 +28,13 @@ vi.mock('@tauri-apps/plugin-log', () => ({
   trace: vi.fn(),
 }))
 
+vi.mock('@tauri-apps/plugin-notification', () => ({
+  isPermissionGranted: vi.fn().mockResolvedValue(true),
+  requestPermission: vi.fn().mockResolvedValue('granted'),
+  sendNotification: vi.fn(),
+  onAction: vi.fn().mockResolvedValue({ id: 1, unregister: vi.fn() }),
+}))
+
 // Mock @tauri-apps/api/event with an in-memory event bus. The factory is
 // hoisted above imports, so the bus module is loaded lazily to keep the
 // registry shared with `emitTauriEvent` used by tests.

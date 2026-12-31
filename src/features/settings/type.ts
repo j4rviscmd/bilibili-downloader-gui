@@ -143,6 +143,8 @@ export interface Settings {
    * Defaults to true if not specified.
    */
   flashTaskbarOnComplete?: boolean
+  notifyOnDownloadComplete?: boolean
+  notifyOnError?: boolean
   /** Defaults to true if not specified. */
   closeToTray?: boolean
   /**

@@ -20,6 +20,12 @@ vi.mock('@/i18n', () => ({
     t: vi.fn((key: string) => key),
   },
 }))
+const { mockNotifyInBackground } = vi.hoisted(() => ({
+  mockNotifyInBackground: vi.fn(),
+}))
+vi.mock('@/shared/lib/osNotification', () => ({
+  notifyInBackground: mockNotifyInBackground,
+}))
 
 // Mock Redux actions
 vi.mock('@/features/user', async (importOriginal) => {
@@ -60,7 +66,10 @@ const mockToastInfo = toast.info as unknown as ReturnType<typeof vi.fn>
 /**
  * Creates a mock SessionStore with the given login state.
  */
-function createMockStore(isLogin: boolean): SessionStore & {
+function createMockStore(
+  isLogin: boolean,
+  settings?: { notifyOnError?: boolean },
+): SessionStore & {
   dispatched: unknown[]
 } {
   const dispatched: unknown[] = []
@@ -78,6 +87,7 @@ function createMockStore(isLogin: boolean): SessionStore & {
         },
         hasCookie: isLogin,
       },
+      settings,
     }),
     dispatch: (action: unknown) => {
       dispatched.push(action)
@@ -141,6 +151,10 @@ describe('invokeErrorHandler', () => {
 
       expect(mockRefreshCookie).toHaveBeenCalled()
       expect(mockToastWarning).toHaveBeenCalledWith('login.session_expired')
+      expect(mockNotifyInBackground).toHaveBeenCalledWith(
+        true,
+        'login.session_expired',
+      )
 
       const setUserAction = mockStore.dispatched.find(
         (a: unknown) => (a as { type: string }).type === 'user/setUser',
@@ -162,7 +176,20 @@ describe('invokeErrorHandler', () => {
 
       expect(mockToastWarning).not.toHaveBeenCalled()
       expect(mockToastInfo).not.toHaveBeenCalled()
+      expect(mockNotifyInBackground).not.toHaveBeenCalled()
       expect(mockStore.dispatched.length).toBe(0)
+    })
+
+    it('passes enabled=false to the OS notification when notifyOnError is off', async () => {
+      mockRefreshCookie.mockRejectedValue(new Error('refresh failed'))
+      const mockStore = createMockStore(true, { notifyOnError: false })
+
+      await handleSessionExpiry(mockStore)
+
+      expect(mockNotifyInBackground).toHaveBeenCalledWith(
+        false,
+        'login.session_expired',
+      )
     })
 
     it('should preserve user data except isLogin on logout', async () => {

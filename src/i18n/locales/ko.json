@@ -577,6 +577,11 @@
     "visit_and_login": "에 로그인되어 있는지 확인하세요",
     "quit_app": "앱 종료"
   },
+  "notifications": {
+    "download_complete_title": "다운로드 완료",
+    "download_complete_body": "{{count}}개 다운로드를 저장했습니다.",
+    "download_complete_mixed_body": "{{done}}개 저장, {{failed}}개 실패"
+  },
   "settings": {
     "title": "설정",
     "language_label": "언어",
@@ -756,6 +761,10 @@
     "taskbar_progress_description": "작업 표시줄에 다운로드 진행률을 표시합니다.",
     "flash_taskbar_on_complete_label": "완료 시 작업 표시줄 깜빡임",
     "flash_taskbar_on_complete_description": "다운로드 완료 시 작업 표시줄 버튼을 깜빡입니다.",
+    "os_notify_complete_label": "완료 시 OS 알림",
+    "os_notify_complete_description": "창이 앞에 없을 때 다운로드 완료를 OS 알림으로 알려줍니다.",
+    "os_notify_error_label": "오류 시 OS 알림",
+    "os_notify_error_description": "창이 앞에 없을 때 다운로드 실패나 세션 만료를 OS 알림으로 알려줍니다.",
     "toast_position_label": "토스트 표시 위치",
     "toast_position_top_left": "왼쪽 위",
     "toast_position_top_center": "가운데 위",

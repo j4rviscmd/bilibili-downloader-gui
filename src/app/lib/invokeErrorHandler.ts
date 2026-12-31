@@ -2,6 +2,7 @@ import { refreshCookie, setSession } from '@/features/login'
 import type { User } from '@/features/user'
 import { setUser } from '@/features/user'
 import i18n from '@/i18n'
+import { notifyInBackground } from '@/shared/lib/osNotification'
 import { toast } from '@/shared/ui/toast'
 
 /**
@@ -28,7 +29,7 @@ export function isUnauthorizedError(error: string): boolean {
  * (which would create a circular dependency).
  */
 export type SessionStore = {
-  getState: () => { user: User }
+  getState: () => { user: User; settings?: { notifyOnError?: boolean } }
   dispatch: (action: unknown) => void
 }
 
@@ -81,7 +82,9 @@ export async function handleSessionExpiry(store: SessionStore): Promise<void> {
     return
   }
 
-  toast.warning(i18n.t('login.session_expired'))
+  const title = i18n.t('login.session_expired')
+  toast.warning(title)
+  void notifyInBackground(state.settings?.notifyOnError ?? true, title)
   store.dispatch(
     setUser({
       ...state.user,
