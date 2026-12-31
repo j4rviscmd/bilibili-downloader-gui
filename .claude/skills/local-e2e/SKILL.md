@@ -188,8 +188,10 @@ cancelable: true })` on the focused element or window, as
 - Playlist selection survives reopening the same playlist: the first load
   selects every video by default, but after a test clears it, reopening
   the same collection keeps it empty. Do not assert
-  `waitForBar(total, total)` after re-opening the same collection; navigate
-  away first or set the selection state the test needs.
+  `waitForBar(total, total)` after re-opening the same collection, and do
+  not expect navigating away and back to reset it (the page stays mounted
+  and the reset guard skips the same playlist key); set the selection the
+  test needs explicitly with the row / select-all controls.
 
 ## Real data and the API
 
