@@ -321,6 +321,45 @@ describe('VideoPreviewDialog (official embed overlay)', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('drops the settled-open sync when the entry already switched', async () => {
+    stubRect(48, 120, 800, 450)
+    const resolveOpen: Array<(v: unknown) => void> = []
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === 'open_preview_player'
+        ? new Promise((resolve) => resolveOpen.push(resolve))
+        : Promise.resolve(undefined),
+    )
+    const { rerender } = render(
+      wrapped(<VideoPreviewDialog entry={entry} onClose={() => {}} />),
+    )
+    await waitFor(() => {
+      expect(openCalls()).toHaveLength(1)
+    })
+
+    // A is still opening: close the dialog (its placeholder unmounts),
+    // then open B, whose open settles right away.
+    rerender(wrapped(<VideoPreviewDialog entry={null} onClose={() => {}} />))
+    await waitFor(() => {
+      expect(closeCalls()).toHaveLength(1)
+    })
+    const entryB: VideoSearchEntry = { ...entry, bvid: 'BV1De411p77s' }
+    rerender(wrapped(<VideoPreviewDialog entry={entryB} onClose={() => {}} />))
+    await waitFor(() => {
+      expect(openCalls()).toHaveLength(2)
+    })
+    mockInvoke.mockClear()
+    await act(async () => {
+      resolveOpen[1](undefined)
+    })
+    expect(syncCalls()).toHaveLength(1)
+
+    // A settles last over B's live overlay: nothing may be sent for it.
+    await act(async () => {
+      resolveOpen[0](undefined)
+    })
+    expect(syncCalls()).toHaveLength(1)
+  })
+
   it('still surfaces the retry message when the rejection carries no message', async () => {
     stubRect(48, 120, 800, 450)
     // invoke can reject with a message-less error: the state must stay

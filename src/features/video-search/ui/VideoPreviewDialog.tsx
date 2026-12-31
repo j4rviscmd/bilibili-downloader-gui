@@ -113,6 +113,11 @@ export function VideoPreviewDialog({
           },
           entry.page ?? 1,
         )
+        // Why: the open may settle after the dialog closed or switched entries —
+        // without this guard the stale settle would mark openedRef and sync the
+        // old rect onto the overlay now showing the new entry (see the
+        // settled-open race test in VideoPreviewDialog.test.tsx)
+        if (cancelled) return
         openedRef.current = true
         const settled = el.getBoundingClientRect()
         void syncPreviewPlayer({
