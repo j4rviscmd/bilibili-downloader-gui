@@ -179,6 +179,41 @@ describe('WatchHistoryList', () => {
     expect(scroller).toHaveAttribute('data-own-height', 'unset')
   })
 
+  it('reports a preview target with the entry page and aid', async () => {
+    const onPreview = vi.fn()
+    const { user } = renderList({
+      entries: [{ ...entry, page: 3 }],
+      onPreview,
+    })
+
+    await user.click(screen.getByTestId('thumb-preview'))
+
+    expect(onPreview).toHaveBeenCalledWith({
+      bvid: 'BV1zz',
+      title: 'A watched video',
+      page: 3,
+      aid: 42,
+    })
+  })
+
+  it('omits the preview button for entries without bvid', () => {
+    renderList({ entries: [{ ...entry, bvid: '' }], onPreview: vi.fn() })
+
+    expect(screen.queryByTestId('thumb-preview')).toBeNull()
+  })
+
+  it('omits aid for non-archive entries', async () => {
+    const onPreview = vi.fn()
+    const { user } = renderList({
+      entries: [{ ...entry, aid: 0 }],
+      onPreview,
+    })
+
+    await user.click(screen.getByTestId('thumb-preview'))
+
+    expect(onPreview.mock.calls[0][0].aid).toBeUndefined()
+  })
+
   it('falls back to its own scroller height without a scroll parent', () => {
     renderList()
 

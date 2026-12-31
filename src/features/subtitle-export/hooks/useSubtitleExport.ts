@@ -163,7 +163,7 @@ export function useSubtitleExport(): UseSubtitleExportResult {
       }
       const contentId = extractContentId(resolved)
       if (!contentId) {
-        setLoadError(t('validation.video.url.format'))
+        setLoadError(t('validation.video.url.subtitle_format'))
         setLoadStatus('error')
         return
       }

@@ -44,6 +44,7 @@ use crate::models::frontend_dto::Playlist;
 use crate::models::frontend_dto::PlaylistRef;
 use crate::models::frontend_dto::Quality;
 use crate::models::frontend_dto::SearchFilters;
+use crate::models::frontend_dto::SpacePage;
 use crate::models::frontend_dto::SubtitleDto;
 use crate::models::frontend_dto::User;
 use crate::models::frontend_dto::Video;
@@ -228,6 +229,7 @@ pub fn run() {
             remove_favorite_videos,
             fetch_favorite_videos,
             fetch_playlist,
+            fetch_space_page,
             fetch_watch_history,
             search_videos,
             search_suggest,
@@ -1551,6 +1553,13 @@ async fn remove_favorite_videos(
 #[tauri::command]
 async fn fetch_playlist(app: AppHandle, playlist: PlaylistRef) -> Result<Playlist, String> {
     playlists::fetch_playlist(&app, playlist)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn fetch_space_page(app: AppHandle, mid: i64, pn: i32) -> Result<SpacePage, String> {
+    playlists::fetch_space_page(&app, mid, pn)
         .await
         .map_err(|e| e.to_string())
 }

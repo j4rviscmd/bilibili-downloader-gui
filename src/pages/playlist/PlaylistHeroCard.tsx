@@ -9,13 +9,17 @@ import { useTranslation } from 'react-i18next'
 
 export function PlaylistHeroCard({ playlist }: { playlist: Playlist }) {
   const { t } = useTranslation()
+  // Why: only loaded pages contribute to totalSeconds, so upload lists hide
+  // the duration rather than show a partial total (PlaylistHeroCard.test.tsx).
   const totalSeconds = playlist.videos.reduce((s, v) => s + v.duration, 0)
-  const kindKey =
-    playlist.kind === 'series' ? 'playlist.kind_series' : 'playlist.kind_season'
-  const browserUrl = buildPlaylistUrl(
-    { id: playlist.id, mid: playlist.owner?.mid },
-    playlist.videos[0]?.bvid,
-  )
+  const kindKey = `playlist.kind_${playlist.kind}`
+  const browserUrl =
+    playlist.kind === 'space'
+      ? `https://space.bilibili.com/${playlist.id}/video`
+      : buildPlaylistUrl(
+          { id: playlist.id, mid: playlist.owner?.mid },
+          playlist.videos[0]?.bvid,
+        )
 
   return (
     <section
@@ -70,13 +74,20 @@ export function PlaylistHeroCard({ playlist }: { playlist: Playlist }) {
             {t(kindKey)}
           </span>
           <span className="bg-muted text-muted-foreground rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
-            {t('playlist.video_count', { count: playlist.total })}
-          </span>
-          <span className="bg-muted text-muted-foreground rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums">
-            {t('playlist.total_duration', {
-              duration: formatDuration(totalSeconds),
+            {t('playlist.video_count', {
+              count:
+                playlist.nextPage != null
+                  ? playlist.total
+                  : playlist.videos.length,
             })}
           </span>
+          {playlist.kind !== 'space' && (
+            <span className="bg-muted text-muted-foreground rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums">
+              {t('playlist.total_duration', {
+                duration: formatDuration(totalSeconds),
+              })}
+            </span>
+          )}
         </div>
         <div className="mt-auto flex gap-2 px-0.5">
           <button

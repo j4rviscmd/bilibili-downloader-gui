@@ -11,6 +11,7 @@ import {
 } from '@/features/favorite/model/favoriteStateCache'
 import type { FavoriteFolder, FavoriteVideo } from '@/features/favorite/types'
 import { setUser } from '@/features/user/userSlice'
+import type { PreviewTarget } from '@/features/video-search'
 import FavoriteContent from '@/pages/favorite'
 import { mockInvoke, renderWithProviders, resetQueue } from '@/test/test-utils'
 import { screen, waitFor } from '@testing-library/react'
@@ -32,6 +33,7 @@ vi.mock('@/features/favorite/ui/FavoriteList', () => ({
     selected?: ReadonlySet<number>
     onToggle?: (v: FavoriteVideo) => void
     onRemove?: (v: FavoriteVideo) => void
+    onPreview?: (target: PreviewTarget) => void
   }) => {
     // Record the element the page hands to the list so the ref handoff
     // (template scroller → Virtuoso customScrollParent) stays observable.
@@ -42,6 +44,18 @@ vi.mock('@/features/favorite/ui/FavoriteList', () => ({
           count={props.videos.length} hasMore={String(props.hasMore)}
         </div>
         <button onClick={() => props.onDownload(mockVideo)}>download</button>
+        <button
+          data-testid="preview-row"
+          onClick={() =>
+            props.onPreview?.({
+              bvid: 'BV1fav',
+              title: 'fav',
+              aid: 1,
+            })
+          }
+        >
+          preview
+        </button>
         {props.videos.map((v) => {
           const video = v as FavoriteVideo
           return (
@@ -81,6 +95,21 @@ vi.mock('@/features/favorite/ui/FolderSelector', () => ({
       {String(props.loading)}
     </button>
   ),
+}))
+vi.mock('@/features/video-search/ui/VideoPreviewDialog', () => ({
+  VideoPreviewDialog: ({
+    entry,
+    onClose,
+  }: {
+    entry: PreviewTarget | null
+    onClose: () => void
+  }) =>
+    entry ? (
+      <div data-testid="preview-dialog">
+        {entry.bvid}|{entry.title}|p{entry.page ?? 1}|aid{entry.aid ?? 0}
+        <button onClick={onClose}>close-preview</button>
+      </div>
+    ) : null,
 }))
 vi.mock('@/shared/ui/toast', () => ({
   toast: {
@@ -239,6 +268,20 @@ describe('FavoriteContent', () => {
     await user.click(enabledButton)
     expect(refresh).toHaveBeenCalledTimes(1)
     expect(vi.mocked(toast.success)).toHaveBeenCalledWith('favorite.refreshed')
+  })
+
+  it('opens and closes the preview dialog from a row preview target', async () => {
+    const { user } = renderWithProviders(<FavoriteContent />, {
+      route: '/favorite',
+    })
+
+    await user.click(screen.getByTestId('preview-row'))
+
+    expect(screen.getByTestId('preview-dialog')).toHaveTextContent(
+      'BV1fav|fav|p1|aid1',
+    )
+    await user.click(screen.getByText('close-preview'))
+    expect(screen.queryByTestId('preview-dialog')).toBeNull()
   })
 
   it('onDownload stores a pending download with a null cid and targets the first part', async () => {

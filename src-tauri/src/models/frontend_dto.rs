@@ -261,6 +261,19 @@ pub struct Playlist {
     pub total: i64,
     #[serde(default)]
     pub videos: Vec<PlaylistVideo>,
+    #[serde(default)]
+    pub next_page: Option<i32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpacePage {
+    #[serde(default)]
+    pub total: i64,
+    #[serde(default)]
+    pub videos: Vec<PlaylistVideo>,
+    #[serde(default)]
+    pub next_page: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -479,6 +492,7 @@ mod tests {
                     duration: 60,
                 }]),
             }],
+            next_page: None,
         };
         let out = serde_json::to_value(&p).unwrap();
         assert_eq!(out["videos"][0]["viewCount"], 5);

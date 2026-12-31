@@ -1,4 +1,5 @@
 import { Checkbox } from '@/components/ui/checkbox'
+import type { Playlist } from '@/features/playlist'
 import { openDirectoryDialog } from '@/features/settings/lib/directoryDialog'
 import {
   AudioQualityTargetSelect,
@@ -78,6 +79,7 @@ export function PlaylistBatchSettings({
   fileCount,
   allSelected,
   onSelectAll,
+  kind,
   playlistTitle,
   baseDir,
   fallbackMode,
@@ -89,6 +91,7 @@ export function PlaylistBatchSettings({
   fileCount: number
   allSelected: boolean
   onSelectAll: () => void
+  kind: Playlist['kind']
   playlistTitle: string
   baseDir: string
   fallbackMode: 'off' | 'soft' | 'hard'
@@ -133,7 +136,11 @@ export function PlaylistBatchSettings({
                 })
               }
             />
-            {t('playlist.output_subfolder')}
+            {t(
+              kind === 'space'
+                ? 'playlist.output_subfolder_space'
+                : 'playlist.output_subfolder',
+            )}
           </label>
         </div>
       }

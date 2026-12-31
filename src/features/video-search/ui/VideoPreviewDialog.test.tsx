@@ -189,6 +189,27 @@ describe('VideoPreviewDialog (official embed overlay)', () => {
     })
   })
 
+  it('returns focus to the element that opened the dialog on close', async () => {
+    const opener = document.createElement('button')
+    opener.textContent = 'open preview'
+    document.body.appendChild(opener)
+    opener.focus()
+    try {
+      const { rerender } = render(
+        wrapped(<VideoPreviewDialog entry={entry} onClose={() => {}} />),
+      )
+      await screen.findByRole('dialog')
+      expect(document.activeElement).not.toBe(opener)
+
+      rerender(wrapped(<VideoPreviewDialog entry={null} onClose={() => {}} />))
+      await waitFor(() => {
+        expect(opener).toHaveFocus()
+      })
+    } finally {
+      opener.remove()
+    }
+  })
+
   it('closes via the preview:esc event relayed from the player webview', async () => {
     stubRect(48, 120, 800, 450)
     const onClose = vi.fn()

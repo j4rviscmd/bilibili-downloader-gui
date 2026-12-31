@@ -1,5 +1,6 @@
 import { store } from '@/app/store'
 import { setUser } from '@/features/user/userSlice'
+import type { PreviewTarget } from '@/features/video-search'
 import type { WatchHistoryEntry } from '@/features/watch-history'
 import WatchHistoryContent from '@/pages/watch-history'
 import { renderWithProviders, resetQueue } from '@/test/test-utils'
@@ -19,6 +20,7 @@ vi.mock('@/features/watch-history/ui/WatchHistoryList', () => ({
     scrollParent: HTMLElement | null
     selected?: ReadonlySet<string>
     onToggle?: (e: WatchHistoryEntry) => void
+    onPreview?: (target: PreviewTarget) => void
   }) => {
     // Record the element the page hands to the list so the ref handoff
     // (template scroller → Virtuoso customScrollParent) stays observable.
@@ -29,6 +31,19 @@ vi.mock('@/features/watch-history/ui/WatchHistoryList', () => ({
           count={props.entries.length} hasMore={String(props.hasMore)}
         </div>
         <button onClick={() => props.onDownload(mockEntry)}>download</button>
+        <button
+          data-testid="preview-row"
+          onClick={() =>
+            props.onPreview?.({
+              bvid: 'BV1history',
+              title: 'wh',
+              page: 3,
+              aid: 42,
+            })
+          }
+        >
+          preview
+        </button>
         {props.entries.map((e) => {
           const entry = e as WatchHistoryEntry
           const key = `${entry.bvid}:${entry.cid}`
@@ -65,6 +80,21 @@ vi.mock('@/features/watch-history/ui/WatchHistorySearch', () => ({
       wh-search:{props.value}
     </button>
   ),
+}))
+vi.mock('@/features/video-search/ui/VideoPreviewDialog', () => ({
+  VideoPreviewDialog: ({
+    entry,
+    onClose,
+  }: {
+    entry: PreviewTarget | null
+    onClose: () => void
+  }) =>
+    entry ? (
+      <div data-testid="preview-dialog">
+        {entry.bvid}|{entry.title}|p{entry.page ?? 1}|aid{entry.aid ?? 0}
+        <button onClick={onClose}>close-preview</button>
+      </div>
+    ) : null,
 }))
 vi.mock('@/shared/ui/toast', () => ({
   toast: { info: vi.fn(), warning: vi.fn(), error: vi.fn(), success: vi.fn() },
@@ -233,6 +263,20 @@ describe('WatchHistoryContent', () => {
     expect(vi.mocked(toast.success)).toHaveBeenCalledWith(
       'watchHistory.refreshed',
     )
+  })
+
+  it('opens and closes the preview dialog from a row preview target', async () => {
+    const { user } = renderWithProviders(<WatchHistoryContent />, {
+      route: '/watch-history',
+    })
+
+    await user.click(screen.getByTestId('preview-row'))
+
+    expect(screen.getByTestId('preview-dialog')).toHaveTextContent(
+      'BV1history|wh|p3|aid42',
+    )
+    await user.click(screen.getByText('close-preview'))
+    expect(screen.queryByTestId('preview-dialog')).toBeNull()
   })
 
   it('onDownload stores a pending download and navigates home', async () => {

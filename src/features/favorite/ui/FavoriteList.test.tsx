@@ -11,6 +11,7 @@
 import type { FavoriteVideo } from '@/features/favorite/types'
 import { renderWithProviders } from '@/test/test-utils'
 import { screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
 import FavoriteList from './FavoriteList'
@@ -204,7 +205,11 @@ describe('FavoriteList', () => {
     const scroller = document.querySelector('[data-virtuoso-scroller]')!
     expect(scroller.lastElementChild?.querySelector(SKELETON)).not.toBeNull()
 
-    rerender(<FavoriteList {...props} loading={false} />)
+    rerender(
+      <MemoryRouter>
+        <FavoriteList {...props} loading={false} />
+      </MemoryRouter>,
+    )
 
     expect(document.querySelector(SKELETON)).toBeNull()
     const settled = document.querySelector('[data-virtuoso-scroller]')!
@@ -221,6 +226,19 @@ describe('FavoriteList', () => {
     const scroller = container.querySelector('[data-virtuoso-scroller]')!
     expect(scroller).toHaveAttribute('data-rides-scroll-parent', 'yes')
     expect(scroller).toHaveAttribute('data-own-height', 'unset')
+  })
+
+  it('reports a preview target for a row thumbnail', async () => {
+    const onPreview = vi.fn()
+    const { user } = renderList({ onPreview })
+
+    await user.click(screen.getAllByTestId('thumb-preview')[0])
+
+    expect(onPreview).toHaveBeenCalledWith({
+      bvid: 'BV1xx411c7XD',
+      title: 'First',
+      aid: 1,
+    })
   })
 
   it('falls back to its own scroller height without a scroll parent', () => {

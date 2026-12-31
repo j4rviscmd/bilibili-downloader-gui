@@ -56,13 +56,25 @@ describe('extractPlaylistRef', () => {
       'https://space.bilibili.com/ja/37737161/lists?sid=587216',
       { kind: 'auto', id: 587216, mid: 37737161 },
     ],
+    ['https://space.bilibili.com/42', { kind: 'space', id: 42, mid: 42 }],
+    ['https://space.bilibili.com/42/video', { kind: 'space', id: 42, mid: 42 }],
+    [
+      'https://space.bilibili.com/42/upload/video',
+      { kind: 'space', id: 42, mid: 42 },
+    ],
+    [
+      'https://space.bilibili.com/ja/42/video?spm_id_from=333.1007',
+      { kind: 'space', id: 42, mid: 42 },
+    ],
   ])('parses %s', (url, expected) => {
     expect(extractPlaylistRef(url)).toEqual(expected)
   })
 
   it.each([
-    'https://space.bilibili.com/37737161',
-    'https://space.bilibili.com/37737161/video',
+    'https://space.bilibili.com/42/favlist',
+    'https://space.bilibili.com/42/channel',
+    'https://space.bilibili.com/42/upload/audio',
+    'https://space.bilibili.com/abc',
     'https://www.bilibili.com/video/BV11V4y1s7zi',
     'https://www.bilibili.com/list/BV11V4y1s7zi',
     'https://www.bilibili.com/list/BV11V4y1s7zi?sid=abc',

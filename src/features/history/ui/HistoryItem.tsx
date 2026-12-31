@@ -13,7 +13,7 @@ import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 import { ThumbImage } from '@/shared/ui/ThumbImage'
 import { toast } from '@/shared/ui/toast'
-import { Check, Copy, Download, Trash2 } from 'lucide-react'
+import { Check, Copy, Download, Play, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -114,6 +114,7 @@ type Props = {
   disabled?: boolean
   selected?: boolean
   onToggle?: () => void
+  onPreview?: () => void
 }
 
 /**
@@ -139,6 +140,7 @@ function HistoryItem({
   disabled,
   selected,
   onToggle,
+  onPreview,
 }: Props) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
@@ -162,7 +164,11 @@ function HistoryItem({
   }
 
   return (
-    <div className="border-border hover:bg-accent/50 group flex items-center gap-3 rounded-lg border p-3 transition-colors">
+    <div
+      data-testid="history-row"
+      data-bvid={entry.bvid}
+      className="border-border hover:bg-accent/50 group flex items-center gap-3 rounded-lg border p-3 transition-colors"
+    >
       {onToggle && (
         <Checkbox
           className="shrink-0"
@@ -173,7 +179,7 @@ function HistoryItem({
         />
       )}
       {/* Why: landscape (aspect-video) thumb at a fixed h-20 keeps the former size-20 square's 80px height, so row heights in HistoryList's Virtuoso list (and its infinite-scroll paging) are unchanged. */}
-      <div className="bg-muted relative flex aspect-video h-20 shrink-0 items-center justify-center overflow-hidden rounded select-none">
+      <div className="bg-muted group/thumb relative flex aspect-video h-20 shrink-0 items-center justify-center overflow-hidden rounded select-none">
         <ThumbImage
           src={entry.thumbnailUrl}
           alt={entry.title}
@@ -185,6 +191,18 @@ function HistoryItem({
           <div className="absolute right-0.5 bottom-1 rounded bg-black/60 px-1 text-xs text-white">
             {formatDuration(entry.duration)}
           </div>
+        )}
+        {/* Why: not gated on thumbnailUrl — preview playback works without a thumbnail (same as VideoPartCard.tsx). */}
+        {onPreview && (
+          <button
+            type="button"
+            data-testid="thumb-preview"
+            onClick={onPreview}
+            aria-label={t('videoSearch.previewPlay')}
+            className="focus-visible:ring-ring/50 absolute inset-0 flex items-center justify-center rounded bg-black/0 text-white opacity-0 transition outline-none group-hover/thumb:bg-black/40 group-hover/thumb:opacity-100 focus-visible:bg-black/40 focus-visible:opacity-100 focus-visible:ring-[3px]"
+          >
+            <Play className="size-6 fill-current drop-shadow" aria-hidden />
+          </button>
         )}
       </div>
 

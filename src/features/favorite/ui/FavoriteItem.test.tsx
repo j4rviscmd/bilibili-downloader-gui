@@ -74,7 +74,7 @@ describe('FavoriteItem', () => {
     expect(screen.getByText('543 favorite.collects')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'uploader' })).toHaveAttribute(
       'href',
-      'https://space.bilibili.com/42',
+      '/playlist?url=https%3A%2F%2Fspace.bilibili.com%2F42%2Fvideo',
     )
   })
 
@@ -213,6 +213,26 @@ describe('FavoriteItem', () => {
     expect(
       await screen.findAllByText('video.download_in_progress'),
     ).not.toHaveLength(0)
+  })
+})
+
+describe('FavoriteItem preview overlay', () => {
+  it('invokes onPreview from the thumbnail overlay', async () => {
+    const onPreview = vi.fn()
+    const { user } = renderVideo({}, { onPreview })
+
+    await user.click(screen.getByTestId('thumb-preview'))
+
+    expect(onPreview).toHaveBeenCalledTimes(1)
+  })
+
+  it('omits the overlay without onPreview or for deleted videos', () => {
+    const { unmount } = renderVideo()
+    expect(screen.queryByTestId('thumb-preview')).toBeNull()
+    unmount()
+
+    renderVideo({ attr: 2 }, { onPreview: vi.fn() })
+    expect(screen.queryByTestId('thumb-preview')).toBeNull()
   })
 })
 

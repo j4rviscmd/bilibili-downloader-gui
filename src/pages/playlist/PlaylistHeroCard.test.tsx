@@ -15,6 +15,7 @@ const playlist: Playlist = {
   owner: { mid: 37737161, name: '青空の霞光', face: 'https://f/u.jpg' },
   pubdate: 1694682652,
   total: 2,
+  nextPage: null,
   videos: [60, 67].map((duration, i) => ({
     bvid: `BV${i + 1}`,
     aid: i + 1,
@@ -69,5 +70,28 @@ describe('PlaylistHeroCard', () => {
       <PlaylistHeroCard playlist={{ ...playlist, kind: 'series' }} />,
     )
     expect(screen.getByText('playlist.kind_series')).toBeInTheDocument()
+  })
+
+  it('labels uploads with the uploads kind and opens the uploader video url', () => {
+    renderWithProviders(
+      <PlaylistHeroCard
+        playlist={{
+          ...playlist,
+          kind: 'space',
+          id: 42,
+          pubdate: null,
+          owner: { mid: 42, name: 'uploader', face: 'https://f/u.jpg' },
+        }}
+      />,
+    )
+    expect(screen.getByText('playlist.kind_space')).toBeInTheDocument()
+    expect(screen.queryByText('playlist.kind_season')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('playlist.total_duration'),
+    ).not.toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'search.open_in_browser' }),
+    )
+    expect(openUrl).toHaveBeenCalledWith('https://space.bilibili.com/42/video')
   })
 })

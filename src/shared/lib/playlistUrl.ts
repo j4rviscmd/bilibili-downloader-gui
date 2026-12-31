@@ -1,4 +1,4 @@
-export type PlaylistKind = 'season' | 'series' | 'auto'
+export type PlaylistKind = 'season' | 'series' | 'auto' | 'space'
 
 export type PlaylistRef = {
   kind: PlaylistKind
@@ -40,6 +40,13 @@ export function extractPlaylistRef(url: string): PlaylistRef | null {
     }
     if (sid !== null && /^\/\d+\/channel\/seriesdetail$/.test(pathname)) {
       return { kind: 'series', id: sid, mid: Number(pathname.split('/')[1]) }
+    }
+    // Note: bilibili serves the same upload list at /{mid}, /{mid}/video and
+    // /{mid}/upload/video (playlistUrl.test.ts,
+    // e2e-tests/local/playlist.local.e2e.ts).
+    const uploads = pathname.match(/^\/(\d+)(?:\/video|\/upload\/video)?$/)
+    if (uploads) {
+      return { kind: 'space', id: Number(uploads[1]), mid: Number(uploads[1]) }
     }
     return null
   }

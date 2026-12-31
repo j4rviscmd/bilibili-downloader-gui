@@ -99,6 +99,44 @@ describe('HistoryList', () => {
     expect(onToggle.mock.calls[0][0]).toBe(entry)
   })
 
+  it('reports a preview target with the page parsed from the url', async () => {
+    const onPreview = vi.fn()
+    const { user } = renderWithProviders(
+      <HistoryList
+        entries={[
+          {
+            ...entry,
+            url: 'https://www.bilibili.com/video/BV1xx?p=2',
+          },
+        ]}
+        loading={false}
+        onDelete={vi.fn()}
+        onPreview={onPreview}
+      />,
+    )
+
+    await user.click(screen.getByTestId('thumb-preview'))
+
+    expect(onPreview).toHaveBeenCalledWith({
+      bvid: 'BV1xx',
+      title: 'A downloaded video',
+      page: 2,
+    })
+  })
+
+  it('omits the preview button for entries without bvid', () => {
+    renderWithProviders(
+      <HistoryList
+        entries={[{ ...entry, bvid: undefined }]}
+        loading={false}
+        onDelete={vi.fn()}
+        onPreview={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByTestId('thumb-preview')).toBeNull()
+  })
+
   it('renders no checkbox without onToggle', () => {
     renderWithProviders(
       <HistoryList

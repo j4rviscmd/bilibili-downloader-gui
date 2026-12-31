@@ -39,6 +39,7 @@ function playlistFixture(
     owner: null,
     pubdate: null,
     total: count,
+    nextPage: null,
     videos: Array.from({ length: count }, (_, i) => ({
       bvid: `BV${i + 1}`,
       aid: i + 1,

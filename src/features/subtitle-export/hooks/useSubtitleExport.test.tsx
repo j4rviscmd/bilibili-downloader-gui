@@ -159,7 +159,9 @@ describe('useSubtitleExport', () => {
     const { result } = renderHookWithStore(() => useSubtitleExport())
     await load(result, 'https://example.com/x')
     expect(result.current.loadStatus).toBe('error')
-    expect(result.current.loadError).toBe('validation.video.url.format')
+    expect(result.current.loadError).toBe(
+      'validation.video.url.subtitle_format',
+    )
     expect(
       mockInvoke.mock.calls.some((call) => call[0] === 'fetch_video_info'),
     ).toBe(false)

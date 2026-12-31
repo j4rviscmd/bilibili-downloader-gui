@@ -1,7 +1,7 @@
 import { tauriBaseQuery } from '@/app/store/tauriBaseQuery'
 import { createApi } from '@reduxjs/toolkit/query/react'
 
-import type { Playlist, PlaylistRef } from '../types'
+import type { Playlist, PlaylistRef, SpacePage } from '../types'
 
 export const playlistApi = createApi({
   reducerPath: 'playlistApi',
@@ -13,6 +13,12 @@ export const playlistApi = createApi({
       // cache entry; a short retention would drop them and force a full
       // refetch on returning to the playlist (issue #1065).
       keepUnusedDataFor: 3600,
+    }),
+    fetchSpacePage: builder.query<SpacePage, { mid: number; pn: number }>({
+      query: ({ mid, pn }) => ({
+        command: 'fetch_space_page',
+        args: { mid, pn },
+      }),
     }),
   }),
 })

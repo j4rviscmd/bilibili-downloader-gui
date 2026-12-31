@@ -30,7 +30,7 @@
 //! - `ERR::NETWORK` - Network-related download failures
 //! - `ERR::MERGE_FAILED` - ffmpeg merge operation failed
 //! - `ERR::CANCELLED` - Download was cancelled by user
-//! - `ERR::RATE_LIMITED` - HTTP 429 rate limit exceeded
+//! - `ERR::RATE_LIMITED` - HTTP 412/429 (risk control or rate limit)
 //! - `ERR::API_ERROR` - Generic API request failure
 //! - `ERR::BANGUMI_*` - Bangumi-specific errors (VIP only, region restricted, etc.)
 
@@ -360,7 +360,11 @@ impl BiliApi {
             .send()
             .await
             .map_err(|e| format!("BiliApi request failed: {e}"))?;
-        check_http_status(response.status())?;
+        let status = response.status();
+        if !status.is_success() {
+            log::warn!("[BE] BiliApi GET {path} -> HTTP {}", status.as_u16());
+        }
+        check_http_status(status)?;
         Ok(response)
     }
 
@@ -432,12 +436,12 @@ fn validate_api_response<T>(code: i64, data: Option<&T>) -> Result<(), String> {
 ///
 /// Returns `Ok(())` if status is in success range (200-299).
 /// Returns `Err` with error codes otherwise:
-/// - `ERR::RATE_LIMITED` - HTTP 429 (rate limit exceeded)
+/// - `ERR::RATE_LIMITED` - HTTP 412/429 (risk control or rate limit exceeded)
 /// - `ERR::API_ERROR` - Other errors
 fn check_http_status(status: reqwest::StatusCode) -> Result<(), String> {
     match status.as_u16() {
         200..=299 => Ok(()),
-        429 => Err("ERR::RATE_LIMITED".into()),
+        412 | 429 => Err("ERR::RATE_LIMITED".into()),
         _ => Err("ERR::API_ERROR".into()),
     }
 }
@@ -9188,6 +9192,10 @@ pub(crate) mod tests {
 
         assert_eq!(
             check_http_status(StatusCode::TOO_MANY_REQUESTS),
+            Err("ERR::RATE_LIMITED".to_string())
+        );
+        assert_eq!(
+            check_http_status(StatusCode::PRECONDITION_FAILED),
             Err("ERR::RATE_LIMITED".to_string())
         );
         assert_eq!(
