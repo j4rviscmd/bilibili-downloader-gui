@@ -1803,6 +1803,13 @@ fn prepare_danmaku_merge_mode(
                 ass.display(),
                 e
             );
+            // Why: this path falls back to subtitle_mode and the download still
+            // completes, so the error-path cleanup (cleanup_subtitle_files, which
+            // only runs when the download fails) never sees this file — without
+            // removal a partial .ass would linger in the lib dir until the
+            // startup sweep ages it out (handlers/cleanup.rs: temp_sub_* files
+            // use the 24h "older than max_age" rule)
+            let _ = std::fs::remove_file(&ass);
             (subtitle_mode, false, true)
         }
     }
@@ -8021,6 +8028,29 @@ pub(crate) mod tests {
         assert!(!burned);
         assert!(failed);
         assert_eq!(mode, MergeMode::None);
+    }
+
+    // Windows refuses to delete read-only files, so the cleanup under test
+    // cannot succeed there.
+    #[cfg(not(windows))]
+    #[test]
+    fn prepare_removes_the_ass_left_by_a_failed_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let ass = dir.path().join("temp_sub_dl-ro_danmaku.ass");
+        std::fs::write(&ass, "partial").unwrap();
+        let mut permissions = std::fs::metadata(&ass).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&ass, permissions).unwrap();
+        let (mode, burned, failed) = prepare_danmaku_merge_mode(
+            &Ok(vec![one_danmaku()]),
+            None,
+            dir.path(),
+            "dl-ro",
+            MergeMode::None,
+        );
+        assert!(!burned && failed);
+        assert_eq!(mode, MergeMode::None);
+        assert!(!ass.exists());
     }
 
     #[test]
