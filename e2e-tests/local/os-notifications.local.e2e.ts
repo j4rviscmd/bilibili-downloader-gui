@@ -57,7 +57,8 @@ describe('local real app: OS notification settings', () => {
         String(initial.notifyOnDownloadComplete ?? true),
       {
         timeout: 10_000,
-        timeoutMsg: 'complete switch never showed the persisted state',
+        timeoutMsg:
+          'complete switch (os-notify-complete-switch) never showed the persisted state',
       },
     )
     await completeSwitch.click()
@@ -66,7 +67,8 @@ describe('local real app: OS notification settings', () => {
       async () => (await prefs()).notifyOnDownloadComplete === expectedComplete,
       {
         timeout: 15_000,
-        timeoutMsg: 'notifyOnDownloadComplete never persisted after toggling',
+        timeoutMsg:
+          'notifyOnDownloadComplete (os-notify-complete-switch) never persisted after toggling',
       },
     )
 
@@ -78,7 +80,8 @@ describe('local real app: OS notification settings', () => {
         String(initial.notifyOnError ?? true),
       {
         timeout: 10_000,
-        timeoutMsg: 'error switch never showed the persisted state',
+        timeoutMsg:
+          'error switch (os-notify-error-switch) never showed the persisted state',
       },
     )
     await errorSwitch.click()
@@ -87,7 +90,8 @@ describe('local real app: OS notification settings', () => {
       async () => (await prefs()).notifyOnError === expectedError,
       {
         timeout: 15_000,
-        timeoutMsg: 'notifyOnError never persisted after toggling',
+        timeoutMsg:
+          'notifyOnError (os-notify-error-switch) never persisted after toggling',
       },
     )
 

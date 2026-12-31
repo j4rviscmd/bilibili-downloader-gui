@@ -1,3 +1,4 @@
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { onAction } from '@tauri-apps/plugin-notification'
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,6 +19,9 @@ vi.mock('@/shared/lib/logger', () => ({
 }))
 
 const mockOnAction = vi.mocked(onAction)
+const mockUnminimize = getCurrentWindow().unminimize as unknown as ReturnType<
+  typeof vi.fn
+>
 const unregister = vi.fn().mockResolvedValue(undefined)
 let handler: ((event: { actionId: string }) => void) | undefined
 
@@ -44,10 +48,21 @@ describe('useNotificationClickToFocus', () => {
     expect(handler).toBeDefined()
   })
 
-  it('invokes show_main when the notification is tapped', () => {
+  it('invokes show_main when the notification is tapped', async () => {
     renderHook(() => useNotificationClickToFocus())
     handler?.({ actionId: 'tap' })
-    expect(mockInvoke).toHaveBeenCalledWith('show_main')
+    await vi.waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('show_main'))
+  })
+
+  it('restores a minimized window before focusing on tap', async () => {
+    renderHook(() => useNotificationClickToFocus())
+    handler?.({ actionId: 'tap' })
+    await vi.waitFor(() => {
+      expect(mockUnminimize).toHaveBeenCalledTimes(1)
+      expect(mockUnminimize.mock.invocationCallOrder[0]).toBeLessThan(
+        mockInvoke.mock.invocationCallOrder.at(-1)!,
+      )
+    })
   })
 
   it('ignores actions other than tap', () => {

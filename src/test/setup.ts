@@ -97,6 +97,7 @@ const { mockCurrentWindow } = vi.hoisted(() => ({
   mockCurrentWindow: {
     setProgressBar: vi.fn().mockResolvedValue(undefined),
     requestUserAttention: vi.fn().mockResolvedValue(undefined),
+    unminimize: vi.fn().mockResolvedValue(undefined),
     setTheme: vi.fn().mockResolvedValue(undefined),
     setTitle: vi.fn().mockResolvedValue(undefined),
     isFocused: vi.fn().mockResolvedValue(true),

@@ -70,12 +70,17 @@ async function tryRefreshOnce(): Promise<boolean> {
  * @param store - Redux store instance (or compatible subset)
  */
 export async function handleSessionExpiry(store: SessionStore): Promise<void> {
-  const state = store.getState()
-  const wasLoggedIn = state.user.data.isLogin
+  const wasLoggedIn = store.getState().user.data.isLogin
 
   if (!wasLoggedIn) return
 
   const refreshed = await tryRefreshOnce()
+
+  // Why: concurrent callers share tryRefreshOnce(); after a failed refresh
+  // only the first caller to resume must toast/notify/logout — later ones
+  // see isLogin already cleared by that logout dispatch and bail out here.
+  const state = store.getState()
+  if (!state.user.data.isLogin) return
 
   if (refreshed) {
     toast.info(i18n.t('login.cookie_refreshed'))

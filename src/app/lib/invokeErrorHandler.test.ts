@@ -73,24 +73,34 @@ function createMockStore(
   dispatched: unknown[]
 } {
   const dispatched: unknown[] = []
+  const state = {
+    user: {
+      code: 0,
+      message: '',
+      ttl: 0,
+      data: {
+        uname: isLogin ? 'TestUser' : '',
+        isLogin,
+        wbiImg: { imgUrl: '', subUrl: '' },
+      },
+      hasCookie: isLogin,
+    },
+    settings,
+  }
   return {
     dispatched,
-    getState: () => ({
-      user: {
-        code: 0,
-        message: '',
-        ttl: 0,
-        data: {
-          uname: isLogin ? 'TestUser' : '',
-          isLogin,
-          wbiImg: { imgUrl: '', subUrl: '' },
-        },
-        hasCookie: isLogin,
-      },
-      settings,
-    }),
+    getState: () => state,
     dispatch: (action: unknown) => {
       dispatched.push(action)
+      // Apply the logout the handler dispatches so post-refresh state
+      // re-reads observe it (mirrors the real user slice reducer).
+      const a = action as {
+        type: string
+        payload?: { data?: { isLogin?: boolean } }
+      }
+      if (a.type === 'user/setUser' && a.payload?.data) {
+        state.user.data = { ...state.user.data, ...a.payload.data }
+      }
     },
   }
 }
@@ -219,6 +229,21 @@ describe('invokeErrorHandler', () => {
       ])
 
       expect(mockRefreshCookie).toHaveBeenCalledTimes(1)
+    })
+
+    it('notifies session expiry only once for concurrent calls', async () => {
+      mockRefreshCookie.mockRejectedValue(new Error('refresh failed'))
+      const mockStore = createMockStore(true)
+
+      await Promise.all([
+        handleSessionExpiry(mockStore),
+        handleSessionExpiry(mockStore),
+        handleSessionExpiry(mockStore),
+      ])
+
+      expect(mockRefreshCookie).toHaveBeenCalledTimes(1)
+      expect(mockToastWarning).toHaveBeenCalledTimes(1)
+      expect(mockNotifyInBackground).toHaveBeenCalledTimes(1)
     })
   })
 

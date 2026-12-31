@@ -103,8 +103,10 @@ export function NotificationsSection() {
       <SettingRow
         label={t('settings.os_notify_complete_label')}
         description={t('settings.os_notify_complete_description')}
+        htmlFor="os-notify-complete-switch"
       >
         <Switch
+          id="os-notify-complete-switch"
           data-testid="os-notify-complete-switch"
           checked={settings.notifyOnDownloadComplete ?? true}
           onCheckedChange={(checked) => {
@@ -115,8 +117,10 @@ export function NotificationsSection() {
       <SettingRow
         label={t('settings.os_notify_error_label')}
         description={t('settings.os_notify_error_description')}
+        htmlFor="os-notify-error-switch"
       >
         <Switch
+          id="os-notify-error-switch"
           data-testid="os-notify-error-switch"
           checked={settings.notifyOnError ?? true}
           onCheckedChange={(checked) => {

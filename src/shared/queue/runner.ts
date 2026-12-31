@@ -81,13 +81,14 @@ export function clampConcurrency(raw: unknown): number {
  * kick absorbs the subscriber notifications fired by its own dispatches.
  *
  * The executor and resolver are injected (`createQueueRunner(executor,
- * getStore, resolver)`), so runner unit tests pass fakes and assert
- * ordering/cancel/error flows without Tauri.
+ * getStore, resolver, onSessionExpiry?)`), so runner unit tests pass fakes
+ * and assert ordering/cancel/error flows without Tauri.
  */
 export function createQueueRunner(
   executor: PartExecutor,
   getStore: () => QueueRunnerStore,
   resolver: PartResolver,
+  onSessionExpiry?: () => void | Promise<void>,
 ): { start: () => () => void; stop: () => void } {
   let activeCount = 0
   let stopped = false
@@ -250,8 +251,10 @@ export function createQueueRunner(
   function notifyPartError(item: QueueItem, raw: string): void {
     const key = mapBackendError(raw)
     // Constraint: when mapBackendError has no mapping AND the raw error is
-    // ERR::UNAUTHORIZED, skip — session expiry is handled centrally by
-    // interceptInvokeError/handleSessionExpiry, which emits its own toast.
+    // ERR::UNAUTHORIZED, skip the toast/OS notification here — session
+    // expiry (refresh, logout toast, its own OS notification) is delegated
+    // to the injected onSessionExpiry callback (wired to
+    // handleSessionExpiry in main.tsx), which emits them once per expiry.
     // (Inlined check: importing app/lib from the shared queue domain would
     // invert the layering.)
     const description = key
@@ -259,7 +262,12 @@ export function createQueueRunner(
       : raw.includes('ERR::UNAUTHORIZED')
         ? null
         : raw
-    if (!description) return
+    if (!description) {
+      void Promise.resolve(onSessionExpiry?.()).catch((e) =>
+        logger.error('session expiry handling failed', e),
+      )
+      return
+    }
 
     const isTransientError = TRANSIENT_ERROR_CODES.some((code) =>
       raw.includes(code),

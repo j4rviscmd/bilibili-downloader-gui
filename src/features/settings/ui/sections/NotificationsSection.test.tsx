@@ -65,6 +65,17 @@ describe('NotificationsSection', () => {
     await waitFor(() => expect(lastSetSettings()).toMatchObject(expected))
   })
 
+  it('associates the OS notification switch labels with their switches', () => {
+    renderWithProviders(<NotificationsSection />)
+
+    for (const id of ['os-notify-complete-switch', 'os-notify-error-switch']) {
+      expect(document.querySelector(`label[for="${id}"]`)).not.toBeNull()
+      expect(
+        document.querySelector(`button[role="switch"]#${id}`),
+      ).not.toBeNull()
+    }
+  })
+
   it('choosing a toast position persists it', async () => {
     const { user } = renderWithProviders(<NotificationsSection />)
 

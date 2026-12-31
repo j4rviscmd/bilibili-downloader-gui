@@ -1,5 +1,6 @@
 import App from '@/App'
 import { dropSameUrlPush } from '@/app/lib/dropSameUrlPush'
+import { handleSessionExpiry } from '@/app/lib/invokeErrorHandler'
 import { ListenerProvider } from '@/app/providers/ListenerContext'
 import { UpdaterProvider } from '@/app/providers/UpdaterProvider'
 import { store } from '@/app/store'
@@ -73,6 +74,7 @@ if (!isSplashWindow) {
     executeDownloadPart,
     () => store,
     resolveQueueTarget,
+    () => handleSessionExpiry(store),
   ).start()
 }
 

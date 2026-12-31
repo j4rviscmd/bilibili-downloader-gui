@@ -36,18 +36,38 @@ export function useDownloadCompletionNotifications(): void {
   )
 
   const prevPhaseRef = useRef<'idle' | 'active' | 'settled'>('idle')
-  const priorTerminalIdsRef = useRef<Set<string>>(new Set())
+  // Why: one set doubles as "terminal before this batch" (retained Finished
+  // history) and "already tallied this batch": "Clear finished" can remove
+  // settled sessions from the queue mid-batch, so results are accumulated
+  // per part when it settles instead of recomputed from the queue snapshot
+  // when the batch lands.
+  const batchTerminalIdsRef = useRef<Set<string>>(new Set())
+  const batchCountsRef = useRef({ done: 0, failed: 0 })
 
   useEffect(() => {
     const current = deriveDownloadPhase(queue)
     const prev = prevPhaseRef.current
     prevPhaseRef.current = current.phase
 
+    const tallySettledParts = (): void => {
+      for (const q of queue) {
+        if (q.parentId == null || batchTerminalIdsRef.current.has(q.downloadId))
+          continue
+        if (q.status === 'done') {
+          batchTerminalIdsRef.current.add(q.downloadId)
+          batchCountsRef.current.done++
+        } else if (q.status === 'error') {
+          batchTerminalIdsRef.current.add(q.downloadId)
+          batchCountsRef.current.failed++
+        }
+      }
+    }
+
     if (current.phase === 'active') {
       if (prev !== 'active') {
         // Settled sessions stay in the queue as Finished history; exclude
         // their parts from this batch's counts and all-cancelled check.
-        priorTerminalIdsRef.current = new Set(
+        batchTerminalIdsRef.current = new Set(
           queue
             .filter(
               (q) =>
@@ -58,18 +78,16 @@ export function useDownloadCompletionNotifications(): void {
             )
             .map((q) => q.downloadId),
         )
+        batchCountsRef.current = { done: 0, failed: 0 }
       }
+      tallySettledParts()
       return
     }
 
     if (prev !== 'active' || current.phase !== 'settled') return
+    tallySettledParts()
 
-    const children = queue.filter(
-      (q) =>
-        q.parentId != null && !priorTerminalIdsRef.current.has(q.downloadId),
-    )
-    const done = children.filter((q) => q.status === 'done').length
-    const failed = children.filter((q) => q.status === 'error').length
+    const { done, failed } = batchCountsRef.current
 
     // Skip pure all-cancelled completion (no success and no error).
     if (done === 0 && failed === 0) return

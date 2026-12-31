@@ -580,8 +580,8 @@
   },
   "notifications": {
     "download_complete_title": "Descarga completada",
-    "download_complete_body": "Se guardaron {{count}} descargas.",
-    "download_complete_mixed_body": "Se guardaron {{done}}, fallaron {{failed}}."
+    "download_complete_body": "Descargas guardadas: {{count}}.",
+    "download_complete_mixed_body": "Guardadas: {{done}}; fallidas: {{failed}}."
   },
   "settings": {
     "title": "Configuración",

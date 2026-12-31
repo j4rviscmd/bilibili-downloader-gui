@@ -220,6 +220,26 @@ describe('createQueueRunner', () => {
     expect(second.status).toBe('done')
   })
 
+  it('delegates ERR::UNAUTHORIZED part failures to the session-expiry handler', async () => {
+    enqueueTwoPartSession('BVa', 1)
+    const onSessionExpiry = vi.fn()
+    createQueueRunner(
+      async () => {
+        throw new Error('ERR::UNAUTHORIZED session expired')
+      },
+      asRunnerStore,
+      resolveNone,
+      onSessionExpiry,
+    ).start()
+    await settle()
+
+    expect(onSessionExpiry).toHaveBeenCalledTimes(2)
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(mockNotifyInBackground).not.toHaveBeenCalled()
+    const parts = items().filter((i) => i.kind === 'part')
+    expect(parts.every((p) => p.status === 'error')).toBe(true)
+  })
+
   it('a cancelling parent skips its remaining parts and finalizes orphans', async () => {
     // Serial slot: the sibling must still be PENDING when the cancel
     // lands, so its skip/finalize path is exercised (under the default

@@ -2,7 +2,11 @@ import { store } from '@/app/store'
 import { useDownloadCompletionNotifications } from '@/features/notifications/hooks/useDownloadCompletionNotifications'
 import { setSettings } from '@/features/settings/settingsSlice'
 import type { Settings } from '@/features/settings/type'
-import { updateQueueStatus } from '@/shared/queue/queueSlice'
+import i18n from '@/i18n'
+import {
+  clearFinishedQueueItems,
+  updateQueueStatus,
+} from '@/shared/queue/queueSlice'
 import { resetQueue, seedSession } from '@/test/test-utils'
 import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
 import { act, renderHook, waitFor } from '@testing-library/react'
@@ -61,6 +65,7 @@ describe('useDownloadCompletionNotifications', () => {
   })
 
   it('flashes Informational on active → settled with success', async () => {
+    const tSpy = vi.spyOn(i18n, 't')
     seedRunning()
     renderHook(() => useDownloadCompletionNotifications(), { wrapper })
     store.dispatch(
@@ -75,10 +80,15 @@ describe('useDownloadCompletionNotifications', () => {
         'notifications.download_complete_title',
         'notifications.download_complete_body',
       )
+      expect(tSpy).toHaveBeenCalledWith(
+        'notifications.download_complete_body',
+        { count: 1 },
+      )
     })
   })
 
   it('notifies with mixed counts when some parts failed', async () => {
+    const tSpy = vi.spyOn(i18n, 't')
     const parentId = seedSession('BVnoti', [
       { partIndex: 1, cid: 1, status: 'running' },
       { partIndex: 2, cid: 2, status: 'running' },
@@ -95,6 +105,53 @@ describe('useDownloadCompletionNotifications', () => {
         true,
         'notifications.download_complete_title',
         'notifications.download_complete_mixed_body',
+      )
+      expect(tSpy).toHaveBeenCalledWith(
+        'notifications.download_complete_mixed_body',
+        { done: 1, failed: 1 },
+      )
+    })
+  })
+
+  it('keeps mid-batch results when finished sessions are cleared', async () => {
+    const tSpy = vi.spyOn(i18n, 't')
+    // Session A succeeds and is fully settled; session B is still running.
+    const parentA = seedSession('BVcleared', [
+      { partIndex: 1, cid: 1, status: 'running' },
+    ])
+    const parentB = seedSession('BVrunning', [
+      { partIndex: 1, cid: 2, status: 'running' },
+    ])
+    renderHook(() => useDownloadCompletionNotifications(), { wrapper })
+    // Act-flush the intermediate settle so the hook tallies session A's
+    // result before the clear removes it from the queue.
+    await act(async () => {
+      store.dispatch(
+        updateQueueStatus({ downloadId: `${parentA}-p1`, status: 'done' }),
+      )
+    })
+    // "Clear finished" removes the settled session A while B still runs.
+    await act(async () => {
+      await store.dispatch(clearFinishedQueueItems())
+    })
+    expect(store.getState().queue.some((q) => q.downloadId === parentA)).toBe(
+      false,
+    )
+    expect(store.getState().queue.some((q) => q.downloadId === parentB)).toBe(
+      true,
+    )
+    store.dispatch(
+      updateQueueStatus({ downloadId: `${parentB}-p1`, status: 'error' }),
+    )
+    await waitFor(() => {
+      expect(mockNotifyInBackground).toHaveBeenCalledWith(
+        true,
+        'notifications.download_complete_title',
+        'notifications.download_complete_mixed_body',
+      )
+      expect(tSpy).toHaveBeenCalledWith(
+        'notifications.download_complete_mixed_body',
+        { done: 1, failed: 1 },
       )
     })
   })
