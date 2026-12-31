@@ -17,6 +17,7 @@ import {
   FilePlay,
   FolderOpen,
   Merge,
+  MessageSquare,
   Volume2,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -255,6 +256,13 @@ function MergeStageProgress({ progressEntries, t }: MergeStageProgressProps) {
   const audioProgress = progressEntries.find((p) => p.stage === 'audio')
   const videoProgress = progressEntries.find((p) => p.stage === 'video')
   const mergeLabel = t('video.stage_merge')
+  // Note: 7.5rem is the per-column breakpoint at which StageProgress drops
+  //   the transfer rate (PR #1004); the merge label is already shown in the
+  //   icon tooltip, so it degrades at the same threshold now that the row
+  //   can hold up to five columns.
+  const hiddenMergeLabel = (
+    <span className="font-medium @max-[7.5rem]:hidden"> {mergeLabel}</span>
+  )
 
   if (mergeProgress) {
     return (
@@ -267,7 +275,7 @@ function MergeStageProgress({ progressEntries, t }: MergeStageProgressProps) {
           label={mergeLabel}
           fontWeight="medium"
         />
-        <span className="font-medium"> {mergeLabel}</span>
+        {hiddenMergeLabel}
         <span>{mergeProgress.percentage.toFixed(0)}%</span>
       </div>
     )
@@ -287,7 +295,7 @@ function MergeStageProgress({ progressEntries, t }: MergeStageProgressProps) {
           label={mergeLabel}
           fontWeight="medium"
         />
-        <span className="font-medium"> {mergeLabel}</span>
+        {hiddenMergeLabel}
         <span>{t('video.stage_merging')}</span>
       </div>
     )
@@ -296,13 +304,12 @@ function MergeStageProgress({ progressEntries, t }: MergeStageProgressProps) {
   if (audioProgress || videoProgress) {
     return (
       <div
-        className={`flex ${MIN_HEIGHT} items-center`}
+        className={`flex ${MIN_HEIGHT} items-center gap-1`}
         aria-label={`${mergeLabel}: ${t('video.stage_waiting')}`}
       >
         <StageIcon icon={<Merge className="size-4" />} label={mergeLabel} />
-        <span>
-          {mergeLabel}: {t('video.stage_waiting')}
-        </span>
+        <span className="font-medium @max-[7.5rem]:hidden">{mergeLabel}: </span>
+        <span>{t('video.stage_waiting')}</span>
       </div>
     )
   }
@@ -402,6 +409,19 @@ export function PartDownloadProgress({
       labelKey="video.stage_subtitle"
       progressEntries={progressEntries}
       stageName="subtitle"
+      t={t}
+      sizesFromBytes
+    />
+  )
+
+  // Why: sizesFromBytes — danmaku XML is a KB-scale payload, and the MB
+  //   display would round it to 0mb (issue #989).
+  const danmakuStage = progressEntries.some((p) => p.stage === 'danmaku') && (
+    <StageProgress
+      icon={<MessageSquare className="size-4" />}
+      labelKey="video.stage_danmaku"
+      progressEntries={progressEntries}
+      stageName="danmaku"
       t={t}
       sizesFromBytes
     />
@@ -522,11 +542,11 @@ export function PartDownloadProgress({
           {/* Audio/merge stages: visible when !hasEmbeddedAudio, fade out on
               transition. isAudioHidden removes from layout after animation. */}
           <div
-            className={`flex flex-1 gap-x-3 transition-opacity duration-300 ${
+            className={`grid flex-1 grid-cols-5 gap-x-3 transition-opacity duration-300 ${
               isAudioHidden ? 'hidden' : ''
             } ${isFadingOut ? 'opacity-0' : 'opacity-100'}`}
           >
-            <div className="@container flex-1">
+            <div className="@container">
               <StageProgress
                 icon={<Volume2 className="size-4" />}
                 labelKey="video.stage_audio"
@@ -536,7 +556,7 @@ export function PartDownloadProgress({
                 startingIndicator={startingIndicator}
               />
             </div>
-            <div className="@container flex-1">
+            <div className="@container">
               <StageProgress
                 icon={<Clapperboard className="size-4" />}
                 labelKey="video.stage_video"
@@ -546,15 +566,18 @@ export function PartDownloadProgress({
                 startingIndicator={startingIndicator}
               />
             </div>
-            <div className="@container flex-1">
-              {!hasEmbeddedAudio && subtitleStage}
-            </div>
-            <div className="@container flex-1">{mergeStage}</div>
+            {!hasEmbeddedAudio && subtitleStage && (
+              <div className="@container">{subtitleStage}</div>
+            )}
+            {!hasEmbeddedAudio && danmakuStage && (
+              <div className="@container">{danmakuStage}</div>
+            )}
+            <div className="@container">{mergeStage}</div>
           </div>
           {/* Video-only stage: visible when hasEmbeddedAudio and not fading */}
           {hasEmbeddedAudio && !isFadingOut && (
-            <>
-              <div className="@container flex-1">
+            <div className="grid flex-1 grid-cols-5 gap-x-3">
+              <div className="@container">
                 <StageProgress
                   icon={<Clapperboard className="size-4" />}
                   labelKey="video.stage_video"
@@ -564,10 +587,12 @@ export function PartDownloadProgress({
                   startingIndicator={startingIndicator}
                 />
               </div>
-              <div className="flex-1" />
-              <div className="@container flex-1">{subtitleStage}</div>
-              <div className="@container flex-1">{mergeStage}</div>
-            </>
+              {subtitleStage && (
+                <div className="@container">{subtitleStage}</div>
+              )}
+              {danmakuStage && <div className="@container">{danmakuStage}</div>}
+              <div className="@container">{mergeStage}</div>
+            </div>
           )}
 
           {canCancel && (
