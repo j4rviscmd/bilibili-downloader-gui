@@ -83,7 +83,8 @@ Release-triggering types are `feat`, `fix`, `perf`, and `revert`
 no end-user impact — dev-only code, CI, tooling, internal refactors —
 so release-please does not ship a pointless version. PRs are
 squash-merged with the PR title as the `main` commit, so put the
-type in the PR title too.
+type in the PR title too. The required `PR Title` check enforces
+this; an optional `(scope)` is allowed.
 
 Examples:
 
@@ -114,7 +115,7 @@ PR guidelines:
   code comments
 - **CI must be green before review** — PRs are reviewed only after the
   `ci-status` aggregate and every separately required check
-  (`Secret Scan`, CodeQL, Socket Security) passes
+  (`Secret Scan`, `PR Title`, CodeQL, Socket Security) passes
 - **CodeQL scans every PR** (JavaScript/TypeScript, Actions, Rust) —
   its checks are required: analysis/configuration errors fail the
   `Analyze (...)` checks, and error/critical/high alerts fail the
