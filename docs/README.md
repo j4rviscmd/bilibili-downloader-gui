@@ -93,10 +93,6 @@ npm run build && node scripts/check-seo.mjs
 5. Set up <https://www.bing.com/webmasters> via "Import from Google
    Search Console".
 
-Monthly: record average position and CTR for the target keywords
-(ja: bilibili ダウンロード / bilibili ダウンローダー). Rewrite titles of
-queries with impressions but no clicks.
-
 ## UI
 
 ### UI assertion script
