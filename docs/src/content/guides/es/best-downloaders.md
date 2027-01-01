@@ -1,7 +1,8 @@
 ---
-title: Los mejores descargadores de vídeos de Bilibili en 2026 — Comparativa gratuita y segura
+title: Los mejores descargadores de vídeos de Bilibili en {year} — Comparativa gratuita y segura
 description: Comparamos descargadores de vídeos de Bilibili por tipo — apps de escritorio, herramientas online y apps móviles — en precio, calidad máxima, subtítulos y descarga por lotes. Una comparativa honesta, incluida una opción gratuita y de código abierto.
 pubDate: 2026-10-07
+updated: 2027-01-01
 keywords:
   [
     "descargador bilibili",
@@ -27,36 +28,36 @@ Cinco comprobaciones antes de decidirte:
 
 ## Tabla comparativa
 
-| Herramienta                                             | Tipo                     | Precio            | Calidad máx. | Subtítulos      | Lotes   | Anuncios | Open source |
-| ------------------------------------------------------- | ------------------------ | ----------------- | ------------ | --------------- | ------- | -------- | ----------- |
-| [Bilibili Downloader GUI](/bilibili-downloader-gui/es/) | Escritorio               | Gratis            | 4K           | Sí (15 idiomas) | Sí      | No       | Sí          |
-| Herramienta A                                           | Escritorio               | Suscripción       | 1080p        | Sí              | Sí      | No       | No          |
-| Herramienta B                                           | Escritorio               | Pago único        | 1080p        | No              | Sí      | No       | No          |
-| Herramienta C                                           | Escritorio (todo en uno) | Gratis + anuncios | 720p         | No              | Parcial | Sí       | No          |
-| Herramienta D                                           | Online                   | Gratis + anuncios | 720p         | No              | No      | Sí       | No          |
-| Herramienta E                                           | Online                   | Gratis (limitado) | 1080p        | No              | No      | Sí       | No          |
-| Herramienta F                                           | Online                   | Plan de pago      | 1080p        | No              | Parcial | No       | No          |
-| Herramienta G                                           | App móvil                | Gratis + anuncios | 1080p        | No              | Parcial | Sí       | No          |
-| Herramienta H                                           | App móvil                | De pago           | 1080p        | No              | Parcial | No       | No          |
+| Herramienta                                             | Tipo                     | Precio            | Calidad máx. | Subtítulos | Lotes   | Anuncios | Open source |
+| ------------------------------------------------------- | ------------------------ | ----------------- | ------------ | ---------- | ------- | -------- | ----------- |
+| [Bilibili Downloader GUI](/bilibili-downloader-gui/es/) | Escritorio               | Gratis            | 8K           | Sí         | Sí      | No       | Sí          |
+| Herramienta A                                           | Escritorio               | Suscripción       | 1080p        | Sí         | Sí      | No       | No          |
+| Herramienta B                                           | Escritorio               | Pago único        | 1080p        | No         | Sí      | No       | No          |
+| Herramienta C                                           | Escritorio (todo en uno) | Gratis + anuncios | 720p         | No         | Parcial | Sí       | No          |
+| Herramienta D                                           | Online                   | Gratis + anuncios | 720p         | No         | No      | Sí       | No          |
+| Herramienta E                                           | Online                   | Gratis (limitado) | 1080p        | No         | No      | Sí       | No          |
+| Herramienta F                                           | Online                   | Plan de pago      | 1080p        | No         | Parcial | No       | No          |
+| Herramienta G                                           | App móvil                | Gratis + anuncios | 1080p        | No         | Parcial | Sí       | No          |
+| Herramienta H                                           | App móvil                | De pago           | 1080p        | No         | Parcial | No       | No          |
 
-\*Comparación general basada en información pública a octubre de 2026. Las especificaciones cambian.
+\*Comparación general basada en información pública. Las especificaciones cambian con el tiempo: consulta la página oficial de cada herramienta.
 
 ## Apps de escritorio (recomendado)
 
 ### Bilibili Downloader GUI (desarrollada por el autor — gratis, open source)
 
-Descargador de código abierto para Windows y macOS. Creado específicamente para Bilibili, entiende las temporadas de bangumi y los cursos multiparte.
+Descargador de código abierto para Windows, macOS y Linux (con soporte de la comunidad). Creado específicamente para Bilibili, entiende las temporadas de bangumi y los cursos multiparte gratuitos.
 
 **Puntos fuertes**
 
 - Totalmente gratis, sin anuncios ni registro. Código completo en [GitHub](https://github.com/j4rviscmd/bilibili-downloader-gui)
-- Hasta 4K con sesión; subtítulos suaves o duros en hasta 15 idiomas
-- Selección de episodios y descarga por lotes; guardado de solo audio en MP3
-- Inicio de sesión por cookie de Firefox o código QR para desbloquear 1080p+
+- Hasta 8K según la membresía; subtítulos suaves o duros en varios idiomas
+- Selección de episodios y descarga por lotes; extracción a MP3/M4A de los vídeos guardados
+- Inicio de sesión por cookie de Firefox, código QR o pegado manual de cookies para desbloquear 1080p+
 
 **Puntos débiles**
 
-- Basado en URL: pegas el enlace del vídeo en lugar de buscar dentro de la app
+- Los cursos de pago (cheese) no se pueden descargar
 - El contenido bloqueado por región (solo China) no se puede obtener
 
 Pasos de uso en la [guía principal](/bilibili-downloader-gui/es/guides/how-to-download/).
@@ -99,7 +100,7 @@ Descargar en el PC y pasar al móvil suele ser el camino más tranquilo.
 ## Recomendaciones por caso de uso
 
 **Gratis, calidad, subtítulos → [Bilibili Downloader GUI](/bilibili-downloader-gui/es/)**
-La única opción que combina gratis + 4K + subtítulos en 15 idiomas + lotes. Open source y auditable.
+La única opción que combina gratis + alta calidad + subtítulos multiidioma + lotes. Open source y auditable.
 
 **Sin instalar nada, uno o dos vídeos → herramientas online (Herramienta D etc.)**
 Aceptando calidad, anuncios y privacidad. Si descargas a menudo, pasa a escritorio.
@@ -111,6 +112,6 @@ Comodidad primero, asumiendo el riesgo de retirada; valora también la transfere
 
 Existen tres tipos de descargador con capacidades muy distintas. Gratis + seguro + alta calidad + subtítulos + lotes en un solo paquete, hoy solo lo ofrece la categoría de escritorio open source.
 
-- Lo básico: [Cómo descargar vídeos de Bilibili [2026]](/bilibili-downloader-gui/es/guides/how-to-download/)
-- Con subtítulos: [Descargar con subtítulos (15 idiomas)](/bilibili-downloader-gui/es/guides/download-with-subtitles/)
+- Lo básico: [Cómo descargar vídeos de Bilibili](/bilibili-downloader-gui/es/guides/how-to-download/)
+- Con subtítulos: [Descargar vídeos de Bilibili con subtítulos](/bilibili-downloader-gui/es/guides/download-with-subtitles/)
 - Anime en bloque: [Descargar bangumi por lotes](/bilibili-downloader-gui/es/guides/download-bangumi-batch/)

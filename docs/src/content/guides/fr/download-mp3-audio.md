@@ -2,12 +2,13 @@
 title: Enregistrer l'audio Bilibili en MP3 (Gratuit)
 description: Comment extraire et enregistrer seulement l'audio des vidéos Bilibili en MP3 avec l'app gratuite Bilibili Downloader GUI. Parfait pour la musique, les radios et l'ASMR. Étapes, notes sur la qualité audio et dépannage.
 pubDate: 2026-10-07
+updated: 2027-01-01
 keywords:
   ["bilibili en mp3", "extraire audio bilibili", "télécharger audio bilibili"]
 order: 5
 ---
 
-Bilibili est un site vidéo, mais une grande partie de son contenu s'écoute : musique intégrale, radios, ASMR, cours. N'enregistrer que l'audio économise du stockage et facilite trajets et révisions. Ce guide explique comment enregistrer l'audio seul avec l'app gratuite [Bilibili Downloader GUI](/bilibili-downloader-gui/fr/).
+Bilibili est un site vidéo, mais une grande partie de son contenu s'écoute : musique intégrale, radios, ASMR, cours. N'enregistrer que l'audio économise du stockage et facilite trajets et révisions. Ce guide explique comment enregistrer l'audio Bilibili en MP3 avec l'app gratuite [Bilibili Downloader GUI](/bilibili-downloader-gui/fr/) : téléchargez la vidéo, puis extrayez la piste audio avec l'outil Audio de l'app.
 
 ## Quand l'audio seul suffit
 
@@ -16,39 +17,39 @@ Bilibili est un site vidéo, mais une grande partie de son contenu s'écoute : m
 - **ASMR / sons d'ambiance** : avec minuteur d'arrêt pour la nuit
 - **Cours / langues** : la révision audio suffit
 
-Inutile de télécharger la vidéo puis de convertir : le flux audio est enregistré directement.
+L'app télécharge d'abord la vidéo, puis en extrait l'audio. Les deux étapes se passent dans l'app : aucun convertisseur séparé n'est nécessaire.
 
 ## Étapes pour enregistrer en MP3
 
 1. Lancez [Bilibili Downloader GUI](/bilibili-downloader-gui/fr/) et collez l'URL de la vidéo
-2. Choisissez « audio » comme format d'enregistrement
-3. Lancez le téléchargement : le fichier audio arrive dans le dossier de sortie
+2. Choisissez la qualité vidéo et la qualité audio voulues (option **Qualité audio** sur l'écran de téléchargement), puis lancez le téléchargement
+3. Ouvrez **Audio** dans Outils, parcourez jusqu'au MP4 enregistré, choisissez MP3 ou M4A (AAC) et un préréglage de débit, indiquez le fichier de sortie, puis appuyez sur **Extraire l'audio**
 
-Les épisodes de bangumi et les parties de cours s'enregistrent aussi en lot en audio, en sélectionnant d'abord les épisodes. Le flux est identique au [guide principal](/bilibili-downloader-gui/fr/guides/how-to-download/).
+L'outil Audio traite un fichier à la fois. Pour toute une saison, téléchargez d'abord les épisodes en lot (voir le [guide bangumi](/bilibili-downloader-gui/fr/guides/download-bangumi-batch/)) et extrayez les fichiers enregistrés un par un.
 
 ## À propos de la qualité audio
 
-- La qualité suit le flux audio servi par Bilibili pour la qualité vidéo choisie (les vidéos de meilleure qualité portent souvent un meilleur audio)
-- Choisissez la qualité la plus haute disponible pour le meilleur son
-- L'accès fiable aux sources 1080p+ exige la connexion (cookie Firefox / code QR)
+- L'audio extrait ne peut être meilleur que celui de la vidéo enregistrée : choisissez la **Qualité audio** la plus haute proposée sur l'écran de téléchargement ; les préréglages supérieurs au débit source sont désactivés dans l'outil Audio, car une conversion ascendante n'apporte rien
+- Le M4A (AAC) garde une meilleure qualité que le MP3 à débit égal ; le MP3 est le choix le plus compatible
+- Les sources Dolby Atmos et Hi-Res peuvent exiger une connexion ou un abonnement payant et ne sont pas disponibles pour toutes les vidéos ; les hautes qualités en général exigent la connexion (cookie Firefox, code QR ou collage manuel du cookie)
 
 ## FAQ
 
 ### À quoi ressemble le fichier obtenu ?
 
-Le flux audio seul, sans fusion vidéo : lisible directement dans tout lecteur ou app musicale.
+Un fichier MP3 ou M4A, lisible dans tout lecteur ou app musicale. La vidéo téléchargée reste où elle est — supprimez-la si vous n'en avez plus besoin.
 
-### Ni sous-titres ni image ?
+### Puis-je garder aussi les sous-titres ?
 
-Exact. Pour les sous-titres, utilisez le mode vidéo + sous-titres ([guide sous-titres](/bilibili-downloader-gui/fr/guides/download-with-subtitles/)).
+L'audio extrait ne contient ni image ni sous-titres. Gardez la vidéo téléchargée avec ses sous-titres intégrés si vous en avez besoin ([guide sous-titres](/bilibili-downloader-gui/fr/guides/download-with-subtitles/)).
 
-### L'audio ne s'enregistre pas ?
+### Pas d'audio de haute qualité à choisir ?
 
-Vérifiez la connexion : sans session, seules les sources de moindre qualité sont accessibles. Les erreurs réseau sont retentées automatiquement ; si ça persiste, réessayez plus tard.
+Vérifiez la connexion : sans session, seules les sources de moindre qualité sont accessibles, et certains paliers exigent un abonnement payant. Les erreurs réseau sont retentées automatiquement ; si ça persiste, réessayez plus tard.
 
 ## Résumé
 
-- Musique, radio et ASMR de Bilibili s'enregistrent en audio seul
+- Téléchargez la vidéo, puis extrayez-la en MP3/M4A avec l'outil Audio dans Outils
 - [Bilibili Downloader GUI](/bilibili-downloader-gui/fr/) le fait gratuitement, sans pub
 - Connectez-vous pour les meilleures sources
 

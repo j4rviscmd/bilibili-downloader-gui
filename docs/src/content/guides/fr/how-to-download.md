@@ -1,19 +1,20 @@
 ---
-title: Comment télécharger des vidéos Bilibili [Mise à jour 2026] — Gratuit et facile
-description: Guide complet pour télécharger et enregistrer des vidéos Bilibili en 2026. Pas à pas avec l'application gratuite et open source Bilibili Downloader GUI, le lien entre qualité (480p–4K) et connexion, l'enregistrement avec sous-titres, outils en ligne contre applications de bureau, et solutions aux erreurs courantes.
+title: Comment télécharger des vidéos Bilibili [Mise à jour {year}] — Gratuit et facile
+description: Guide complet pour télécharger et enregistrer des vidéos Bilibili en {year}. Pas à pas avec l'application gratuite et open source Bilibili Downloader GUI, le lien entre qualité (480p–8K) et connexion, l'enregistrement avec sous-titres, outils en ligne contre applications de bureau, et solutions aux erreurs courantes.
 pubDate: 2026-10-07
+updated: 2027-01-01
 keywords:
   [
     "télécharger bilibili",
     "téléchargement vidéo bilibili",
-    "downloader bilibili 2026",
+    "downloader bilibili {year}",
   ]
 order: 1
 ---
 
 Bilibili est l'une des plus grandes plateformes vidéo de Chine : anime, musique, jeux vidéo, cours et bien plus. Mais elle n'offre quasiment aucun moyen d'enregistrer des vidéos pour les regarder hors ligne. Pour conserver vos favoris ou les visionner sans connexion stable, il faut un téléchargeur.
 
-Ce guide passe en revue, en 2026, les méthodes pour télécharger et enregistrer des vidéos Bilibili selon trois approches : applications de bureau gratuites, outils en ligne et applications mobiles. Tout est expliqué pas à pas pour les débutants.
+Ce guide passe en revue les méthodes pour télécharger et enregistrer des vidéos Bilibili selon trois approches : applications de bureau gratuites, outils en ligne et applications mobiles. Tout est expliqué pas à pas pour les débutants.
 
 ## Qu'est-ce que Bilibili ?
 
@@ -25,7 +26,7 @@ Le contenu se répartit en trois grands types :
 - **Bangumi** : animes et séries sous licence officielle, organisés en épisodes
 - **Cours** : contenus de type magistral, payants ou gratuits, en plusieurs parties
 
-Un bon téléchargeur gère les trois. Notez qu'une partie du contenu est verrouillée régionalement (Chine continentale uniquement) et inaccessible depuis l'étranger.
+Bilibili Downloader GUI gère les vidéos publiées par les utilisateurs, le bangumi et les cours gratuits multi-parties ; les cours payants ne sont pas pris en charge. Notez qu'une partie du contenu est verrouillée régionalement (Chine continentale uniquement) et inaccessible depuis l'étranger.
 
 ## Avant de télécharger : droits d'auteur et conditions d'utilisation
 
@@ -44,13 +45,13 @@ Première méthode : **Bilibili Downloader GUI**, une application de bureau grat
 Pourquoi la recommander :
 
 - Totalement gratuite (sans pub, sans inscription)
-- Téléchargements jusqu'en 4K
-- Sous-titres intégrés jusqu'à 15 langues
+- Téléchargements jusqu'en 8K (selon l'abonnement)
+- Sous-titres intégrés dans de nombreuses langues
 - Sélection d'épisodes et téléchargement par lots des bangumi
-- Enregistrement audio seul (MP3, etc.)
+- Extraction MP3/M4A des vidéos enregistrées (Outils → Audio)
 - Une file de téléchargements qui continue pendant que vous naviguez, avec plusieurs parties à la fois
 
-### Installation (Windows / macOS)
+### Installation (Windows / macOS / Linux)
 
 1. Récupérez l'installateur de votre système depuis la [section téléchargement du site officiel](/bilibili-downloader-gui/fr/#download)
 2. Sous Windows, lancez l'installateur ; sous macOS, ouvrez le dmg et glissez l'app dans Applications
@@ -71,23 +72,23 @@ Envie de vous passer du navigateur ? L'app propose aussi une recherche intégré
 
 Les téléchargements lancés tournent dans une file sur la page de téléchargements : vous pouvez continuer à chercher et à ajouter des vidéos pendant qu'ils se terminent. Plusieurs parties se téléchargent en même temps — combien se règle via l'option « Téléchargements simultanés » (Réglages → Téléchargement, 1–4 parties, 2 par défaut). L'augmenter finit les lots plus vite, mais trop de connexions parallèles peuvent déclencher la limitation de bilibili ; si les téléchargements deviennent instables, réduisez-la. Au sein de chaque partie, les segments se téléchargent aussi en parallèle — combien se règle via « Parallélisme du Téléchargement de Segments » (1/2/4/6/8, 8 par défaut) ; si la limitation du CDN de bilibili déstabilise les vitesses, réduisez-le.
 
-### Choisir la qualité (480p–4K et le rôle de la connexion)
+### Choisir la qualité (480p–8K et le rôle de la connexion)
 
 La qualité disponible dépend de l'état de connexion à Bilibili et du niveau d'abonnement :
 
-| État                  | Qualité disponible               |
-| --------------------- | -------------------------------- |
-| Non connecté          | 360p–480p                        |
-| Connecté              | jusqu'à 1080p                    |
-| Grand membre (payant) | 1080p haut débit, 1080p60fps, 4K |
+| État                  | Qualité disponible                                        |
+| --------------------- | --------------------------------------------------------- |
+| Non connecté          | 360p–480p                                                 |
+| Connecté              | jusqu'à 1080p                                             |
+| Grand membre (payant) | 1080p haut débit, 1080p60fps, 4K, HDR10, Dolby Vision, 8K |
 
 Connectez-vous à votre compte Bilibili dans l'app pour la haute qualité.
 
 ### Enregistrer des vidéos avec sous-titres
 
-Les sous-titres peuvent être enregistrés en soft (fichier séparé, activable dans le lecteur) ou en hard (incrustés dans la vidéo). Jusqu'à 15 langues sont prises en charge, y compris les sous-titres générés par IA. Voir le [guide des sous-titres](/bilibili-downloader-gui/fr/guides/download-with-subtitles/).
+Les sous-titres peuvent être enregistrés en soft (intégrés au MP4 en pistes commutables) ou en hard (incrustés dans la vidéo). Les sous-titres générés par IA sont aussi gérés. Voir le [guide des sous-titres](/bilibili-downloader-gui/fr/guides/download-with-subtitles/).
 
-À noter : le téléchargement des sous-titres exige une connexion via Firefox.
+À noter : le téléchargement des sous-titres exige d'être connecté à Bilibili (toute méthode de connexion fonctionne).
 
 ### Se connecter (cookie Firefox / code QR / collage manuel du cookie)
 
@@ -101,7 +102,7 @@ Vous pouvez basculer entre les méthodes à tout moment.
 
 ### Télécharger des animes en lot (bangumi)
 
-Pour le bangumi, choisissez précisément les épisodes voulus et téléchargez-les en lot. Les cours multi-parties fonctionnent pareil. Voir le [guide de téléchargement bangumi par lots](/bilibili-downloader-gui/fr/guides/download-bangumi-batch/).
+Pour le bangumi, choisissez précisément les épisodes voulus et téléchargez-les en lot. Les cours gratuits multi-parties fonctionnent pareil ; les cours payants ne sont pas pris en charge. Voir le [guide de téléchargement bangumi par lots](/bilibili-downloader-gui/fr/guides/download-bangumi-batch/).
 
 Les collections (合集) et les séries (系列) fonctionnent pareil : collez le lien et un écran par lot s'ouvre, où vous choisissez des vidéos entières ou de simples parties avec un seul réglage de qualité, de sous-titres et de dossier. Sur les pages Favoris et Historique de visionnage, sélectionnez plusieurs vidéos (Ctrl+A / Cmd+A ne sélectionne que les vidéos chargées ; faites défiler d'abord pour charger le reste) et ajoutez-les à la file de téléchargement en une fois. Par défaut, les vidéos d'une collection ou d'une série sont enregistrées dans un sous-dossier à son nom.
 
@@ -145,7 +146,7 @@ Oui. Open source, code publié sur GitHub, vérifiable par tous, sans publicité
 
 ### Puis-je n'enregistrer que l'audio en MP3 ?
 
-Oui. L'extraction audio seule est prise en charge. Voir le [guide MP3](/bilibili-downloader-gui/fr/guides/download-mp3-audio/).
+Oui. Téléchargez la vidéo, puis extrayez la piste audio en MP3 ou M4A avec l'outil Audio dans Outils. Voir le [guide MP3](/bilibili-downloader-gui/fr/guides/download-mp3-audio/).
 
 ## Résumé
 
@@ -153,4 +154,4 @@ Oui. L'extraction audio seule est prise en charge. Voir le [guide MP3](/bilibili
 - **Outils en ligne** : sans installation, mais très limités
 - **Apps mobiles** : pratiques mais instables
 
-Gratuit + haute qualité + sous-titres + lots en un seul paquet : le [Bilibili Downloader GUI](/bilibili-downloader-gui/fr/) open source est le premier candidat. Pour comparer, lisez [Les meilleurs téléchargeurs Bilibili en 2026](/bilibili-downloader-gui/fr/guides/best-downloaders/), et consultez la [FAQ](/bilibili-downloader-gui/fr/faq/) pour d'autres questions.
+Gratuit + haute qualité + sous-titres + lots en un seul paquet : le [Bilibili Downloader GUI](/bilibili-downloader-gui/fr/) open source est le premier candidat. Pour comparer, lisez [Les meilleurs téléchargeurs Bilibili](/bilibili-downloader-gui/fr/guides/best-downloaders/), et consultez la [FAQ](/bilibili-downloader-gui/fr/faq/) pour d'autres questions.

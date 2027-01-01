@@ -1,7 +1,8 @@
 ---
-title: 【2026最新】bilibili(哔哩哔哩)视频下载保存方法(免费工具)
-description: 2026年bilibili(B站)视频下载保存完全指南:免费开源应用Bilibili Downloader GUI的详细使用步骤、画质(480p/1080p/4K)与登录的关系、字幕下载设置、在线工具与桌面软件对比,以及下载失败时的解决办法。
+title: 【{year}最新】bilibili(哔哩哔哩)视频下载保存方法(免费工具)
+description: "{year}年bilibili(B站)视频下载保存完全指南:免费开源应用Bilibili Downloader GUI的详细使用步骤、画质(480p〜8K)与登录的关系、字幕下载设置、在线工具与桌面软件对比,以及下载失败时的解决办法。"
 pubDate: 2026-10-07
+updated: 2027-01-01
 keywords:
   ["bilibili 下载", "b站 视频下载", "bilibili 视频保存", "bilibili 下载器"]
 order: 1
@@ -9,7 +10,7 @@ order: 1
 
 bilibili(哔哩哔哩)是中国大陆主流的视频分享平台,动画、音乐、游戏、知识类内容丰富。但平台本身对普通用户几乎不提供视频离线保存功能,想离线观看或收藏喜欢的视频,就需要下载工具。
 
-本文按2026年现状,将bilibili视频下载方法分为桌面应用、在线工具、手机应用三类讲解,步骤面向新手。
+本文将bilibili视频下载方法分为桌面应用、在线工具、手机应用三类讲解,步骤面向新手。
 
 ## bilibili(哔哩哔哩)是什么?
 
@@ -21,7 +22,7 @@ bilibili创立于2009年,以"弹幕"文化著称,主推动画、番剧、游戏�
 - **番剧**:官方授权的动画、影视剧,按"集"组织
 - **课程**:付费或免费的讲座内容,分多个分P
 
-三类内容均可下载。注意部分内容仅限中国大陆地区观看,海外无法访问。
+Bilibili Downloader GUI支持用户投稿视频、番剧和免费的多分P课程;付费课程不支持。注意部分内容仅限中国大陆地区观看,海外无法访问。
 
 ## 下载前的注意:版权与用户协议
 
@@ -40,13 +41,13 @@ bilibili创立于2009年,以"弹幕"文化著称,主推动画、番剧、游戏�
 推荐理由:
 
 - 完全免费(无广告、无需注册)
-- 最高支持4K画质
-- 支持最多15种语言的字幕嵌入
+- 最高支持8K画质(视会员等级而定)
+- 支持多语言字幕嵌入
 - 番剧选集、批量下载
-- 支持仅保存音频(MP3等)
+- 从已保存的视频提取MP3/M4A(工具→音频提取)
 - 下载队列边浏览边保存,多个分P同时进行
 
-### 安装(Windows / macOS)
+### 安装(Windows / macOS / Linux)
 
 1. 从[官网下载区域](/bilibili-downloader-gui/zh/#download)获取对应系统的安装包
 2. Windows运行安装程序;macOS打开dmg后将应用拖入 Applications
@@ -67,23 +68,23 @@ bilibili创立于2009年,以"弹幕"文化著称,主推动画、番剧、游戏�
 
 已开始的下载会进入下载页的队列,保存期间可以继续搜索、继续添加。多个分P会同时下载,并行数量由「同时下载数」设置(设置→下载,1〜4,默认2)控制。调高可以让批量保存更快完成,但并行连接过多可能触发bilibili限流;如果下载不稳定,请调低。每个分P内部的分段也会并行下载,数量由「分段并行下载数」(1/2/4/6/8,默认8)控制;如因bilibili CDN限速导致不稳定,请调低。
 
-### 画质选择(480p〜4K与登录的关系)
+### 画质选择(480p〜8K与登录的关系)
 
 可用画质取决于bilibili登录状态与会员等级:
 
-| 状态   | 可用画质                   |
-| ------ | -------------------------- |
-| 未登录 | 360p〜480p                 |
-| 已登录 | 最高1080p                  |
-| 大会员 | 1080p高码率、1080p60帧、4K |
+| 状态   | 可用画质                                        |
+| ------ | ----------------------------------------------- |
+| 未登录 | 360p〜480p                                      |
+| 已登录 | 最高1080p                                       |
+| 大会员 | 1080p高码率、1080p60帧、4K、HDR10、杜比视界、8K |
 
 需要高画质时,请先在应用内登录bilibili账号。
 
 ### 带字幕保存
 
-字幕支持"软字幕(独立文件,播放器可切换)"与"硬字幕(压制进画面)"两种模式,并支持AI生成字幕,最多15种语言。详细步骤见[字幕下载指南](/bilibili-downloader-gui/zh/guides/download-with-subtitles/)。
+字幕支持"软字幕(嵌入MP4,作为可切换的字幕轨)"与"硬字幕(压制进画面)"两种模式,并支持AI生成字幕。详细步骤见[字幕下载指南](/bilibili-downloader-gui/zh/guides/download-with-subtitles/)。
 
-注意:字幕下载需要通过Firefox登录。
+注意:字幕下载需要登录bilibili,任何登录方式均可。
 
 ### 登录方法(Firefox Cookie / 二维码 / 手动粘贴 Cookie)
 
@@ -97,7 +98,7 @@ bilibili创立于2009年,以"弹幕"文化著称,主推动画、番剧、游戏�
 
 ### 动画(番剧)批量下载
 
-番剧可勾选需要的集数批量下载,多分P课程同样支持。详见[番剧批量下载指南](/bilibili-downloader-gui/zh/guides/download-bangumi-batch/)。
+番剧可勾选需要的集数批量下载,免费的多分P课程同样支持;付费课程不支持。详见[番剧批量下载指南](/bilibili-downloader-gui/zh/guides/download-bangumi-batch/)。
 
 合集与系列也是同样的流程:粘贴链接后会打开批量界面,可按视频或分P勾选,并一次性设定画质、字幕和保存位置。在收藏夹和观看历史页面,可以勾选多个视频(Ctrl+A / Cmd+A仅全选已加载的视频,请先滚动加载其余视频)后一次性加入下载队列。合集、系列的视频默认会保存到以名称命名的子文件夹。
 
@@ -141,7 +142,7 @@ iPhone/Android上,bilibili官方App对部分内容提供缓存,但范围有限�
 
 ### 能只保存音频MP3吗?
 
-可以。支持从视频中单独提取音频,步骤见[MP3保存指南](/bilibili-downloader-gui/zh/guides/download-mp3-audio/)。
+可以。先下载视频,再用工具中的音频提取工具将音轨提取为MP3或M4A。步骤见[MP3保存指南](/bilibili-downloader-gui/zh/guides/download-mp3-audio/)。
 
 ## 总结
 
@@ -149,4 +150,4 @@ iPhone/Android上,bilibili官方App对部分内容提供缓存,但范围有限�
 - **在线工具**:免安装但限制多
 - **手机应用**:方便但欠稳定
 
-免费+高画质+字幕+批量一步到位,首选取开源的[Bilibili Downloader GUI](/bilibili-downloader-gui/zh/)。想比较其他工具,请看[【2026年版】下载器推荐比较](/bilibili-downloader-gui/zh/guides/best-downloaders/)。其他疑问可查阅[常见问题](/bilibili-downloader-gui/zh/faq/)。
+免费+高画质+字幕+批量一步到位,首选取开源的[Bilibili Downloader GUI](/bilibili-downloader-gui/zh/)。想比较其他工具,请看[下载器推荐比较](/bilibili-downloader-gui/zh/guides/best-downloaders/)。其他疑问可查阅[常见问题](/bilibili-downloader-gui/zh/faq/)。

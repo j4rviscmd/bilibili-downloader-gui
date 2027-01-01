@@ -2,6 +2,7 @@
 title: How to Batch Download Bilibili Anime (Bangumi) Episodes
 description: How to select and batch download Bilibili anime and drama (bangumi) episodes with the free Bilibili Downloader GUI app. Covers episode selection, combining with subtitles, file management, and copyright notes.
 pubDate: 2026-10-07
+updated: 2027-01-01
 keywords:
   [
     "bilibili anime download",
@@ -17,19 +18,19 @@ Bilibili is the center of anime streaming in the Chinese-speaking world, includi
 
 Bangumi is Bilibili's umbrella for officially distributed anime, dramas, and movies. Each series is organized into episodes under a season page — similar to a series page on Western streaming sites.
 
-- Each episode has its own URL, but the app can handle the whole series from the series URL
+- Each episode has its own URL; paste any episode URL and the app lists every episode of that season (season-page URLs are not accepted)
 - Some content is paid (big-member exclusive); full access and high quality require login
-- Course-style content also comes in multiple parts and works the same way
+- Free multi-part courses also come in multiple parts and work the same way; paid courses are not supported
 
 ## Batch download steps (episode selection)
 
-1. Open the bangumi series page (or any episode page) in your browser and copy the URL
+1. Open any episode page of the series (`/bangumi/play/ep…`) in your browser and copy the URL
 2. Paste it into [Bilibili Downloader GUI](/bilibili-downloader-gui/) — the episode list for the series appears
 3. Check the episodes you want (select-all works too)
 4. Choose quality and, if needed, subtitles, then start the download
 5. Episodes save one after another into your output folder
 
-High quality (1080p and above) requires login via Firefox cookie or QR code. See the [main how-to guide](/bilibili-downloader-gui/guides/how-to-download/) for login steps.
+High quality (1080p and above) requires login — any login method works. See the [main how-to guide](/bilibili-downloader-gui/guides/how-to-download/) for login steps.
 
 ## Collections, series, favorites, and watch history
 
@@ -43,7 +44,7 @@ The same batch flow covers user-made lists and your own library:
 Batch downloads support subtitle embedding at the same time:
 
 - **Hard subtitles**: burned in, ready for phones and TVs
-- **Soft subtitles**: saved as sidecar files for player-side switching
+- **Soft subtitles**: embedded in the MP4 as switchable tracks
 
 Subtitle details are in the [subtitles guide](/bilibili-downloader-gui/guides/download-with-subtitles/).
 
@@ -62,7 +63,7 @@ Bangumi includes official paid content. Keep saving strictly for **personal view
 
 ### The episode list doesn't appear?
 
-Check that the URL is from the bangumi series or an episode page — a plain user-uploaded video URL won't show a list. If it still fails, re-check your login.
+Check that the URL is a bangumi episode page (`/bangumi/play/ep…`) — a season page or a plain user-uploaded video URL won't show a list. If it still fails, re-check your login.
 
 ### Why do some episodes fail?
 
@@ -70,12 +71,12 @@ Region-locked (mainland-China-only) or big-member episodes may not be fetchable 
 
 ### Can I save audio only?
 
-Yes — batch audio-only saving works for bangumi too. See the [MP3 guide](/bilibili-downloader-gui/guides/download-mp3-audio/).
+Not in one step. Batch download the episodes as videos first, then extract each file to MP3 or M4A with the Audio tool under Tools. See the [MP3 guide](/bilibili-downloader-gui/guides/download-mp3-audio/).
 
 ## Summary
 
-- Paste a series URL, pick episodes, batch download
-- Login for quality; Firefox login for subtitles
+- Paste an episode URL, pick episodes, batch download
+- Login for quality and for subtitles
 - Personal viewing only
 
 Start from the [main how-to guide](/bilibili-downloader-gui/guides/how-to-download/) for basics, or see the [downloader comparison](/bilibili-downloader-gui/guides/best-downloaders/) to weigh options.

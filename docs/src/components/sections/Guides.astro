@@ -9,6 +9,7 @@
  */
 import { getCollection } from "astro:content";
 import { useTranslations, type Lang } from "../../i18n/ui";
+import { withYear } from "../../lib/year";
 
 interface Props {
   lang: Lang;
@@ -44,9 +45,9 @@ const href = (id: string) =>
             href={href(g.id)}
             class="hover:border-primary flex h-full flex-col rounded-lg border p-6"
           >
-            <span class="font-semibold">{g.data.title}</span>
+            <span class="font-semibold">{withYear(g.data.title)}</span>
             <span class="text-muted-foreground mt-2 text-sm">
-              {g.data.description}
+              {withYear(g.data.description)}
             </span>
           </a>
         </li>

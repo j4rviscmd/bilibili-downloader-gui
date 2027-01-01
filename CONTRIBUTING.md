@@ -48,10 +48,14 @@ branches and pull requests — never commit directly to `main`.
 
 Use descriptive branch names with prefixes:
 
-- `feature/` — new features (e.g., `feature/add-download-queue`)
+- `feat/` — new features (e.g., `feat/add-download-queue`)
 - `fix/` — bug fixes (e.g., `fix/cookie-parsing-error`)
 - `docs/` — documentation changes (e.g., `docs/update-readme`)
 - `refactor/` — code refactoring (e.g., `refactor/simplify-api-calls`)
+- `chore/`, `test/`, `ci/`, `perf/` — the other Conventional Commits types
+
+Use the Conventional Commits type as the prefix, so the branch name matches
+the PR title.
 
 ### Commit Message Convention
 
@@ -180,7 +184,7 @@ src-tauri/src/
   ├── lib.rs        # App root module / command definitions
   ├── handlers/     # Implementations of Tauri commands
   ├── models/       # Data structures (requests/responses, etc.)
-  ├── utils/        # Utilities (downloads, ffmpeg, cdn_selector, ...)
+  ├── utils/        # Utilities (downloads, subtitles, danmaku, CDN selection, ...)
   ├── store/        # Persistent stores
   └── ...           # menu.rs, window.rs, emits.rs, constants.rs
 ```
@@ -202,9 +206,11 @@ The interactive architecture diagram published at
 
 - Regenerate when the architecture meaningfully changes (new subsystem,
   changed IPC/event flow, moved persistence): update the JSON, bump
-  `meta.repository.revision` to the new HEAD, then run
-  `finalize` from the [archify skill](https://github.com/tt-a1i/archify)
-  (`node bin/archify.mjs finalize architecture docs/public/architecture/architecture.json docs/public/architecture/architecture.html --repo-root . --quality showcase --json`)
+  `meta.repository.revision` to the new HEAD, then run `finalize` from the
+  [archify skill](https://github.com/tt-a1i/archify). `bin/archify.mjs` lives
+  in the skill's `archify/` directory, so point at your checkout and run from
+  the repository root:
+  `node <skill-dir>/archify/bin/archify.mjs finalize architecture docs/public/architecture/architecture.json docs/public/architecture/architecture.html --repo-root . --quality showcase --json`
   — the command verifies every source citation against the pinned revision.
 - The HTML is a self-contained artifact; never hand-edit it.
 - The docs nav links to wrapper pages that embed the generated file in an

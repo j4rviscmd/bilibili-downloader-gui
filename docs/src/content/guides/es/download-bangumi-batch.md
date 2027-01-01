@@ -2,6 +2,7 @@
 title: Cómo descargar episodios de anime de Bilibili (Bangumi) por lotes
 description: Cómo seleccionar y descargar por lotes episodios de anime y series (bangumi) de Bilibili con la app gratuita Bilibili Downloader GUI. Selección de episodios, combinación con subtítulos, gestión de archivos y notas de derechos de autor.
 pubDate: 2026-10-07
+updated: 2027-01-01
 keywords:
   [
     "descargar anime bilibili",
@@ -17,19 +18,19 @@ Bilibili es el centro del anime en streaming del mundo chino, con títulos que n
 
 Bangumi es el nombre que Bilibili da a su contenido oficial de anime, series y películas. Cada título se organiza en episodios bajo una página de temporada, similar a la página de una serie en las plataformas occidentales.
 
-- Cada episodio tiene su URL, pero la app procesa la serie completa desde la URL de la serie
+- Cada episodio tiene su URL; pega la URL de cualquier episodio y la app enumera todos los de esa temporada (las URL de páginas de temporada no se admiten)
 - Parte es de pago (exclusivo para grandes miembros); la calidad alta y el acceso completo requieren sesión
-- El contenido tipo curso también viene en varias partes y funciona igual
+- Los cursos gratuitos multiparte también vienen en varias partes y funcionan igual; los cursos de pago no son compatibles
 
 ## Pasos para la descarga por lotes (selección de episodios)
 
-1. Abre en el navegador la página de la serie (o de cualquier episodio) y copia la URL
+1. Abre en el navegador cualquier página de episodio de la serie (`/bangumi/play/ep…`) y copia la URL
 2. Pégala en [Bilibili Downloader GUI](/bilibili-downloader-gui/es/): aparece la lista de episodios
 3. Marca los episodios que quieras (también seleccionar todos)
 4. Elige calidad y, si hace falta, subtítulos, y empieza la descarga
 5. Los episodios se guardan uno tras otro en tu carpeta de salida
 
-La alta calidad (1080p o más) requiere sesión mediante cookie de Firefox o código QR. Los pasos de sesión están en la [guía principal](/bilibili-downloader-gui/es/guides/how-to-download/).
+La alta calidad (1080p o más) requiere sesión: vale cualquier método de inicio de sesión. Los pasos de sesión están en la [guía principal](/bilibili-downloader-gui/es/guides/how-to-download/).
 
 ## Colecciones, series, favoritos e historial
 
@@ -43,7 +44,7 @@ El mismo flujo por lotes sirve para las listas creadas por usuarios y para tu pr
 Las descargas por lotes admiten incrustar subtítulos a la vez:
 
 - **Duros**: incrustados, listos para móviles y TVs
-- **Suaves**: guardados como archivo aparte para cambiarlos en el reproductor
+- **Suaves**: incrustados en el MP4 como pistas intercambiables
 
 Los detalles de subtítulos están en la [guía de subtítulos](/bilibili-downloader-gui/es/guides/download-with-subtitles/).
 
@@ -62,7 +63,7 @@ El bangumi incluye contenido oficial de pago. Limita el guardado estrictamente a
 
 ### No aparece la lista de episodios
 
-Comprueba que la URL es de la serie o de un episodio: la URL de un vídeo normal de usuario no muestra lista. Si sigue sin salir, revisa la sesión.
+Comprueba que la URL es de una página de episodio de bangumi (`/bangumi/play/ep…`): una página de temporada o la URL de un vídeo normal de usuario no muestra lista. Si sigue sin salir, revisa la sesión.
 
 ### ¿Por qué fallan algunos episodios?
 
@@ -70,12 +71,12 @@ Los bloqueados por región (solo China) o exclusivos de grandes miembros pueden 
 
 ### ¿Puedo guardar solo el audio?
 
-Sí, también por lotes para bangumi. Ver la [guía de MP3](/bilibili-downloader-gui/es/guides/download-mp3-audio/).
+No en un solo paso. Descarga los episodios por lotes como vídeos y luego extrae cada archivo a MP3 o M4A con la herramienta Audio de Herramientas. Ver la [guía de MP3](/bilibili-downloader-gui/es/guides/download-mp3-audio/).
 
 ## Resumen
 
-- Pega la URL de la serie, elige episodios, descarga en lote
-- Sesión para calidad; sesión en Firefox para subtítulos
+- Pega la URL de un episodio, elige episodios, descarga en lote
+- Sesión para la calidad y para los subtítulos
 - Solo uso personal
 
 Empieza por la [guía principal](/bilibili-downloader-gui/es/guides/how-to-download/) o consulta la [comparativa de descargadores](/bilibili-downloader-gui/es/guides/best-downloaders/).

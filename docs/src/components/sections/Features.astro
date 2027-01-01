@@ -61,16 +61,11 @@ const headline: readonly FeatureKey[] = [
   "bilibili",
 ];
 
-// Why: batch and localTools map to app features present on main but in no
-// release tag yet (playlist batch screen commit 2354550a, logo watermark
-// removal commit 441379f4), so this v1.84.0 docs sync badges them as new
+// Why: the "New" badge is only for features that shipped in the latest
+// release — add the new release's keys here and clear them on the next
+// release sync so the badge cannot go stale
 // Features that carry the "New" badge
-const newFeatures: readonly FeatureKey[] = [
-  "recommend",
-  "search",
-  "batch",
-  "localTools",
-];
+const newFeatures: readonly FeatureKey[] = [];
 
 const feature = (key: FeatureKey) => ({
   key,

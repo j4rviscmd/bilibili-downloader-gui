@@ -1,12 +1,13 @@
 ---
-title: How to Download Bilibili Videos [2026 Update] — Free & Easy
-description: A complete guide to downloading and saving Bilibili videos in 2026. Covers the free open-source Bilibili Downloader GUI app step by step, how quality (480p–4K) depends on login status, saving videos with subtitles, online tools vs desktop apps, and fixes for common download errors.
+title: How to Download Bilibili Videos [{year} Update] — Free & Easy
+description: A complete guide to downloading and saving Bilibili videos in {year}. Covers the free open-source Bilibili Downloader GUI app step by step, how quality (480p–8K) depends on login status, saving videos with subtitles, online tools vs desktop apps, and fixes for common download errors.
 pubDate: 2026-10-07
+updated: 2027-01-01
 keywords:
   [
     "bilibili download",
     "bilibili video downloader",
-    "download bilibili videos 2026",
+    "download bilibili videos {year}",
     "save bilibili videos",
   ]
 order: 1
@@ -14,7 +15,7 @@ order: 1
 
 Bilibili is one of China's largest video platforms, home to anime, music, gaming content, courses, and much more. However, the platform offers everyday users almost no way to save videos for offline viewing. If you want to watch videos without a stable connection or keep favorites locally, you need a downloader.
 
-This guide covers the ways to download and save Bilibili videos as of 2026, organized into three approaches: free desktop apps, online tools, and mobile apps. Every step is written for beginners.
+This guide covers the ways to download and save Bilibili videos, organized into three approaches: free desktop apps, online tools, and mobile apps. Every step is written for beginners.
 
 ## What is Bilibili?
 
@@ -26,7 +27,7 @@ Bilibili content falls into three broad types:
 - **Bangumi**: officially licensed anime and dramas, organized into episodes
 - **Courses**: paid and free lecture-style content split into multiple parts
 
-A capable downloader handles all three. Note that some content is region-locked to mainland China and cannot be accessed from overseas at all.
+Bilibili Downloader GUI handles user-uploaded videos, bangumi, and free multi-part courses; paid courses are not supported. Note that some content is region-locked to mainland China and cannot be accessed from overseas at all.
 
 ## Before you download: copyright and terms of service
 
@@ -45,13 +46,13 @@ The first method is **Bilibili Downloader GUI**, a free, open-source desktop app
 Why we recommend it:
 
 - Completely free (no ads, no sign-up)
-- Downloads in up to 4K quality
-- Embeds subtitles in up to 15 languages
+- Downloads in up to 8K quality (membership tiers apply)
+- Embeds subtitles in multiple languages
 - Batch episode selection and download for bangumi (anime/drama)
-- Audio-only saving (MP3 and similar)
+- MP3/M4A extraction from saved videos (Tools → Audio)
 - A download queue that keeps saving while you browse, with several parts downloading at once
 
-### Installation (Windows / macOS)
+### Installation (Windows / macOS / Linux)
 
 1. Get the installer for your OS from the [download section of the official site](/bilibili-downloader-gui/#download)
 2. On Windows, run the installer; on macOS, open the dmg and drag the app to Applications
@@ -72,23 +73,23 @@ Want to skip the browser entirely? The app also has built-in search — see [sea
 
 Started downloads run in a queue on the Downloads page, so you can keep searching and queueing more videos while they finish. Several parts download at the same time — how many is controlled by the **Simultaneous Part Downloads** setting (Settings → Download, 1–4 parts, default 2). Raising it finishes batches sooner, but more parallel connections can trip Bilibili rate limiting; if downloads become unstable, lower it. Within each part, segments also download in parallel — how many is set by **Segment Download Parallelism** (1/2/4/6/8, default 8); if Bilibili CDN throttling makes speeds unstable, lower it.
 
-### Choosing quality (480p–4K and how login affects it)
+### Choosing quality (480p–8K and how login affects it)
 
 Available quality depends on your Bilibili login state and membership tier:
 
-| State                  | Available quality                  |
-| ---------------------- | ---------------------------------- |
-| Not logged in          | 360p–480p                          |
-| Logged in              | up to 1080p                        |
-| Big member (paid tier) | 1080p high bitrate, 1080p60fps, 4K |
+| State                  | Available quality                                           |
+| ---------------------- | ----------------------------------------------------------- |
+| Not logged in          | 360p–480p                                                   |
+| Logged in              | up to 1080p                                                 |
+| Big member (paid tier) | 1080p high bitrate, 1080p60fps, 4K, HDR10, Dolby Vision, 8K |
 
 Log in to your Bilibili account inside the app before downloading if you want high quality.
 
 ### Saving videos with subtitles
 
-Subtitles can be saved as soft subtitles (separate file, toggleable in players) or hard subtitles (burned into the video). Up to 15 languages are supported, and AI-generated subtitles are handled too. See the [subtitles download guide](/bilibili-downloader-gui/guides/download-with-subtitles/) for details.
+Subtitles can be saved as soft subtitles (embedded in the MP4 as switchable tracks) or hard subtitles (burned into the video). AI-generated subtitles are handled too. See the [subtitles download guide](/bilibili-downloader-gui/guides/download-with-subtitles/) for details.
 
-Note: downloading subtitles requires logging in via Firefox.
+Note: downloading subtitles requires being logged in to Bilibili (any login method works).
 
 ### How to log in (Firefox cookie / QR code / manual cookie paste)
 
@@ -102,7 +103,7 @@ You can switch between the methods at any time.
 
 ### Batch downloading anime (bangumi)
 
-For bangumi, you can pick exactly the episodes you want and download them in one batch. Multi-part courses work the same way. See the [bangumi batch download guide](/bilibili-downloader-gui/guides/download-bangumi-batch/) for the full walkthrough.
+For bangumi, you can pick exactly the episodes you want and download them in one batch. Free multi-part courses work the same way; paid courses are not supported. See the [bangumi batch download guide](/bilibili-downloader-gui/guides/download-bangumi-batch/) for the full walkthrough.
 
 Collections (合集) and series (系列) work the same way: paste the link and a batch screen opens where you pick whole videos or single parts with one quality, subtitle, and folder setting. On the Favorites and Watch History pages, select several videos (Ctrl+A / Cmd+A selects all loaded videos — scroll down to load the rest first) and add them to the download queue at once. By default, files from a collection or series are saved in a subfolder named after it.
 
@@ -146,7 +147,7 @@ Yes. It is open source, the full code is published on GitHub, and anyone can ins
 
 ### Can I save just the audio as MP3?
 
-Yes. Audio-only extraction is supported. See the [MP3 saving guide](/bilibili-downloader-gui/guides/download-mp3-audio/).
+Yes. Download the video, then extract the audio track to MP3 or M4A with the Audio tool under Tools. See the [MP3 saving guide](/bilibili-downloader-gui/guides/download-mp3-audio/).
 
 ## Summary
 
@@ -154,4 +155,4 @@ Yes. Audio-only extraction is supported. See the [MP3 saving guide](/bilibili-do
 - **Online tools**: no install, but heavily limited
 - **Mobile apps**: convenient but unstable
 
-If you want free, high quality, subtitles, and batch downloads in one package, the open-source [Bilibili Downloader GUI](/bilibili-downloader-gui/) is the first candidate. To compare options, read the [Best Bilibili Video Downloaders in 2026](/bilibili-downloader-gui/guides/best-downloaders/), and check the [FAQ](/bilibili-downloader-gui/faq/) for other questions.
+If you want free, high quality, subtitles, and batch downloads in one package, the open-source [Bilibili Downloader GUI](/bilibili-downloader-gui/) is the first candidate. To compare options, read the [Best Bilibili Video Downloaders](/bilibili-downloader-gui/guides/best-downloaders/), and check the [FAQ](/bilibili-downloader-gui/faq/) for other questions.
