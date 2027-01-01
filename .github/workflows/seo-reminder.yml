@@ -55,7 +55,7 @@ jobs:
 
           - Ops manual: `docs/README.md` -> "SEO" section
           - Every January: also request the year-token refresh (guide titles +
-            `updated` frontmatter + the `2026` token in `docs/scripts/check-seo.mjs`)
+            `updated` frontmatter)
           EOF
           # Why sed: strip the leading indentation the heredoc carries inside YAML
           sed -i 's/^          //' /tmp/issue-body.md

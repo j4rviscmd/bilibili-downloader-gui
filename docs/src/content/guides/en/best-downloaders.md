@@ -1,13 +1,14 @@
 ---
-title: Best Bilibili Video Downloaders in 2026 — Free & Safe Compared
+title: Best Bilibili Video Downloaders in 2027 — Free & Safe Compared
 description: We compare Bilibili video downloaders by type — desktop apps, online tools, and mobile apps — on price, max quality, subtitle support, and batch downloading. An honest, hype-free comparison including a free open-source option.
 pubDate: 2026-10-07
+updated: 2027-01-01
 keywords:
   [
     "bilibili downloader",
     "best bilibili downloader",
     "bilibili video downloader free",
-    "bilibili downloader 2026",
+    "bilibili downloader 2027",
   ]
 order: 2
 ---
@@ -112,6 +113,6 @@ Convenience first — but understand the removal risk, and consider PC transfer 
 
 Bilibili downloaders come in three types with very different capabilities. Free + safe + high quality + subtitles + batch in one package currently exists only in the open-source desktop category.
 
-- Start with the basics: [How to Download Bilibili Videos [2026 Update]](/bilibili-downloader-gui/guides/how-to-download/)
+- Start with the basics: [How to Download Bilibili Videos [2027 Update]](/bilibili-downloader-gui/guides/how-to-download/)
 - Want subtitles? [Download Bilibili Videos with Subtitles](/bilibili-downloader-gui/guides/download-with-subtitles/)
 - Anime in bulk: [Batch Download Bilibili Anime (Bangumi)](/bilibili-downloader-gui/guides/download-bangumi-batch/)

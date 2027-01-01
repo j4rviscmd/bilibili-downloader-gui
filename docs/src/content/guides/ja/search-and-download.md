@@ -1,7 +1,8 @@
 ---
-title: 【2026年最新】bilibiliをアプリ内で検索して動画をダウンロードする方法【URL不要】
+title: 【2027年最新】bilibiliをアプリ内で検索して動画をダウンロードする方法【URL不要】
 description: bilibili動画をURLコピーなしでアプリ内検索から直接探してダウンロードする方法を解説。キーワード検索、人気フィード、ログイン中の「あなたへのおすすめ」、プレビュー再生、検索履歴まで、Bilibili Downloader GUIの検索機能のすべてを紹介します。
 pubDate: 2026-10-08
+updated: 2027-01-01
 keywords:
   [
     "bilibili 検索",

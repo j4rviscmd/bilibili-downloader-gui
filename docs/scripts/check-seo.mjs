@@ -153,17 +153,24 @@ for (const loc of locales) {
 }
 
 // --- Section: content depth + year token (added Task 6) ---
+// Why: the title year is a freshness signal — the current calendar year is
+// asserted so the check fails from January until the guide titles are
+// refreshed (bump `updated` too — docs/README.md "Content rules")
+const year = new Date().getFullYear();
+const yearInTitle = new RegExp(`<title>[^<]*${year}`);
 for (const loc of locales) {
   const hub = readGuide(loc, "how-to-download");
   const cmp = readGuide(loc, "best-downloaders");
+  const search = readGuide(loc, "search-and-download");
   check(`hub ${loc}: >= 7 h2 sections`, (hub?.match(/<h2/g) ?? []).length >= 7);
   check(`cmp ${loc}: >= 6 h2 sections`, (cmp?.match(/<h2/g) ?? []).length >= 6);
   check(`cmp ${loc}: comparison table present`, !!cmp?.includes("<table"));
-  // Why: the title year is a freshness signal — every January bump the guide
-  // titles + `updated` frontmatter and this token in the same change
-  // (docs/README.md "Content rules")
-  check(`hub ${loc}: year token in title`, !!hub?.match(/<title>[^<]*2026/));
-  check(`cmp ${loc}: year token in title`, !!cmp?.match(/<title>[^<]*2026/));
+  check(`hub ${loc}: year token in title (${year})`, !!hub?.match(yearInTitle));
+  check(`cmp ${loc}: year token in title (${year})`, !!cmp?.match(yearInTitle));
+  check(
+    `search ${loc}: year token in title (${year})`,
+    !!search?.match(yearInTitle),
+  );
 }
 
 console.log(failures ? `\n${failures} FAILURES` : "\nALL PASS");

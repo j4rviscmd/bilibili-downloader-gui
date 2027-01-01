@@ -1,12 +1,13 @@
 ---
-title: How to Download Bilibili Videos [2026 Update] — Free & Easy
-description: A complete guide to downloading and saving Bilibili videos in 2026. Covers the free open-source Bilibili Downloader GUI app step by step, how quality (480p–4K) depends on login status, saving videos with subtitles, online tools vs desktop apps, and fixes for common download errors.
+title: How to Download Bilibili Videos [2027 Update] — Free & Easy
+description: A complete guide to downloading and saving Bilibili videos in 2027. Covers the free open-source Bilibili Downloader GUI app step by step, how quality (480p–4K) depends on login status, saving videos with subtitles, online tools vs desktop apps, and fixes for common download errors.
 pubDate: 2026-10-07
+updated: 2027-01-01
 keywords:
   [
     "bilibili download",
     "bilibili video downloader",
-    "download bilibili videos 2026",
+    "download bilibili videos 2027",
     "save bilibili videos",
   ]
 order: 1
@@ -14,7 +15,7 @@ order: 1
 
 Bilibili is one of China's largest video platforms, home to anime, music, gaming content, courses, and much more. However, the platform offers everyday users almost no way to save videos for offline viewing. If you want to watch videos without a stable connection or keep favorites locally, you need a downloader.
 
-This guide covers the ways to download and save Bilibili videos as of 2026, organized into three approaches: free desktop apps, online tools, and mobile apps. Every step is written for beginners.
+This guide covers the ways to download and save Bilibili videos as of 2027, organized into three approaches: free desktop apps, online tools, and mobile apps. Every step is written for beginners.
 
 ## What is Bilibili?
 
@@ -154,4 +155,4 @@ Yes. Audio-only extraction is supported. See the [MP3 saving guide](/bilibili-do
 - **Online tools**: no install, but heavily limited
 - **Mobile apps**: convenient but unstable
 
-If you want free, high quality, subtitles, and batch downloads in one package, the open-source [Bilibili Downloader GUI](/bilibili-downloader-gui/) is the first candidate. To compare options, read the [Best Bilibili Video Downloaders in 2026](/bilibili-downloader-gui/guides/best-downloaders/), and check the [FAQ](/bilibili-downloader-gui/faq/) for other questions.
+If you want free, high quality, subtitles, and batch downloads in one package, the open-source [Bilibili Downloader GUI](/bilibili-downloader-gui/) is the first candidate. To compare options, read the [Best Bilibili Video Downloaders in 2027](/bilibili-downloader-gui/guides/best-downloaders/), and check the [FAQ](/bilibili-downloader-gui/faq/) for other questions.

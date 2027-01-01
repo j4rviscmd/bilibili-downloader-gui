@@ -1,7 +1,8 @@
 ---
-title: 【2026년판】bilibili 동영상 다운로더 추천 비교【무료·안전】
+title: 【2027년판】bilibili 동영상 다운로더 추천 비교【무료·안전】
 description: bilibili 동영상 다운로더를 데스크톱 앱, 온라인 도구, 모바일 앱 유형별로 비교합니다. 가격, 최대 화질, 자막 지원, 일괄 다운로드 여부를 표로 정리한 공정한 비교 가이드.
 pubDate: 2026-10-07
+updated: 2027-01-01
 keywords:
   ["bilibili 다운로더 추천", "빌리빌리 다운로드 도구", "bilibili 다운로더 무료"]
 order: 2
@@ -107,6 +108,6 @@ PC에서 받아 폰으로 옮기는 편이 보통 더 편합니다.
 
 세 유형의 다운로더는 할 수 있는 일에 큰 차이가 있습니다. 무료·안전·고화질·자막·일괄 다운로드를 동시에 만족하는 건 현재 오픈소스 데스크톱 앱뿐입니다.
 
-- 기본 사용법: [bilibili 동영상 다운로드·저장 방법【2026 최신】](/bilibili-downloader-gui/ko/guides/how-to-download/)
+- 기본 사용법: [bilibili 동영상 다운로드·저장 방법【2027 최신】](/bilibili-downloader-gui/ko/guides/how-to-download/)
 - 자막: [자막과 함께 다운로드하는 방법](/bilibili-downloader-gui/ko/guides/download-with-subtitles/)
 - 애니 일괄: [뱅구미 일괄 다운로드 방법](/bilibili-downloader-gui/ko/guides/download-bangumi-batch/)

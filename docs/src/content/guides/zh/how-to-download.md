@@ -1,7 +1,8 @@
 ---
-title: 【2026最新】bilibili(哔哩哔哩)视频下载保存方法(免费工具)
-description: 2026年bilibili(B站)视频下载保存完全指南:免费开源应用Bilibili Downloader GUI的详细使用步骤、画质(480p/1080p/4K)与登录的关系、字幕下载设置、在线工具与桌面软件对比,以及下载失败时的解决办法。
+title: 【2027最新】bilibili(哔哩哔哩)视频下载保存方法(免费工具)
+description: 2027年bilibili(B站)视频下载保存完全指南:免费开源应用Bilibili Downloader GUI的详细使用步骤、画质(480p/1080p/4K)与登录的关系、字幕下载设置、在线工具与桌面软件对比,以及下载失败时的解决办法。
 pubDate: 2026-10-07
+updated: 2027-01-01
 keywords:
   ["bilibili 下载", "b站 视频下载", "bilibili 视频保存", "bilibili 下载器"]
 order: 1
@@ -9,7 +10,7 @@ order: 1
 
 bilibili(哔哩哔哩)是中国大陆主流的视频分享平台,动画、音乐、游戏、知识类内容丰富。但平台本身对普通用户几乎不提供视频离线保存功能,想离线观看或收藏喜欢的视频,就需要下载工具。
 
-本文按2026年现状,将bilibili视频下载方法分为桌面应用、在线工具、手机应用三类讲解,步骤面向新手。
+本文按2027年现状,将bilibili视频下载方法分为桌面应用、在线工具、手机应用三类讲解,步骤面向新手。
 
 ## bilibili(哔哩哔哩)是什么?
 
@@ -149,4 +150,4 @@ iPhone/Android上,bilibili官方App对部分内容提供缓存,但范围有限�
 - **在线工具**:免安装但限制多
 - **手机应用**:方便但欠稳定
 
-免费+高画质+字幕+批量一步到位,首选取开源的[Bilibili Downloader GUI](/bilibili-downloader-gui/zh/)。想比较其他工具,请看[【2026年版】下载器推荐比较](/bilibili-downloader-gui/zh/guides/best-downloaders/)。其他疑问可查阅[常见问题](/bilibili-downloader-gui/zh/faq/)。
+免费+高画质+字幕+批量一步到位,首选取开源的[Bilibili Downloader GUI](/bilibili-downloader-gui/zh/)。想比较其他工具,请看[【2027年版】下载器推荐比较](/bilibili-downloader-gui/zh/guides/best-downloaders/)。其他疑问可查阅[常见问题](/bilibili-downloader-gui/zh/faq/)。

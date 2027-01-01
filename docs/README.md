@@ -53,10 +53,10 @@ npm run build && node scripts/check-seo.mjs
 
 - Guide markdown lives in `src/content/guides/<lang>/<slug>.md`; every
   locale must ship all slugs (the script fails otherwise)
-- Hub and comparison titles carry the current year — refresh it every
-  January and bump the `updated` frontmatter field (the year is also
-  asserted in `scripts/check-seo.mjs`; bump it there in the same change or
-  the check fails)
+- Hub, comparison, and search guide titles carry the current year —
+  refresh them every January and bump the `updated` frontmatter field
+  (`scripts/check-seo.mjs` asserts the current calendar year in those
+  titles, so the check fails from January until they are refreshed)
 - Competing apps are referred to by initials only ("Tool A" etc.). Never
   name real competitor products, companies, or URLs in guide content
 - All UI strings (including `meta.*` page titles) must exist in all six
@@ -89,8 +89,8 @@ npm run build && node scripts/check-seo.mjs
 
 Monthly: record average position and CTR for the target keywords
 (ja: bilibili ダウンロード / bilibili ダウンローダー). Rewrite titles of
-queries with impressions but no clicks. Refresh the year token in hub and
-comparison guide titles every January.
+queries with impressions but no clicks. Refresh the year token in the hub,
+comparison, and search guide titles every January.
 
 ## UI
 

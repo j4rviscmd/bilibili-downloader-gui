@@ -1,7 +1,8 @@
 ---
-title: 【2026年版】bilibili视频下载器推荐比较【免费·安全】
+title: 【2027年版】bilibili视频下载器推荐比较【免费·安全】
 description: 按桌面应用、在线工具、手机应用三类,公平比较bilibili视频下载器的价格、最高画质、字幕支持与批量下载能力。包含免费开源选项的客观对比,不含商业软文。
 pubDate: 2026-10-07
+updated: 2027-01-01
 keywords: ["bilibili 下载器 推荐", "b站 下载器 排名", "bilibili 下载工具 免费"]
 order: 2
 ---
@@ -106,6 +107,6 @@ order: 2
 
 三类下载器能力差距很大。免费、安全、高画质、字幕、批量同时满足的,目前只有开源桌面应用。
 
-- 基础用法:[【2026最新】bilibili视频下载保存方法](/bilibili-downloader-gui/zh/guides/how-to-download/)
+- 基础用法:[【2027最新】bilibili视频下载保存方法](/bilibili-downloader-gui/zh/guides/how-to-download/)
 - 字幕需求:[bilibili字幕下载方法](/bilibili-downloader-gui/zh/guides/download-with-subtitles/)
 - 动画批量:[番剧批量下载方法](/bilibili-downloader-gui/zh/guides/download-bangumi-batch/)

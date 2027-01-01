@@ -1,7 +1,8 @@
 ---
-title: Rechercher et télécharger des vidéos Bilibili dans l'app (sans URL) — Guide 2026
+title: Rechercher et télécharger des vidéos Bilibili dans l'app (sans URL) — Guide 2027
 description: "Oubliez le navigateur : cherchez sur bilibili depuis Bilibili Downloader GUI, prévisualisez les vidéos et téléchargez-les au même endroit. Couvre la recherche par mot-clé, le fil populaire, l'étagère « Pour vous », les aperçus et l'historique de recherche."
 pubDate: 2026-10-08
+updated: 2027-01-01
 keywords:
   [
     "recherche bilibili",

@@ -1,7 +1,8 @@
 ---
-title: Les meilleurs téléchargeurs de vidéos Bilibili en 2026 — Comparatif gratuit et sûr
+title: Les meilleurs téléchargeurs de vidéos Bilibili en 2027 — Comparatif gratuit et sûr
 description: Comparaison des téléchargeurs de vidéos Bilibili par type — applications de bureau, outils en ligne et apps mobiles — sur le prix, la qualité maximale, les sous-titres et le téléchargement par lots. Un comparatif honnête, incluant une option gratuite et open source.
 pubDate: 2026-10-07
+updated: 2027-01-01
 keywords:
   [
     "téléchargeur bilibili",
@@ -111,6 +112,6 @@ Le confort d'abord, en assumant le risque de retrait ; envisagez aussi le transf
 
 Trois types de téléchargeurs aux capacités très différentes. Gratuit + sûr + haute qualité + sous-titres + lots en un seul paquet n'existe aujourd'hui que dans la catégorie bureau open source.
 
-- Les bases : [Comment télécharger des vidéos Bilibili [2026]](/bilibili-downloader-gui/fr/guides/how-to-download/)
+- Les bases : [Comment télécharger des vidéos Bilibili [2027]](/bilibili-downloader-gui/fr/guides/how-to-download/)
 - Sous-titres : [Télécharger avec sous-titres (15 langues)](/bilibili-downloader-gui/fr/guides/download-with-subtitles/)
 - Anime en bloc : [Télécharger les bangumi par lots](/bilibili-downloader-gui/fr/guides/download-bangumi-batch/)
