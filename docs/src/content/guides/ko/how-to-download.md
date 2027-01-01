@@ -1,14 +1,15 @@
 ---
-title: 【2026 최신】bilibili(빌리빌리) 동영상 다운로드·저장 방법
-description: 2026년 기준 bilibili(B站) 동영상 다운로드·저장 방법 총정리. 무료 오픈소스 앱 Bilibili Downloader GUI 사용법, 화질(480p~4K)과 로그인의 관계, 자막 저장 설정, 온라인 도구와 데스크톱 앱 비교, 다운로드 실패 시 해결책까지 안내합니다.
+title: 【2027 최신】bilibili(빌리빌리) 동영상 다운로드·저장 방법
+description: 2027년 기준 bilibili(B站) 동영상 다운로드·저장 방법 총정리. 무료 오픈소스 앱 Bilibili Downloader GUI 사용법, 화질(480p~4K)과 로그인의 관계, 자막 저장 설정, 온라인 도구와 데스크톱 앱 비교, 다운로드 실패 시 해결책까지 안내합니다.
 pubDate: 2026-10-07
+updated: 2027-01-01
 keywords: ["bilibili 다운로드", "빌리빌리 동영상 저장", "bilibili 다운로더"]
 order: 1
 ---
 
 bilibili(빌리빌리)는 중국 최대급 동영상 플랫폼으로 애니메이션, 음악, 게임, 강좌 등 방대한 콘텐츠를 보유하고 있습니다. 하지만 일반 사용자에게 오프라인 저장 기능을 거의 제공하지 않아, 오프라인 시청이나 소장을 원하면 다운로더가 필요합니다.
 
-이 글에서는 2026년 현재 bilibili 동영상을 저장하는 방법을 데스크톱 앱, 온라인 도구, 모바일 앱의 세 가지 유형으로 나눠 설명합니다. 초보자 기준으로 모든 단계를 담았습니다.
+이 글에서는 2027년 현재 bilibili 동영상을 저장하는 방법을 데스크톱 앱, 온라인 도구, 모바일 앱의 세 가지 유형으로 나눠 설명합니다. 초보자 기준으로 모든 단계를 담았습니다.
 
 ## bilibili(빌리빌리)란?
 
@@ -148,4 +149,4 @@ PC가 있다면 데스크톱 앱으로 저장 후 폰으로 옮기는 편이 확
 - **온라인 도구**: 설치 불필요하지만 제약 많음
 - **모바일 앱**: 편하지만 불안정
 
-무료 + 고화질 + 자막 + 일괄 다운로드를 원한다면 오픈소스 [Bilibili Downloader GUI](/bilibili-downloader-gui/ko/)가 첫 번째 후보입니다. 다른 도구와 비교하고 싶다면 [2026년 다운로더 추천 비교](/bilibili-downloader-gui/ko/guides/best-downloaders/)도 함께 보세요. 다른 궁금한 점은 [자주 묻는 질문](/bilibili-downloader-gui/ko/faq/)에서 확인하세요.
+무료 + 고화질 + 자막 + 일괄 다운로드를 원한다면 오픈소스 [Bilibili Downloader GUI](/bilibili-downloader-gui/ko/)가 첫 번째 후보입니다. 다른 도구와 비교하고 싶다면 [2027년 다운로더 추천 비교](/bilibili-downloader-gui/ko/guides/best-downloaders/)도 함께 보세요. 다른 궁금한 점은 [자주 묻는 질문](/bilibili-downloader-gui/ko/faq/)에서 확인하세요.

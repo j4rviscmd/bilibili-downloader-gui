@@ -1,7 +1,8 @@
 ---
-title: 【2026 최신】앱 안에서 bilibili를 검색해 바로 다운로드하는 방법【URL 불필요】
+title: 【2027 최신】앱 안에서 bilibili를 검색해 바로 다운로드하는 방법【URL 불필요】
 description: 브라우저도, URL 복사도 없이 Bilibili Downloader GUI 앱 안에서 바로 bilibili를 검색하고 미리보기로 확인한 뒤 다운로드하는 완전 가이드. 키워드 검색, 인기 피드, 로그인 시 '당신을 위한 추천', 미리보기, 검색 기록까지 안내합니다.
 pubDate: 2026-10-08
+updated: 2027-01-01
 keywords:
   [
     "bilibili 검색",

@@ -1,7 +1,8 @@
 ---
-title: How to Search and Download Bilibili Videos Inside the App (No URL Needed) — 2026 Guide
+title: How to Search and Download Bilibili Videos Inside the App (No URL Needed) — 2027 Guide
 description: 'Skip the browser entirely: search bilibili from inside Bilibili Downloader GUI, preview videos, and download them in one place. Covers keyword search, the popular feed, the personalized "For you" shelf, previews, and search history.'
 pubDate: 2026-10-08
+updated: 2027-01-01
 keywords:
   [
     "bilibili search",

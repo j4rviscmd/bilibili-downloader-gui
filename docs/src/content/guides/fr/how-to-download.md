@@ -1,19 +1,20 @@
 ---
-title: Comment télécharger des vidéos Bilibili [Mise à jour 2026] — Gratuit et facile
-description: Guide complet pour télécharger et enregistrer des vidéos Bilibili en 2026. Pas à pas avec l'application gratuite et open source Bilibili Downloader GUI, le lien entre qualité (480p–4K) et connexion, l'enregistrement avec sous-titres, outils en ligne contre applications de bureau, et solutions aux erreurs courantes.
+title: Comment télécharger des vidéos Bilibili [Mise à jour 2027] — Gratuit et facile
+description: Guide complet pour télécharger et enregistrer des vidéos Bilibili en 2027. Pas à pas avec l'application gratuite et open source Bilibili Downloader GUI, le lien entre qualité (480p–4K) et connexion, l'enregistrement avec sous-titres, outils en ligne contre applications de bureau, et solutions aux erreurs courantes.
 pubDate: 2026-10-07
+updated: 2027-01-01
 keywords:
   [
     "télécharger bilibili",
     "téléchargement vidéo bilibili",
-    "downloader bilibili 2026",
+    "downloader bilibili 2027",
   ]
 order: 1
 ---
 
 Bilibili est l'une des plus grandes plateformes vidéo de Chine : anime, musique, jeux vidéo, cours et bien plus. Mais elle n'offre quasiment aucun moyen d'enregistrer des vidéos pour les regarder hors ligne. Pour conserver vos favoris ou les visionner sans connexion stable, il faut un téléchargeur.
 
-Ce guide passe en revue, en 2026, les méthodes pour télécharger et enregistrer des vidéos Bilibili selon trois approches : applications de bureau gratuites, outils en ligne et applications mobiles. Tout est expliqué pas à pas pour les débutants.
+Ce guide passe en revue, en 2027, les méthodes pour télécharger et enregistrer des vidéos Bilibili selon trois approches : applications de bureau gratuites, outils en ligne et applications mobiles. Tout est expliqué pas à pas pour les débutants.
 
 ## Qu'est-ce que Bilibili ?
 
@@ -153,4 +154,4 @@ Oui. L'extraction audio seule est prise en charge. Voir le [guide MP3](/bilibili
 - **Outils en ligne** : sans installation, mais très limités
 - **Apps mobiles** : pratiques mais instables
 
-Gratuit + haute qualité + sous-titres + lots en un seul paquet : le [Bilibili Downloader GUI](/bilibili-downloader-gui/fr/) open source est le premier candidat. Pour comparer, lisez [Les meilleurs téléchargeurs Bilibili en 2026](/bilibili-downloader-gui/fr/guides/best-downloaders/), et consultez la [FAQ](/bilibili-downloader-gui/fr/faq/) pour d'autres questions.
+Gratuit + haute qualité + sous-titres + lots en un seul paquet : le [Bilibili Downloader GUI](/bilibili-downloader-gui/fr/) open source est le premier candidat. Pour comparer, lisez [Les meilleurs téléchargeurs Bilibili en 2027](/bilibili-downloader-gui/fr/guides/best-downloaders/), et consultez la [FAQ](/bilibili-downloader-gui/fr/faq/) pour d'autres questions.

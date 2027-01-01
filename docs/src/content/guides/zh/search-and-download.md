@@ -1,7 +1,8 @@
 ---
-title: 【2026最新】在应用内直接搜索bilibili视频并下载的方法【无需复制链接】
+title: 【2027最新】在应用内直接搜索bilibili视频并下载的方法【无需复制链接】
 description: 不用浏览器、不用复制URL,在Bilibili Downloader GUI应用内直接搜索bilibili视频、预览确认后下载的完整教程。涵盖关键词搜索、热门内容流、登录后的「为你推荐」、悬停预览与搜索历史。
 pubDate: 2026-10-08
+updated: 2027-01-01
 keywords:
   [
     "bilibili 搜索",

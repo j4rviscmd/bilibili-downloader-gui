@@ -1,7 +1,8 @@
 ---
-title: 【2026年版】bilibili動画ダウンローダーおすすめ比較【無料・安全】
+title: 【2027年版】bilibili動画ダウンローダーおすすめ比較【無料・安全】
 description: bilibili動画を保存できるダウンローダーを、デスクトップアプリ/オンラインツール/スマホアプリのタイプ別に比較。無料・安全・広告なしの観点で、料金・画質・字幕対応・一括ダウンロードを一覧表にまとめました。
 pubDate: 2026-10-07
+updated: 2027-01-01
 keywords:
   [
     "bilibili ダウンローダー おすすめ",
@@ -113,6 +114,6 @@ PCで保存してスマホに転送する運用の方が、結果的にストレ
 
 bilibiliダウンローダーは「デスクトップ / オンライン / スマホ」の3タイプがあり、できることに大きな差があります。無料・安全・高画質・字幕・一括ダウンロードをすべて満たすのは、現時点ではオープンソースのデスクトップアプリだけです。
 
-- まず基本の使い方:[bilibili動画をダウンロード・保存する方法【2026年最新】](/bilibili-downloader-gui/ja/guides/how-to-download/)
+- まず基本の使い方:[bilibili動画をダウンロード・保存する方法【2027年最新】](/bilibili-downloader-gui/ja/guides/how-to-download/)
 - 字幕を付けたい:[bilibili動画を字幕付きでダウンロードする方法](/bilibili-downloader-gui/ja/guides/download-with-subtitles/)
 - アニメを一括で:[bilibiliのアニメ(番劇)を一括ダウンロードする方法](/bilibili-downloader-gui/ja/guides/download-bangumi-batch/)
