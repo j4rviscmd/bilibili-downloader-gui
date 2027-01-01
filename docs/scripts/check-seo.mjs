@@ -155,15 +155,21 @@ for (const loc of locales) {
 // --- Section: content depth + year token (added Task 6) ---
 // Why: the title year is a freshness signal; it is computed at build time
 // (src/lib/year.ts replaces `{year}`), so assert the current year
-const yearToken = new RegExp(`<title>[^<]*${new Date().getFullYear()}`);
+const year = new Date().getFullYear();
+const yearInTitle = new RegExp(`<title>[^<]*${year}`);
 for (const loc of locales) {
   const hub = readGuide(loc, "how-to-download");
   const cmp = readGuide(loc, "best-downloaders");
+  const search = readGuide(loc, "search-and-download");
   check(`hub ${loc}: >= 7 h2 sections`, (hub?.match(/<h2/g) ?? []).length >= 7);
   check(`cmp ${loc}: >= 6 h2 sections`, (cmp?.match(/<h2/g) ?? []).length >= 6);
   check(`cmp ${loc}: comparison table present`, !!cmp?.includes("<table"));
-  check(`hub ${loc}: year token in title`, !!hub?.match(yearToken));
-  check(`cmp ${loc}: year token in title`, !!cmp?.match(yearToken));
+  check(`hub ${loc}: year token in title (${year})`, !!hub?.match(yearInTitle));
+  check(`cmp ${loc}: year token in title (${year})`, !!cmp?.match(yearInTitle));
+  check(
+    `search ${loc}: year token in title (${year})`,
+    !!search?.match(yearInTitle),
+  );
 }
 
 console.log(failures ? `\n${failures} FAILURES` : "\nALL PASS");
