@@ -41,7 +41,7 @@ order: 2
 
 ### Bilibili Downloader GUI(本文作者开发·免费·开源)
 
-支持Windows、macOS与Linux(社区支持)的开源下载器,专为bilibili打造,完整支持番剧和免费多分P课程等站内内容结构。
+支持Windows、macOS与Linux(社区支持)的开源下载器,专为bilibili打造,完整支持番剧和多分P视频等站内内容结构。
 
 **优点**
 
@@ -52,7 +52,7 @@ order: 2
 
 **不足**
 
-- 付费(课堂)课程无法下载
+- 课程平台链接(`/cheese/...`)无法下载
 - 仅限中国大陆观看的地区限制内容无法获取
 
 使用步骤见[视频下载方法指南](/bilibili-downloader-gui/zh/guides/how-to-download/)。

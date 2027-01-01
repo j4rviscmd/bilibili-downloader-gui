@@ -42,7 +42,7 @@ order: 2
 
 ### Bilibili Downloader GUI(이 글의 작성자 개발·무료·오픈소스)
 
-Windows·macOS·Linux(커뮤니티 지원)용 오픈소스 다운로더. bilibili 전용으로 만들어져 뱅구미 시즌과 무료 다중 파트 강좌 구조를 제대로 이해합니다.
+Windows·macOS·Linux(커뮤니티 지원)용 오픈소스 다운로더. bilibili 전용으로 만들어져 뱅구미 시즌과 여러 파트 동영상 구조를 제대로 이해합니다.
 
 **장점**
 
@@ -53,7 +53,7 @@ Windows·macOS·Linux(커뮤니티 지원)용 오픈소스 다운로더. bilibil
 
 **단점**
 
-- 유료(cheese) 강좌는 다운로드할 수 없음
+- 강좌 플랫폼 링크(`/cheese/...`)는 다운로드할 수 없음
 - 중국 본토 한정 지역 제한 콘텐츠는 가져올 수 없음
 
 사용법은 [다운로드 방법 가이드](/bilibili-downloader-gui/ko/guides/how-to-download/)에서 단계별 설명합니다.

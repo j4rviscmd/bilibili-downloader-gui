@@ -127,11 +127,11 @@ Extrae el ZIP completo antes de ejecutar el programa. Ambas ediciones requieren 
 - **Actualización automática** - Actualizador integrado con verificación de versiones firmadas y notas de versión
 - **Búsqueda y exportación de historial** - Exporta el historial de descargas a JSON/CSV
 - **Temas** - Temas claro/oscuro, 44 presets de tema (incl. tweakcn), tamaño de fuente ajustable y selector de Google Fonts para la fuente de la interfaz
-- **Posición de las notificaciones emergentes** - Elige dónde aparecen las notificaciones emergentes de la app (arriba/abajo × izquierda/centro/derecha); pruébalo con el botón de prueba en Ajustes → Notificaciones
-- **Notificaciones del sistema** - Recibe una notificación del sistema cuando las descargas terminan o fallan con la ventana sin foco; haz clic en la notificación para volver a traer la ventana (activable en Ajustes → Notificaciones)
+- **Posición de las notificaciones emergentes** - Elige dónde aparecen las notificaciones emergentes de la app (arriba/abajo × izquierda/centro/derecha); pruébalo con el botón de prueba en Configuración → Notificaciones
+- **Notificaciones del sistema** - Recibe una notificación del sistema cuando las descargas terminan o fallan con la ventana sin foco; haz clic en la notificación para volver a traer la ventana (activable en Configuración → Notificaciones)
 - **Página de inicio** - Elige qué página se abre al iniciar la aplicación
 - **Visibilidad de páginas** - Oculta del panel lateral las páginas que no uses; las páginas ocultas nunca se montan, ahorrando memoria (las páginas principales de descarga permanecen fijas)
-- **Cerrar a la bandeja** - Cerrar la ventana la oculta en la bandeja y mantiene las descargas en marcha; restaura desde el menú de la bandeja (activable en Ajustes → General)
+- **Cerrar a la bandeja** - Cerrar la ventana la oculta en la bandeja y mantiene las descargas en marcha; restaura desde el menú de la bandeja (activable en Configuración → General)
 
 ### Métodos de autenticación
 

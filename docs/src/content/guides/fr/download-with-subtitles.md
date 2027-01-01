@@ -29,14 +29,14 @@ Un téléchargement sans sous-titres reste bien sûr possible.
 
 1. Lancez l'app et collez l'URL de la vidéo Bilibili
 2. Avec la qualité, choisissez le mode de sous-titres (soft / hard / aucun) ; en hard sub, la langue est décidée par priorité (voir ci-dessous)
-3. Lancez le téléchargement : les langues de sous-titres choisies sont intégrées en pistes commutables
+3. Lancez le téléchargement : le mode soft intègre les langues de sous-titres choisies en pistes commutables, le mode hard grave la langue choisie dans la vidéo et le mode aucun n'ajoute de sous-titres
 4. La progression s'affiche en direct
 
 **À noter** : le téléchargement des sous-titres exige d'être connecté à Bilibili — cookie Firefox, code QR et collage manuel du cookie fonctionnent tous. Détails dans le [guide principal](/bilibili-downloader-gui/fr/guides/how-to-download/).
 
 ### Définir un mode de sous-titres par défaut, une seule fois
 
-Dans Réglages → Téléchargement, « Mode de Sous-titres par Défaut » présélectionne votre choix (aucun / soft / hard) pour chaque vidéo chargée, si bien que l'écran de téléchargement est prêt sans rien toucher. Avec **Hard Sub** actif, la liste « Priorité des Langues pour Hard Sub » décide quelle langue est gravée : vos langues sont essayées dans l'ordre choisi et la première disponible dans la partie est utilisée. Ajouter « Toutes les autres langues » à la liste couvre les parties qui n'ont aucune de vos langues.
+Dans Paramètres → Téléchargements, « Mode de Sous-titres par Défaut » présélectionne votre choix (aucun / soft / hard) pour chaque vidéo chargée, si bien que l'écran de téléchargement est prêt sans rien toucher. Avec **Hard Sub** actif, la liste « Priorité des Langues pour Hard Sub » décide quelle langue est gravée : vos langues sont essayées dans l'ordre choisi et la première disponible dans la partie est utilisée. Ajouter « Toutes les autres langues » à la liste couvre les parties qui n'ont aucune de vos langues.
 
 ## Langues prises en charge et sous-titres IA
 

@@ -22,14 +22,14 @@ L'app télécharge d'abord la vidéo, puis en extrait l'audio. Les deux étapes 
 ## Étapes pour enregistrer en MP3
 
 1. Lancez [Bilibili Downloader GUI](/bilibili-downloader-gui/fr/) et collez l'URL de la vidéo
-2. Choisissez la qualité vidéo et la qualité audio voulues (option **Qualité audio** sur l'écran de téléchargement), puis lancez le téléchargement
+2. Choisissez la qualité vidéo et, lorsque l'option **Qualité audio** est proposée, la qualité audio voulue (certains flux bangumi intègrent l'audio et affichent une note à la place), puis lancez le téléchargement
 3. Ouvrez **Audio** dans Outils, parcourez jusqu'au MP4 enregistré, choisissez MP3 ou M4A (AAC) et un préréglage de débit, indiquez le fichier de sortie, puis appuyez sur **Extraire l'audio**
 
 L'outil Audio traite un fichier à la fois. Pour toute une saison, téléchargez d'abord les épisodes en lot (voir le [guide bangumi](/bilibili-downloader-gui/fr/guides/download-bangumi-batch/)) et extrayez les fichiers enregistrés un par un.
 
 ## À propos de la qualité audio
 
-- L'audio extrait ne peut être meilleur que celui de la vidéo enregistrée : choisissez la **Qualité audio** la plus haute proposée sur l'écran de téléchargement ; les préréglages supérieurs au débit source sont désactivés dans l'outil Audio, car une conversion ascendante n'apporte rien
+- L'audio extrait ne peut être meilleur que celui de la vidéo enregistrée : choisissez la **Qualité audio** la plus haute proposée sur l'écran de téléchargement ; les préréglages supérieurs au débit source sont désactivés dans l'outil Audio, car une conversion ascendante n'apporte rien (le minimum de 128 kbps reste disponible et tous les préréglages sont disponibles quand le débit source est inconnu)
 - Le M4A (AAC) garde une meilleure qualité que le MP3 à débit égal ; le MP3 est le choix le plus compatible
 - Les sources Dolby Atmos et Hi-Res peuvent exiger une connexion ou un abonnement payant et ne sont pas disponibles pour toutes les vidéos ; les hautes qualités en général exigent la connexion (cookie Firefox, code QR ou collage manuel du cookie)
 

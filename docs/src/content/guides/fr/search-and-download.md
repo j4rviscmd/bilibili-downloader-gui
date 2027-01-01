@@ -35,7 +35,7 @@ Cliquez sur la miniature d'une carte de résultat pour la prévisualiser, pour n
 
 Cliquer sur une miniature ouvre un aperçu court. Un bon candidat ? Ouvrez la carte pour passer à la page Récupérer par URL, choisissez-y la qualité et les sous-titres, puis enregistrez. Les limites de qualité dépendent de votre connexion et de votre abonnement — voir la section qualité du [guide de téléchargement](/bilibili-downloader-gui/fr/guides/how-to-download/).
 
-Les résultats par mot-clé n'ont pas de raccourcis de sélection. Pour les enregistrements par lots, **Ctrl+A** et **Ctrl+Enter** fonctionnent sur la page Récupérer par URL et l'écran de liste de lecture : le premier bascule la sélection de toutes les parties chargées, le second envoie toute la sélection dans la file de téléchargement.
+Les résultats par mot-clé n'ont pas de raccourcis de sélection. Pour les enregistrements par lots, **Ctrl+A** et **Ctrl+Enter** fonctionnent sur la page Récupérer par URL et l'écran de liste de lecture : Ctrl+A bascule toutes les parties sur la page Récupérer par URL et sélectionne toutes les vidéos sur l'écran de liste de lecture — y compris les vidéos dont les parties ne sont pas encore chargées, si bien que Ctrl+Enter peut mettre en file plus de parties que celles chargées. Ctrl+Enter envoie toute la sélection dans la file de téléchargement.
 
 ## Suivre les tendances avec le fil populaire
 

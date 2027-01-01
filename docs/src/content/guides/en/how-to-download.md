@@ -27,7 +27,7 @@ Bilibili content falls into three broad types:
 - **Bangumi**: officially licensed anime and dramas, organized into episodes
 - **Courses**: paid and free lecture-style content split into multiple parts
 
-Bilibili Downloader GUI handles user-uploaded videos, bangumi, and free multi-part courses; paid courses are not supported. Note that some content is region-locked to mainland China and cannot be accessed from overseas at all.
+Bilibili Downloader GUI handles user-uploaded videos, bangumi, and free courses uploaded as ordinary multi-part videos; course-platform links (`/cheese/...`) are not supported. Note that some content is region-locked to mainland China and cannot be accessed from overseas at all.
 
 ## Before you download: copyright and terms of service
 
@@ -56,7 +56,8 @@ Why we recommend it:
 
 1. Get the installer for your OS from the [download section of the official site](/bilibili-downloader-gui/#download)
 2. On Windows, run the installer; on macOS, open the dmg and drag the app to Applications
-3. If your OS shows a security prompt on first launch, allow it and start the app
+3. On Linux, install the `.deb` package or run the AppImage (requires glibc 2.39+ — Debian 13+, Ubuntu 24.04+)
+4. If your OS shows a security prompt on first launch, allow it and start the app
 
 ### Basic steps: paste the URL and download
 
@@ -103,7 +104,7 @@ You can switch between the methods at any time.
 
 ### Batch downloading anime (bangumi)
 
-For bangumi, you can pick exactly the episodes you want and download them in one batch. Free multi-part courses work the same way; paid courses are not supported. See the [bangumi batch download guide](/bilibili-downloader-gui/guides/download-bangumi-batch/) for the full walkthrough.
+For bangumi, you can pick exactly the episodes you want and download them in one batch. Free courses uploaded as ordinary multi-part videos work the same way; course-platform links (`/cheese/...`) are not supported. See the [bangumi batch download guide](/bilibili-downloader-gui/guides/download-bangumi-batch/) for the full walkthrough.
 
 Collections (合集) and series (系列) work the same way: paste the link and a batch screen opens where you pick whole videos or single parts with one quality, subtitle, and folder setting. On the Favorites and Watch History pages, select several videos (Ctrl+A / Cmd+A selects all loaded videos — scroll down to load the rest first) and add them to the download queue at once. By default, files from a collection or series are saved in a subfolder named after it.
 

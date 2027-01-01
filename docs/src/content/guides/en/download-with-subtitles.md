@@ -29,7 +29,7 @@ A plain download without subtitles is of course also available.
 
 1. Launch the app and paste the Bilibili video URL
 2. Alongside quality, pick a subtitle mode (soft / hard / none); with hard subs, the language is picked by priority (see below)
-3. Start the download; the selected subtitle languages are embedded as switchable tracks
+3. Start the download: soft mode embeds the selected subtitle languages as switchable tracks, hard mode burns the chosen language into the video, and none adds no subtitles
 4. Progress is shown live
 
 **Note**: downloading subtitles requires being logged in to Bilibili — Firefox cookie, QR code, and manual cookie paste all work. For login details, see the [main how-to guide](/bilibili-downloader-gui/guides/how-to-download/).

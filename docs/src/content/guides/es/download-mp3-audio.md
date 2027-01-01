@@ -22,14 +22,14 @@ La app descarga primero el vídeo y extrae el audio después. Ambos pasos ocurre
 ## Pasos para guardar MP3
 
 1. Abre [Bilibili Downloader GUI](/bilibili-downloader-gui/es/) y pega la URL del vídeo
-2. Elige la calidad de vídeo y la calidad de audio que quieras (la opción **Calidad de audio** en la pantalla de descarga) e inicia la descarga
+2. Elige la calidad de vídeo y, cuando aparezca la opción **Calidad de audio**, la calidad de audio que quieras (algunos streams de bangumi llevan el audio incrustado y muestran un aviso en su lugar); después inicia la descarga
 3. Abre **Audio** en Herramientas, busca el MP4 guardado, elige MP3 o M4A (AAC) y un preset de bitrate, indica el archivo de salida y pulsa **Extraer audio**
 
 La herramienta Audio procesa un archivo cada vez. Para una temporada completa, descarga primero los episodios por lotes (ver la [guía de bangumi](/bilibili-downloader-gui/es/guides/download-bangumi-batch/)) y extrae los archivos guardados uno a uno.
 
 ## Sobre la calidad de audio
 
-- El audio que extraes solo puede ser tan bueno como el del vídeo guardado, así que elige la mayor **Calidad de audio** que ofrezca la pantalla de descarga; los presets por encima del bitrate de origen están desactivados en la herramienta Audio porque reconvertir hacia arriba no aporta nada
+- El audio que extraes solo puede ser tan bueno como el del vídeo guardado, así que elige la mayor **Calidad de audio** que ofrezca la pantalla de descarga; los presets por encima del bitrate de origen están desactivados en la herramienta Audio porque reconvertir hacia arriba no aporta nada (el mínimo de 128 kbps sigue disponible, y todos los presets están disponibles cuando se desconoce el bitrate de origen)
 - M4A (AAC) conserva mejor calidad que MP3 al mismo bitrate; MP3 es la opción más compatible
 - Las fuentes Dolby Atmos y Hi-Res pueden requerir sesión o una membresía de pago y no están disponibles en todos los vídeos; las altas calidades en general requieren sesión (cookie de Firefox, código QR o pegado manual de cookies)
 

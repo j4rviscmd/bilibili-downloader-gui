@@ -26,7 +26,7 @@ El contenido se divide en tres grandes tipos:
 - **Bangumi**: anime y series con licencia oficial, organizados por episodios
 - **Cursos**: contenido de pago o gratuito dividido en varias partes
 
-Bilibili Downloader GUI cubre los vídeos de usuarios, el bangumi y los cursos multiparte gratuitos; los cursos de pago no son compatibles. Ten en cuenta que parte del contenido está bloqueado por región (solo China continental) y no se puede acceder desde el extranjero.
+Bilibili Downloader GUI cubre los vídeos de usuarios, el bangumi y los cursos gratuitos subidos como vídeos normales de varias partes; los enlaces de la plataforma de cursos (`/cheese/...`) no son compatibles. Ten en cuenta que parte del contenido está bloqueado por región (solo China continental) y no se puede acceder desde el extranjero.
 
 ## Antes de descargar: derechos de autor y términos del servicio
 
@@ -55,7 +55,8 @@ Por qué la recomendamos:
 
 1. Descarga el instalador de tu sistema desde la [sección de descargas del sitio oficial](/bilibili-downloader-gui/es/#download)
 2. En Windows ejecuta el instalador; en macOS abre el dmg y arrastra la app a Aplicaciones
-3. Si el sistema muestra un aviso de seguridad en el primer arranque, permítelo y abre la app
+3. En Linux, instala el paquete `.deb` o ejecuta el AppImage (requiere glibc 2.39+ — Debian 13+, Ubuntu 24.04+)
+4. Si el sistema muestra un aviso de seguridad en el primer arranque, permítelo y abre la app
 
 ### Pasos básicos: pega la URL y descarga
 
@@ -70,7 +71,7 @@ Vídeo y audio se combinan automáticamente: no hacen falta pasos extra.
 
 ### La cola de descargas: sigue avanzando mientras navegas
 
-Las descargas iniciadas corren en una cola en la página de descargas, así que puedes seguir buscando y añadiendo vídeos mientras terminan. Varias partes se descargan a la vez: cuántas lo controla el ajuste «Descargas simultáneas» (Ajustes → Descarga, 1–4 partes, 2 por defecto). Subirlo acaba antes con los lotes, pero más conexiones en paralelo pueden activar el límite de bilibili; si las descargas se vuelven inestables, bájalo. Dentro de cada parte, los segmentos también se descargan en paralelo — cuántos lo ajusta «Paralelismo de Descarga de Segmentos» (1/2/4/6/8, 8 por defecto); si la limitación del CDN de bilibili desestabiliza las velocidades, redúcelo.
+Las descargas iniciadas corren en una cola en la página de descargas, así que puedes seguir buscando y añadiendo vídeos mientras terminan. Varias partes se descargan a la vez: cuántas lo controla el ajuste «Descargas simultáneas» (Configuración → Descargas, 1–4 partes, 2 por defecto). Subirlo acaba antes con los lotes, pero más conexiones en paralelo pueden activar el límite de bilibili; si las descargas se vuelven inestables, bájalo. Dentro de cada parte, los segmentos también se descargan en paralelo — cuántos lo ajusta «Paralelismo de Descarga de Segmentos» (1/2/4/6/8, 8 por defecto); si la limitación del CDN de bilibili desestabiliza las velocidades, redúcelo.
 
 ### Elegir calidad (480p–8K y el papel del inicio de sesión)
 
@@ -102,7 +103,7 @@ Puedes alternar entre los métodos en cualquier momento.
 
 ### Descargar anime por lotes (bangumi)
 
-En el bangumi puedes elegir exactamente los episodios que quieres y descargarlos en lote. Los cursos multiparte gratuitos funcionan igual; los cursos de pago no son compatibles. Ver la [guía de descarga por lotes de bangumi](/bilibili-downloader-gui/es/guides/download-bangumi-batch/).
+En el bangumi puedes elegir exactamente los episodios que quieres y descargarlos en lote. Los cursos gratuitos subidos como vídeos normales de varias partes funcionan igual; los enlaces de la plataforma de cursos (`/cheese/...`) no son compatibles. Ver la [guía de descarga por lotes de bangumi](/bilibili-downloader-gui/es/guides/download-bangumi-batch/).
 
 Las colecciones (合集) y las series (系列) funcionan igual: pega el enlace y se abre una pantalla por lotes donde eliges vídeos completos o partes sueltas con un único ajuste de calidad, subtítulos y carpeta. En las páginas de favoritos y de historial de visualización, selecciona varios vídeos (Ctrl+A / Cmd+A selecciona solo los vídeos cargados; desplázate antes para cargar el resto) y añádelos a la cola de descarga de una vez. Por defecto, los vídeos de una colección o serie se guardan en una subcarpeta con su nombre.
 

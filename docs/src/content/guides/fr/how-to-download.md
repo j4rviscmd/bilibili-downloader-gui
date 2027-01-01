@@ -26,7 +26,7 @@ Le contenu se répartit en trois grands types :
 - **Bangumi** : animes et séries sous licence officielle, organisés en épisodes
 - **Cours** : contenus de type magistral, payants ou gratuits, en plusieurs parties
 
-Bilibili Downloader GUI gère les vidéos publiées par les utilisateurs, le bangumi et les cours gratuits multi-parties ; les cours payants ne sont pas pris en charge. Notez qu'une partie du contenu est verrouillée régionalement (Chine continentale uniquement) et inaccessible depuis l'étranger.
+Bilibili Downloader GUI gère les vidéos publiées par les utilisateurs, le bangumi et les cours gratuits publiés comme des vidéos ordinaires en plusieurs parties ; les liens de la plateforme de cours (`/cheese/...`) ne sont pas pris en charge. Notez qu'une partie du contenu est verrouillée régionalement (Chine continentale uniquement) et inaccessible depuis l'étranger.
 
 ## Avant de télécharger : droits d'auteur et conditions d'utilisation
 
@@ -55,7 +55,8 @@ Pourquoi la recommander :
 
 1. Récupérez l'installateur de votre système depuis la [section téléchargement du site officiel](/bilibili-downloader-gui/fr/#download)
 2. Sous Windows, lancez l'installateur ; sous macOS, ouvrez le dmg et glissez l'app dans Applications
-3. Si un avertissement de sécurité apparaît au premier lancement, autorisez l'application
+3. Sous Linux, installez le paquet `.deb` ou lancez l'AppImage (nécessite glibc 2.39+ — Debian 13+, Ubuntu 24.04+)
+4. Si un avertissement de sécurité apparaît au premier lancement, autorisez l'application
 
 ### Étapes de base : coller l'URL et télécharger
 
@@ -70,7 +71,7 @@ Envie de vous passer du navigateur ? L'app propose aussi une recherche intégré
 
 ### La file de téléchargement : elle continue pendant que vous naviguez
 
-Les téléchargements lancés tournent dans une file sur la page de téléchargements : vous pouvez continuer à chercher et à ajouter des vidéos pendant qu'ils se terminent. Plusieurs parties se téléchargent en même temps — combien se règle via l'option « Téléchargements simultanés » (Réglages → Téléchargement, 1–4 parties, 2 par défaut). L'augmenter finit les lots plus vite, mais trop de connexions parallèles peuvent déclencher la limitation de bilibili ; si les téléchargements deviennent instables, réduisez-la. Au sein de chaque partie, les segments se téléchargent aussi en parallèle — combien se règle via « Parallélisme du Téléchargement de Segments » (1/2/4/6/8, 8 par défaut) ; si la limitation du CDN de bilibili déstabilise les vitesses, réduisez-le.
+Les téléchargements lancés tournent dans une file sur la page de téléchargements : vous pouvez continuer à chercher et à ajouter des vidéos pendant qu'ils se terminent. Plusieurs parties se téléchargent en même temps — combien se règle via l'option « Téléchargements simultanés » (Paramètres → Téléchargements, 1–4 parties, 2 par défaut). L'augmenter finit les lots plus vite, mais trop de connexions parallèles peuvent déclencher la limitation de bilibili ; si les téléchargements deviennent instables, réduisez-la. Au sein de chaque partie, les segments se téléchargent aussi en parallèle — combien se règle via « Parallélisme du Téléchargement de Segments » (1/2/4/6/8, 8 par défaut) ; si la limitation du CDN de bilibili déstabilise les vitesses, réduisez-le.
 
 ### Choisir la qualité (480p–8K et le rôle de la connexion)
 
@@ -102,7 +103,7 @@ Vous pouvez basculer entre les méthodes à tout moment.
 
 ### Télécharger des animes en lot (bangumi)
 
-Pour le bangumi, choisissez précisément les épisodes voulus et téléchargez-les en lot. Les cours gratuits multi-parties fonctionnent pareil ; les cours payants ne sont pas pris en charge. Voir le [guide de téléchargement bangumi par lots](/bilibili-downloader-gui/fr/guides/download-bangumi-batch/).
+Pour le bangumi, choisissez précisément les épisodes voulus et téléchargez-les en lot. Les cours gratuits publiés comme des vidéos ordinaires en plusieurs parties fonctionnent pareil ; les liens de la plateforme de cours (`/cheese/...`) ne sont pas pris en charge. Voir le [guide de téléchargement bangumi par lots](/bilibili-downloader-gui/fr/guides/download-bangumi-batch/).
 
 Les collections (合集) et les séries (系列) fonctionnent pareil : collez le lien et un écran par lot s'ouvre, où vous choisissez des vidéos entières ou de simples parties avec un seul réglage de qualité, de sous-titres et de dossier. Sur les pages Favoris et Historique de visionnage, sélectionnez plusieurs vidéos (Ctrl+A / Cmd+A ne sélectionne que les vidéos chargées ; faites défiler d'abord pour charger le reste) et ajoutez-les à la file de téléchargement en une fois. Par défaut, les vidéos d'une collection ou d'une série sont enregistrées dans un sous-dossier à son nom.
 

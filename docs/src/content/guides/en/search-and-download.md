@@ -35,7 +35,7 @@ Click a result card's thumbnail to preview it, so you can send exactly the video
 
 Clicking a thumbnail opens a short preview. When you find a keeper, open the card to move to the Fetch by URL page, pick quality and subtitles there, and save. Quality limits depend on your login state and membership tier — see the quality section of the [how-to-download guide](/bilibili-downloader-gui/guides/how-to-download/).
 
-Keyword results have no selection shortcuts. For batch saving, **Ctrl+A** and **Ctrl+Enter** work on the Fetch by URL page and the playlist screen: the first toggles selecting every loaded part, the second sends the whole selection to the download queue.
+Keyword results have no selection shortcuts. For batch saving, **Ctrl+A** and **Ctrl+Enter** work on the Fetch by URL page and the playlist screen: Ctrl+A toggles every part on the Fetch by URL page and selects every video on the playlist screen — including videos whose parts have not been loaded yet, so Ctrl+Enter can queue more parts than are loaded. Ctrl+Enter sends the whole selection to the download queue.
 
 ## Catching trends with the popular feed
 

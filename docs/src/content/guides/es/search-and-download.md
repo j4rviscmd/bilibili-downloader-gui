@@ -35,7 +35,7 @@ Haz clic en la miniatura de una tarjeta de resultado para previsualizarla, así 
 
 Al hacer clic en una miniatura se abre una vista previa corta. Cuando des con un buen candidato, abre la tarjeta para pasar a la página «Obtener por URL», elige allí calidad y subtítulos y guarda. Los límites de calidad dependen de tu sesión y nivel de membresía; consulta la sección de calidad de la [guía de descarga](/bilibili-downloader-gui/es/guides/how-to-download/).
 
-Los resultados por palabra clave no tienen atajos de selección. Para guardar por lotes, **Ctrl+A** y **Ctrl+Enter** funcionan en la página «Obtener por URL» y en la pantalla de listas: el primero alterna la selección de todas las partes cargadas y el segundo envía la selección entera a la cola de descargas.
+Los resultados por palabra clave no tienen atajos de selección. Para guardar por lotes, **Ctrl+A** y **Ctrl+Enter** funcionan en la página «Obtener por URL» y en la pantalla de listas: Ctrl+A alterna todas las partes en la página «Obtener por URL» y selecciona todos los vídeos en la pantalla de listas — incluidos los vídeos cuyas partes aún no se han cargado, así que Ctrl+Enter puede añadir a la cola más partes de las cargadas. Ctrl+Enter envía la selección entera a la cola de descargas.
 
 ## Seguir tendencias con el feed popular
 

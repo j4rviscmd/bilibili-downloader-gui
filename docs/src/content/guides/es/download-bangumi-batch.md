@@ -20,7 +20,7 @@ Bangumi es el nombre que Bilibili da a su contenido oficial de anime, series y p
 
 - Cada episodio tiene su URL; pega la URL de cualquier episodio y la app enumera todos los de esa temporada (las URL de páginas de temporada no se admiten)
 - Parte es de pago (exclusivo para grandes miembros); la calidad alta y el acceso completo requieren sesión
-- Los cursos gratuitos multiparte también vienen en varias partes y funcionan igual; los cursos de pago no son compatibles
+- Los cursos gratuitos subidos como vídeos normales de varias partes funcionan igual; los enlaces de la plataforma de cursos (`/cheese/...`) no son compatibles
 
 ## Pasos para la descarga por lotes (selección de episodios)
 

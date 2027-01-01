@@ -22,14 +22,14 @@ The app downloads the video first and extracts the audio afterwards. Both steps 
 ## Steps to save MP3
 
 1. Launch [Bilibili Downloader GUI](/bilibili-downloader-gui/) and paste the video URL
-2. Pick the video quality and the audio quality you want (the **Audio Quality** option on the download screen), then start the download
+2. Pick the video quality and, when the **Audio Quality** option is shown, the audio quality you want (some bangumi streams have embedded audio and show a note instead), then start the download
 3. Open **Audio** under Tools, browse for the saved MP4, choose MP3 or M4A (AAC) and a bitrate preset, pick the output file, and press **Extract Audio**
 
 The Audio tool handles one file at a time. For a whole season, batch download the episodes first (see the [bangumi guide](/bilibili-downloader-gui/guides/download-bangumi-batch/)) and extract the saved files one by one.
 
 ## About audio quality
 
-- The audio you extract can only be as good as the audio in the saved video, so pick the highest **Audio Quality** the download screen offers; presets above the source bitrate are disabled in the Audio tool because up-converting adds nothing
+- The audio you extract can only be as good as the audio in the saved video, so pick the highest **Audio Quality** the download screen offers; presets above the source bitrate are disabled in the Audio tool because up-converting adds nothing (the 128 kbps minimum stays available, and all presets are available when the source bitrate is unknown)
 - M4A (AAC) keeps better quality than MP3 at the same bitrate; MP3 is the more widely compatible choice
 - Dolby Atmos and Hi-Res sources may require login or a paid membership and are not available for every video; high qualities in general require login (Firefox cookie, QR code, or manual cookie paste)
 

@@ -46,7 +46,7 @@ Cinq vérifications avant de vous engager :
 
 ### Bilibili Downloader GUI (développée par l'auteur — gratuite, open source)
 
-Téléchargeur open source pour Windows, macOS et Linux (soutenue par la communauté). Conçu spécifiquement pour Bilibili, il comprend les saisons de bangumi et les cours gratuits multi-parties.
+Téléchargeur open source pour Windows, macOS et Linux (soutenue par la communauté). Conçu spécifiquement pour Bilibili, il comprend les saisons de bangumi et les vidéos en plusieurs parties.
 
 **Points forts**
 
@@ -57,7 +57,7 @@ Téléchargeur open source pour Windows, macOS et Linux (soutenue par la communa
 
 **Points faibles**
 
-- Les cours payants (cheese) ne peuvent pas être téléchargés
+- Les liens de la plateforme de cours (`/cheese/...`) ne peuvent pas être téléchargés
 - Le contenu verrouillé régionalement (Chine uniquement) est inaccessible
 
 Mode d'emploi dans le [guide principal](/bilibili-downloader-gui/fr/guides/how-to-download/).

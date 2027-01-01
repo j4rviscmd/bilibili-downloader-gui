@@ -8,6 +8,9 @@ import { TWEAKCN_THEME_PRESETS } from '../src/features/settings/themePresets'
 const presetCount = TWEAKCN_THEME_PRESETS.length + 2
 // Why: FONTS includes the built-in `default` entry, which is not a Google Font
 const fontCount = Object.keys(FONTS).length - 1
+// Why: match whole numbers so "144 Theme Presets" cannot satisfy the "44" check
+const hasNumber = (text: string, n: number) =>
+  new RegExp(`(?<!\\d)${n}(?!\\d)`).test(text)
 
 describe('docs copy counts match the app sources', () => {
   for (const [lang, t] of Object.entries(translations)) {
@@ -16,9 +19,9 @@ describe('docs copy counts match the app sources', () => {
       descriptions: Record<string, string>
     }
     it(`${lang}: theme preset and font counts`, () => {
-      expect(features.list.theme).toContain(String(presetCount))
-      expect(features.descriptions.theme).toContain(String(presetCount))
-      expect(features.descriptions.theme).toContain(String(fontCount))
+      expect(hasNumber(features.list.theme, presetCount)).toBe(true)
+      expect(hasNumber(features.descriptions.theme, presetCount)).toBe(true)
+      expect(hasNumber(features.descriptions.theme, fontCount)).toBe(true)
     })
   }
 })

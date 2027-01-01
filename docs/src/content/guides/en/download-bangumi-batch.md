@@ -20,7 +20,7 @@ Bangumi is Bilibili's umbrella for officially distributed anime, dramas, and mov
 
 - Each episode has its own URL; paste any episode URL and the app lists every episode of that season (season-page URLs are not accepted)
 - Some content is paid (big-member exclusive); full access and high quality require login
-- Free multi-part courses also come in multiple parts and work the same way; paid courses are not supported
+- Free courses uploaded as ordinary multi-part videos work the same way; course-platform links (`/cheese/...`) are not supported
 
 ## Batch download steps (episode selection)
 

@@ -20,7 +20,7 @@ Le bangumi désigne chez Bilibili les animes, séries et films distribués offic
 
 - Chaque épisode a son URL ; collez l'URL de n'importe quel épisode et l'app liste tous les épisodes de la saison (les URL de page de saison ne sont pas acceptées)
 - Une partie est payante (grands membres) ; haute qualité et accès complet exigent la connexion
-- Les cours gratuits multi-parties fonctionnent de la même façon ; les cours payants ne sont pas pris en charge
+- Les cours gratuits publiés comme des vidéos ordinaires en plusieurs parties fonctionnent de la même façon ; les liens de la plateforme de cours (`/cheese/...`) ne sont pas pris en charge
 
 ## Étapes du téléchargement en lot (sélection des épisodes)
 

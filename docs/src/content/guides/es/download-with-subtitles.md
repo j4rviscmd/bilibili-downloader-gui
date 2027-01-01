@@ -29,14 +29,14 @@ Por supuesto, también puedes descargar sin subtítulos.
 
 1. Abre la app y pega la URL del vídeo de Bilibili
 2. Junto con la calidad, elige el modo de subtítulos (suaves / duros / ninguno); con subtítulos duros, el idioma se decide por prioridad (ver abajo)
-3. Inicia la descarga; los idiomas de subtítulos seleccionados se incrustan como pistas intercambiables
+3. Inicia la descarga: el modo suave incrusta los idiomas de subtítulos seleccionados como pistas intercambiables, el modo duro graba el idioma elegido en el vídeo y el modo ninguno no añade subtítulos
 4. El progreso se muestra en tiempo real
 
 **Nota**: descargar subtítulos requiere sesión iniciada en Bilibili: valen la cookie de Firefox, el código QR y el pegado manual de cookies. Detalles de sesión en la [guía principal](/bilibili-downloader-gui/es/guides/how-to-download/).
 
 ### Configura un modo de subtítulos predeterminado, una sola vez
 
-En Ajustes → Descarga, «Modo de Subtítulos Predeterminado» preselecciona tu elección (ninguno / suaves / duros) para cada vídeo que cargues, de modo que la pantalla de descarga queda lista sin tocar nada. Con **Hard Sub** activo, la lista «Prioridad de Idiomas para Hard Sub» decide qué idioma se graba: se prueban tus idiomas en el orden que definas y se usa el primero disponible en la parte. Añadir «Todos los demás idiomas» a la lista cubre las partes sin ninguno de tus idiomas.
+En Configuración → Descargas, «Modo de Subtítulos Predeterminado» preselecciona tu elección (ninguno / suaves / duros) para cada vídeo que cargues, de modo que la pantalla de descarga queda lista sin tocar nada. Con **Hard Sub** activo, la lista «Prioridad de Idiomas para Hard Sub» decide qué idioma se graba: se prueban tus idiomas en el orden que definas y se usa el primero disponible en la parte. Añadir «Todos los demás idiomas» a la lista cubre las partes sin ninguno de tus idiomas.
 
 ## Idiomas admitidos y subtítulos de IA
 
