@@ -153,9 +153,8 @@ for (const loc of locales) {
 }
 
 // --- Section: content depth + year token (added Task 6) ---
-// Why: the title year is a freshness signal — the current calendar year is
-// asserted so the check fails from January until the guide titles are
-// refreshed (bump `updated` too — docs/README.md "Content rules")
+// Why: the title year is a freshness signal; it is computed at build time
+// (src/lib/year.ts replaces `{year}`), so assert the current year
 const year = new Date().getFullYear();
 const yearInTitle = new RegExp(`<title>[^<]*${year}`);
 for (const loc of locales) {

@@ -1,5 +1,5 @@
 ---
-title: Best Bilibili Video Downloaders in 2027 — Free & Safe Compared
+title: Best Bilibili Video Downloaders in {year} — Free & Safe Compared
 description: We compare Bilibili video downloaders by type — desktop apps, online tools, and mobile apps — on price, max quality, subtitle support, and batch downloading. An honest, hype-free comparison including a free open-source option.
 pubDate: 2026-10-07
 updated: 2027-01-01
@@ -8,7 +8,7 @@ keywords:
     "bilibili downloader",
     "best bilibili downloader",
     "bilibili video downloader free",
-    "bilibili downloader 2027",
+    "bilibili downloader {year}",
   ]
 order: 2
 ---
@@ -29,36 +29,36 @@ Five checks before you commit:
 
 ## Comparison table
 
-| Tool                                                 | Type                 | Price          | Max quality | Subtitles      | Batch   | Ads  | Open source |
-| ---------------------------------------------------- | -------------------- | -------------- | ----------- | -------------- | ------- | ---- | ----------- |
-| [Bilibili Downloader GUI](/bilibili-downloader-gui/) | Desktop              | Free           | 4K          | Yes (15 langs) | Yes     | None | Yes         |
-| Tool A                                               | Desktop              | Subscription   | 1080p       | Yes            | Yes     | None | No          |
-| Tool B                                               | Desktop              | One-time       | 1080p       | No             | Yes     | None | No          |
-| Tool C                                               | Desktop (all-in-one) | Free + ads     | 720p        | No             | Partial | Yes  | No          |
-| Tool D                                               | Online               | Free + ads     | 720p        | No             | No      | Yes  | No          |
-| Tool E                                               | Online               | Free (limited) | 1080p       | No             | No      | Yes  | No          |
-| Tool F                                               | Online               | Paid plan      | 1080p       | No             | Partial | None | No          |
-| Tool G                                               | Mobile app           | Free + ads     | 1080p       | No             | Partial | Yes  | No          |
-| Tool H                                               | Mobile app           | Paid           | 1080p       | No             | Partial | None | No          |
+| Tool                                                 | Type                 | Price          | Max quality | Subtitles | Batch   | Ads  | Open source |
+| ---------------------------------------------------- | -------------------- | -------------- | ----------- | --------- | ------- | ---- | ----------- |
+| [Bilibili Downloader GUI](/bilibili-downloader-gui/) | Desktop              | Free           | 8K          | Yes       | Yes     | None | Yes         |
+| Tool A                                               | Desktop              | Subscription   | 1080p       | Yes       | Yes     | None | No          |
+| Tool B                                               | Desktop              | One-time       | 1080p       | No        | Yes     | None | No          |
+| Tool C                                               | Desktop (all-in-one) | Free + ads     | 720p        | No        | Partial | Yes  | No          |
+| Tool D                                               | Online               | Free + ads     | 720p        | No        | No      | Yes  | No          |
+| Tool E                                               | Online               | Free (limited) | 1080p       | No        | No      | Yes  | No          |
+| Tool F                                               | Online               | Paid plan      | 1080p       | No        | Partial | None | No          |
+| Tool G                                               | Mobile app           | Free + ads     | 1080p       | No        | Partial | Yes  | No          |
+| Tool H                                               | Mobile app           | Paid           | 1080p       | No        | Partial | None | No          |
 
-\*A general comparison based on publicly available information as of October 2026. Specs change over time.
+\*A general comparison based on publicly available information. Specs change over time — check each tool's official page.
 
 ## Desktop apps (recommended)
 
 ### Bilibili Downloader GUI (developed by this article's author — free, open source)
 
-An open-source downloader for Windows and macOS. Built specifically for Bilibili, so it understands bangumi seasons and multi-part courses properly.
+An open-source downloader for Windows, macOS, and Linux (community-supported). Built specifically for Bilibili, so it understands bangumi seasons and multi-part videos properly.
 
 **Strengths**
 
 - Completely free, no ads, no registration. Full source code on [GitHub](https://github.com/j4rviscmd/bilibili-downloader-gui)
-- Up to 4K with login; embeds soft or hard subtitles in up to 15 languages
-- Bangumi episode selection and batch download; audio-only MP3 saving
-- Login via Firefox cookie or QR code to unlock 1080p+ quality
+- Up to 8K depending on membership; embeds soft or hard subtitles in multiple languages
+- Bangumi episode selection and batch download; MP3/M4A extraction from saved videos
+- Login via Firefox cookie, QR code, or manual cookie paste to unlock 1080p+ quality
 
 **Weaknesses**
 
-- URL-driven: you paste a video URL rather than searching inside the app
+- Course-platform links (`/cheese/...`) cannot be downloaded
 - Region-locked (mainland-China-only) content cannot be fetched
 
 See the [main how-to guide](/bilibili-downloader-gui/guides/how-to-download/) for step-by-step usage.
@@ -101,7 +101,7 @@ Downloading on a PC and transferring to your phone is usually the calmer path.
 ## Recommendations by use case
 
 **Free, high quality, subtitles → [Bilibili Downloader GUI](/bilibili-downloader-gui/)**
-The only option combining free + 4K + 15-language subtitles + batch download. Open source and auditable.
+The only option combining free + high quality + multi-language subtitles + batch download. Open source and auditable.
 
 **No installation, one or two videos → online tools (Tool D etc.)**
 Accept the quality, ad, and privacy trade-offs. Move to a desktop app once you save regularly.
@@ -113,6 +113,6 @@ Convenience first — but understand the removal risk, and consider PC transfer 
 
 Bilibili downloaders come in three types with very different capabilities. Free + safe + high quality + subtitles + batch in one package currently exists only in the open-source desktop category.
 
-- Start with the basics: [How to Download Bilibili Videos [2027 Update]](/bilibili-downloader-gui/guides/how-to-download/)
+- Start with the basics: [How to Download Bilibili Videos](/bilibili-downloader-gui/guides/how-to-download/)
 - Want subtitles? [Download Bilibili Videos with Subtitles](/bilibili-downloader-gui/guides/download-with-subtitles/)
 - Anime in bulk: [Batch Download Bilibili Anime (Bangumi)](/bilibili-downloader-gui/guides/download-bangumi-batch/)

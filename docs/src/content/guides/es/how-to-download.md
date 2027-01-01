@@ -1,20 +1,20 @@
 ---
-title: Cómo descargar vídeos de Bilibili [Actualizado 2027] — Gratis y fácil
-description: Guía completa para descargar y guardar vídeos de Bilibili en 2027. Cubre paso a paso la app gratuita y de código abierto Bilibili Downloader GUI, cómo la calidad (480p–4K) depende del inicio de sesión, guardar con subtítulos, herramientas online frente a apps de escritorio, y soluciones a errores comunes.
+title: Cómo descargar vídeos de Bilibili [Actualizado {year}] — Gratis y fácil
+description: Guía completa para descargar y guardar vídeos de Bilibili en {year}. Cubre paso a paso la app gratuita y de código abierto Bilibili Downloader GUI, cómo la calidad (480p–8K) depende del inicio de sesión, guardar con subtítulos, herramientas online frente a apps de escritorio, y soluciones a errores comunes.
 pubDate: 2026-10-07
 updated: 2027-01-01
 keywords:
   [
     "descargar bilibili",
     "descargar vídeos de bilibili",
-    "downloader bilibili 2027",
+    "downloader bilibili {year}",
   ]
 order: 1
 ---
 
 Bilibili es una de las mayores plataformas de vídeo de China, con anime, música, gaming, cursos y mucho más. Sin embargo, apenas ofrece a los usuarios la posibilidad de guardar vídeos para verlos sin conexión. Si quieres conservar tus favoritos o verlos sin una conexión estable, necesitas un descargador.
 
-Esta guía repasa, a fecha de 2027, las formas de descargar y guardar vídeos de Bilibili en tres enfoques: apps de escritorio gratuitas, herramientas online y apps móviles. Todo explicado paso a paso para principiantes.
+Esta guía repasa las formas de descargar y guardar vídeos de Bilibili en tres enfoques: apps de escritorio gratuitas, herramientas online y apps móviles. Todo explicado paso a paso para principiantes.
 
 ## ¿Qué es Bilibili?
 
@@ -26,7 +26,7 @@ El contenido se divide en tres grandes tipos:
 - **Bangumi**: anime y series con licencia oficial, organizados por episodios
 - **Cursos**: contenido de pago o gratuito dividido en varias partes
 
-Un buen descargador cubre los tres. Ten en cuenta que parte del contenido está bloqueado por región (solo China continental) y no se puede acceder desde el extranjero.
+Bilibili Downloader GUI cubre los vídeos de usuarios, el bangumi y los cursos gratuitos subidos como vídeos normales de varias partes; los enlaces de la plataforma de cursos (`/cheese/...`) no son compatibles. Ten en cuenta que parte del contenido está bloqueado por región (solo China continental) y no se puede acceder desde el extranjero.
 
 ## Antes de descargar: derechos de autor y términos del servicio
 
@@ -45,17 +45,18 @@ El primer método es **Bilibili Downloader GUI**, una app de escritorio gratuita
 Por qué la recomendamos:
 
 - Totalmente gratuita (sin anuncios, sin registro)
-- Descargas de hasta 4K
-- Subtítulos integrados en hasta 15 idiomas
+- Descargas de hasta 8K (según el nivel de membresía)
+- Subtítulos integrados en varios idiomas
 - Selección de episodios y descarga por lotes de bangumi
-- Guardado de solo audio (MP3 y similares)
+- Extracción a MP3/M4A de los vídeos guardados (Herramientas → Audio)
 - Una cola de descargas que sigue avanzando mientras navegas, con varias partes a la vez
 
-### Instalación (Windows / macOS)
+### Instalación (Windows / macOS / Linux)
 
 1. Descarga el instalador de tu sistema desde la [sección de descargas del sitio oficial](/bilibili-downloader-gui/es/#download)
 2. En Windows ejecuta el instalador; en macOS abre el dmg y arrastra la app a Aplicaciones
-3. Si el sistema muestra un aviso de seguridad en el primer arranque, permítelo y abre la app
+3. En Linux, instala el paquete `.deb` o ejecuta el AppImage (requiere glibc 2.39+ — Debian 13+, Ubuntu 24.04+)
+4. Si el sistema muestra un aviso de seguridad en el primer arranque, permítelo y abre la app
 
 ### Pasos básicos: pega la URL y descarga
 
@@ -70,25 +71,25 @@ Vídeo y audio se combinan automáticamente: no hacen falta pasos extra.
 
 ### La cola de descargas: sigue avanzando mientras navegas
 
-Las descargas iniciadas corren en una cola en la página de descargas, así que puedes seguir buscando y añadiendo vídeos mientras terminan. Varias partes se descargan a la vez: cuántas lo controla el ajuste «Descargas simultáneas» (Ajustes → Descarga, 1–4 partes, 2 por defecto). Subirlo acaba antes con los lotes, pero más conexiones en paralelo pueden activar el límite de bilibili; si las descargas se vuelven inestables, bájalo. Dentro de cada parte, los segmentos también se descargan en paralelo — cuántos lo ajusta «Paralelismo de Descarga de Segmentos» (1/2/4/6/8, 8 por defecto); si la limitación del CDN de bilibili desestabiliza las velocidades, redúcelo.
+Las descargas iniciadas corren en una cola en la página de descargas, así que puedes seguir buscando y añadiendo vídeos mientras terminan. Varias partes se descargan a la vez: cuántas lo controla el ajuste «Descargas simultáneas» (Configuración → Descargas, 1–4 partes, 2 por defecto). Subirlo acaba antes con los lotes, pero más conexiones en paralelo pueden activar el límite de bilibili; si las descargas se vuelven inestables, bájalo. Dentro de cada parte, los segmentos también se descargan en paralelo — cuántos lo ajusta «Paralelismo de Descarga de Segmentos» (1/2/4/6/8, 8 por defecto); si la limitación del CDN de bilibili desestabiliza las velocidades, redúcelo.
 
-### Elegir calidad (480p–4K y el papel del inicio de sesión)
+### Elegir calidad (480p–8K y el papel del inicio de sesión)
 
 La calidad disponible depende del estado de sesión en Bilibili y del nivel de membresía:
 
-| Estado                 | Calidad disponible                 |
-| ---------------------- | ---------------------------------- |
-| Sin sesión             | 360p–480p                          |
-| Con sesión             | hasta 1080p                        |
-| Gran miembro (de pago) | 1080p alto bitrate, 1080p60fps, 4K |
+| Estado                 | Calidad disponible                                          |
+| ---------------------- | ----------------------------------------------------------- |
+| Sin sesión             | 360p–480p                                                   |
+| Con sesión             | hasta 1080p                                                 |
+| Gran miembro (de pago) | 1080p alto bitrate, 1080p60fps, 4K, HDR10, Dolby Vision, 8K |
 
 Inicia sesión en tu cuenta de Bilibili dentro de la app si buscas alta calidad.
 
 ### Guardar vídeos con subtítulos
 
-Los subtítulos se pueden guardar como suaves (archivo aparte, activables en el reproductor) o duros (incrustados en el vídeo). Se admiten hasta 15 idiomas y también subtítulos generados por IA. Consulta la [guía de descarga de subtítulos](/bilibili-downloader-gui/es/guides/download-with-subtitles/) para más detalles.
+Los subtítulos se pueden guardar como suaves (incrustados en el MP4 como pistas intercambiables) o duros (grabados en el vídeo). También se procesan los subtítulos generados por IA. Consulta la [guía de descarga de subtítulos](/bilibili-downloader-gui/es/guides/download-with-subtitles/) para más detalles.
 
-Nota: descargar subtítulos requiere iniciar sesión mediante Firefox.
+Nota: descargar subtítulos requiere iniciar sesión en Bilibili (vale cualquier método de inicio de sesión).
 
 ### Cómo iniciar sesión (cookie de Firefox / código QR / pegado manual de cookies)
 
@@ -102,7 +103,7 @@ Puedes alternar entre los métodos en cualquier momento.
 
 ### Descargar anime por lotes (bangumi)
 
-En el bangumi puedes elegir exactamente los episodios que quieres y descargarlos en lote. Los cursos multiparte funcionan igual. Ver la [guía de descarga por lotes de bangumi](/bilibili-downloader-gui/es/guides/download-bangumi-batch/).
+En el bangumi puedes elegir exactamente los episodios que quieres y descargarlos en lote. Los cursos gratuitos subidos como vídeos normales de varias partes funcionan igual; los enlaces de la plataforma de cursos (`/cheese/...`) no son compatibles. Ver la [guía de descarga por lotes de bangumi](/bilibili-downloader-gui/es/guides/download-bangumi-batch/).
 
 Las colecciones (合集) y las series (系列) funcionan igual: pega el enlace y se abre una pantalla por lotes donde eliges vídeos completos o partes sueltas con un único ajuste de calidad, subtítulos y carpeta. En las páginas de favoritos y de historial de visualización, selecciona varios vídeos (Ctrl+A / Cmd+A selecciona solo los vídeos cargados; desplázate antes para cargar el resto) y añádelos a la cola de descarga de una vez. Por defecto, los vídeos de una colección o serie se guardan en una subcarpeta con su nombre.
 
@@ -146,7 +147,7 @@ Sí. Es de código abierto, el código está publicado en GitHub y cualquiera pu
 
 ### ¿Puedo guardar solo el audio en MP3?
 
-Sí. Se admite la extracción de solo audio. Ver la [guía de guardado en MP3](/bilibili-downloader-gui/es/guides/download-mp3-audio/).
+Sí. Descarga el vídeo y luego extrae la pista de audio a MP3 o M4A con la herramienta Audio de Herramientas. Ver la [guía de guardado en MP3](/bilibili-downloader-gui/es/guides/download-mp3-audio/).
 
 ## Resumen
 
@@ -154,4 +155,4 @@ Sí. Se admite la extracción de solo audio. Ver la [guía de guardado en MP3](/
 - **Herramientas online**: sin instalación, pero muy limitadas
 - **Apps móviles**: cómodas pero inestables
 
-Si quieres gratis + alta calidad + subtítulos + lotes en un solo paquete, el [Bilibili Downloader GUI](/bilibili-downloader-gui/es/) de código abierto es el primer candidato. Para comparar opciones, lee [Los mejores descargadores de Bilibili en 2027](/bilibili-downloader-gui/es/guides/best-downloaders/), y consulta las [preguntas frecuentes](/bilibili-downloader-gui/es/faq/) para otras dudas.
+Si quieres gratis + alta calidad + subtítulos + lotes en un solo paquete, el [Bilibili Downloader GUI](/bilibili-downloader-gui/es/) de código abierto es el primer candidato. Para comparar opciones, lee [Los mejores descargadores de Bilibili](/bilibili-downloader-gui/es/guides/best-downloaders/), y consulta las [preguntas frecuentes](/bilibili-downloader-gui/es/faq/) para otras dudas.

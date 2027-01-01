@@ -128,7 +128,11 @@ Extrayez l'intégralité du ZIP avant d'exécuter le programme. Les deux éditio
 - **Mise à jour automatique** - Metteur à jour intégré avec vérification des versions signées et notes de version
 - **Recherche et exportation de l'historique** - Exportez l'historique de téléchargement en JSON/CSV
 - **Thèmes** - Thèmes clair/sombre, 44 préréglages de thème (dont tweakcn), taille de police réglable et sélecteur Google Fonts pour la police de l'interface
+- **Position des notifications** - Choisissez où les notifications internes apparaissent (haut/bas × gauche/centre/droite) ; testez avec le bouton d'essai dans Paramètres → Notifications
+- **Notifications système** - Recevez une notification système quand un téléchargement se termine ou échoue pendant que la fenêtre n'est pas au premier plan ; cliquez sur la notification pour rouvrir la fenêtre (option dans Paramètres → Notifications)
 - **Page de démarrage** - Choisissez la page ouverte au lancement de l'application
+- **Visibilité des pages** - Masquez les pages inutilisées de la barre latérale ; les pages masquées ne sont jamais montées, ce qui économise la mémoire (les pages principales de téléchargement restent fixes)
+- **Fermeture dans la zone de notification** - Fermer la fenêtre la range dans la zone de notification et laisse les téléchargements continuer ; restaurez-la depuis le menu de la zone de notification (option dans Paramètres → Général)
 
 ### Méthodes d'authentification
 

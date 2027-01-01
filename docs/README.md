@@ -6,22 +6,21 @@ via `.github/workflows/docs.yml` on pushes to `main` that touch `docs/**`.
 
 ## 🚀 Project Structure
 
-Inside of your Astro project, you'll see the following folders and files:
-
 ```text
 /
-├── public/
+├── public/          # Images, the generated architecture diagram, robots.txt
+├── scripts/         # check-seo.mjs, check-ui.mjs, sync-theme-presets.mjs, fetch-stats.mjs
 ├── src/
-│   └── pages/
-│       └── index.astro
+│   ├── components/  # sections/ (page sections), layouts/, ui/ (buttons, cards)
+│   ├── content/     # guides/<lang>/*.md, faq/<lang>.yaml
+│   ├── data/        # stats.json (committed fallback)
+│   ├── i18n/ui.ts   # Every UI string, all six locales
+│   ├── lib/         # releases, stats, text helpers, rehype plugins
+│   └── pages/       # One route per .astro file; [lang]/ holds the localized routes
 └── package.json
 ```
 
-Astro looks for `.astro` or `.md` files in the `src/pages/` directory. Each page is exposed as a route based on its file name.
-
-There's nothing special about `src/components/`, but that's where we like to put any Astro/React/Vue/Svelte/Preact components.
-
-Any static assets, like images, can be placed in the `public/` directory.
+Astro looks for `.astro` files in the `src/pages/` directory. Each page is exposed as a route based on its file name. Guide markdown is loaded through the content collections defined in `src/content.config.ts`.
 
 ## 🧞 Commands
 
@@ -53,10 +52,17 @@ npm run build && node scripts/check-seo.mjs
 
 - Guide markdown lives in `src/content/guides/<lang>/<slug>.md`; every
   locale must ship all slugs (the script fails otherwise)
-- Hub, comparison, and search guide titles carry the current year —
-  refresh them every January and bump the `updated` frontmatter field
-  (`scripts/check-seo.mjs` asserts the current calendar year in those
-  titles, so the check fails from January until they are refreshed)
+- Titles, descriptions and keywords may contain `{year}`; it is replaced
+  with the build-time year (`src/lib/year.ts`) and asserted in
+  `scripts/check-seo.mjs`. Never write a literal year in the body
+- Set the `updated` frontmatter field only when the article's content
+  changes — a date bump alone is not a freshness signal
+- Write copy that cannot go stale: no counts that change with the code
+  (languages, presets) unless a root test pins the number to the source
+  (`scripts/docs-copy-counts.test.ts`), no hover or button-level UI
+  details (name pages, tools and settings by their labels instead), no
+  versions in prose; keep the meaning identical to the app's own strings
+  (`src/i18n/locales/en.json` at the repo root)
 - Competing apps are referred to by initials only ("Tool A" etc.). Never
   name real competitor products, companies, or URLs in guide content
 - All UI strings (including `meta.*` page titles) must exist in all six
@@ -89,8 +95,7 @@ npm run build && node scripts/check-seo.mjs
 
 Monthly: record average position and CTR for the target keywords
 (ja: bilibili ダウンロード / bilibili ダウンローダー). Rewrite titles of
-queries with impressions but no clicks. Refresh the year token in the hub,
-comparison, and search guide titles every January.
+queries with impressions but no clicks.
 
 ## UI
 
@@ -168,7 +173,3 @@ site header, a back link, and an "open in a new tab" link. Link to the
 wrappers (`/architecture/`, `/<lang>/architecture/`), never to the generated
 file: it is a build artifact of the app's tooling, so hand edits are off
 limits, and `robots.txt` disallows it.
-
-## Original Astro starter notes
-
-The sections below are from the Astro minimal starter template.

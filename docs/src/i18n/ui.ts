@@ -136,10 +136,10 @@ export const translations: Record<Lang, Record<string, unknown>> = {
       indexTitle:
         "Bilibili Video Downloader — Free, 4K & Subtitles | Windows & macOS",
       indexDescription:
-        "Free open-source Bilibili downloader for Windows & macOS. Search videos inside the app, download in up to 4K, embed subtitles in 15 languages, batch-download anime. No ads.",
+        "Free open-source Bilibili downloader for Windows & macOS. Search videos inside the app, download in up to 8K, embed subtitles in multiple languages, batch-download anime. No ads.",
       faqTitle: "FAQ | Bilibili Video Downloader",
       faqDescription:
-        "Frequently asked questions about Bilibili Downloader GUI: what to do when a download fails, login methods (Firefox cookie / QR code), quality limits, subtitles in 15 languages, audio-only MP3 saving, and safety.",
+        "Frequently asked questions about Bilibili Downloader GUI: what to do when a download fails, login methods (Firefox cookie / QR code / manual cookie paste), quality limits, subtitles, MP3 extraction, and safety.",
     },
     nav: {
       guides: "Guides",
@@ -192,7 +192,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
       downloads: "Installer downloads",
       releases: "Releases",
       latestPrefix: "Latest ",
-      subtitleLanguages: "Subtitle languages (up to)",
+      uiLanguages: "UI languages",
       asOfPrefix: "As of ",
       asOfSuffix: "",
     },
@@ -225,17 +225,17 @@ export const translations: Record<Lang, Record<string, unknown>> = {
       },
       descriptions: {
         search:
-          "Search bilibili right inside the app — keyword search with suggestions, an infinite-scroll popular feed, and hover previews. No URL copying needed.",
+          "Search bilibili right inside the app — keyword search with suggestions, an infinite-scroll popular feed, and video previews. No URL copying needed.",
         recommend:
-          'Signed in? A "For you" shelf surfaces bilibili\'s real recommendation engine in 12 large cards, each tagged with why it was recommended.',
+          'Signed in? A "For you" shelf surfaces bilibili\'s real recommendation engine in 12 large cards.',
         theme:
           "Light and dark themes with 44 presets, including tweakcn themes. Switch presets from the palette button in the toolbar, adjust the font size to taste, and pick your UI font from 67 Google Fonts.",
         download:
           "Save your favorite videos and music from Bilibili to watch offline anytime, anywhere.",
         quality:
-          "Choose from 360p to 4K quality. Pick the best quality for your device and internet speed.\nMaximum quality depends on your Bilibili membership level.",
+          "Choose from 360p to 8K quality. Pick the best quality for your device and internet speed.\nMaximum quality depends on your Bilibili membership level.",
         subtitle:
-          "Download subtitles in up to 15 languages. Choose soft subtitles as separate files or hard-burn them into the video. AI-generated subtitles are also supported. Danmaku (bullet comments) can also be burned into the saved video.",
+          "Download subtitles in multiple languages. Embed them as switchable tracks or hard-burn them into the video. AI-generated subtitles are also supported. Danmaku (bullet comments) can also be burned into the saved video.",
         cdn: "Automatically selects the fastest server for you, with automatic retry on network errors. No more waiting on slow downloads.",
         batch:
           "Download a whole series or collection at once — paste the link, pick the videos or parts you want, and add them in one go.",
@@ -289,10 +289,10 @@ export const translations: Record<Lang, Record<string, unknown>> = {
       indexTitle:
         "bilibili動画ダウンローダー【無料・4K・字幕対応】Windows/Mac対応",
       indexDescription:
-        "bilibili(ビリビリ)の動画・音声・字幕を無料で保存できるオープンソースのダウンローダー。アプリ内検索でそのまま動画を探して、4K高画質・最大15言語の字幕埋め込み・アニメ(番劇)の一括ダウンロードに対応。Windows・macOS対応で広告なし。",
+        "bilibili(ビリビリ)の動画・音声・字幕を無料で保存できるオープンソースのダウンローダー。アプリ内検索でそのまま動画を探して、最大8Kの高画質・多言語の字幕埋め込み・アニメ(番劇)の一括ダウンロードに対応。Windows・macOS対応で広告なし。",
       faqTitle: "よくある質問|bilibili動画ダウンローダー",
       faqDescription:
-        "Bilibili Downloader GUIのよくある質問。ダウンロードできない時の対処、ログイン方法(Firefox Cookie/QRコード)、画質の上限、字幕(15言語)、MP3保存、安全性について回答します。",
+        "Bilibili Downloader GUIのよくある質問。ダウンロードできない時の対処、ログイン方法(Firefox Cookie/QRコード/手動Cookie入力)、画質の上限、字幕、MP3抽出、安全性について回答します。",
     },
     nav: {
       guides: "ガイド",
@@ -345,7 +345,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
       downloads: "インストーラーの累計ダウンロード",
       releases: "リリース回数",
       latestPrefix: "最新",
-      subtitleLanguages: "字幕対応言語(最大)",
+      uiLanguages: "対応UI言語",
       asOfPrefix: "",
       asOfSuffix: "時点",
     },
@@ -378,17 +378,17 @@ export const translations: Record<Lang, Record<string, unknown>> = {
       },
       descriptions: {
         search:
-          "URLをコピーせず、アプリの中でそのままbilibiliを検索。サジェスト付きキーワード検索、無限スクロールの人気フィード、ホバープレビューに対応しています。",
+          "URLをコピーせず、アプリの中でそのままbilibiliを検索。サジェスト付きキーワード検索、無限スクロールの人気フィード、動画プレビューに対応しています。",
         recommend:
-          "ログイン中は、bilibiliのレコメンドエンジンによる「あなたへのおすすめ」を大型カード12件で表示。おすすめの理由もバッジでわかります。",
+          "ログイン中は、bilibiliのレコメンドエンジンによる「あなたへのおすすめ」を大型カード12件で表示します。",
         theme:
           "ライト/ダークに加えてtweakcnテーマを含む44種類のプリセットを搭載。ツールバーのパレットボタンから切り替えられ、文字サイズの調整やGoogle Fonts（67書体）からのUIフォント選択もできます。",
         download:
           "お気に入りの動画や音楽をBilibiliから保存して、いつでもどこでもオフラインで視聴できます。",
         quality:
-          "360pから4Kまで選べる画質。端末やインターネット速度に合わせて最適な画質を選べます。\n利用可能な最高画質はBilibiliの会員ランクによって異なります。",
+          "360pから8Kまで選べる画質。端末やインターネット速度に合わせて最適な画質を選べます。\n利用可能な最高画質はBilibiliの会員ランクによって異なります。",
         subtitle:
-          "最大15言語の字幕をダウンロード。字幕別ファイル(soft)または動画埋め込み(hard)を選択可能。AI生成字幕にも対応。保存する動画に弾幕を焼き付けることもできます。",
+          "多言語の字幕をダウンロード。切り替え可能なトラックとして埋め込む(soft)か動画に焼き付ける(hard)かを選択可能。AI生成字幕にも対応。保存する動画に弾幕を焼き付けることもできます。",
         cdn: "最も高速なサーバーを自動で選択。ネットワークエラー時は自動でリトライします。遅いダウンロードで待たされるストレスから解放されます。",
         batch:
           "シリーズやコレクションをまとめてダウンロード。リンクを貼るだけで、欲しい動画やパートを選んで一括追加できます。",
@@ -440,10 +440,10 @@ export const translations: Record<Lang, Record<string, unknown>> = {
     meta: {
       indexTitle: "bilibili视频下载器【免费·4K·字幕】Windows/Mac版",
       indexDescription:
-        "免费开源的bilibili视频下载器,支持Windows和macOS。在应用内直接搜索视频,最高4K画质、15种语言字幕嵌入、番剧批量下载,无广告、无需注册。",
+        "免费开源的bilibili视频下载器,支持Windows和macOS。在应用内直接搜索视频,最高8K画质、多语言字幕嵌入、番剧批量下载,无广告、无需注册。",
       faqTitle: "常见问题|bilibili视频下载器",
       faqDescription:
-        "Bilibili Downloader GUI常见问题:下载失败的处理、登录方式(Firefox Cookie/二维码)、画质上限、字幕(15语言)、MP3保存与安全性。",
+        "Bilibili Downloader GUI常见问题:下载失败的处理、登录方式(Firefox Cookie/二维码/手动粘贴Cookie)、画质上限、字幕、MP3提取与安全性。",
     },
     nav: {
       guides: "指南",
@@ -496,7 +496,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
       downloads: "安装包累计下载量",
       releases: "版本发布次数",
       latestPrefix: "最新版本",
-      subtitleLanguages: "字幕语言（最多）",
+      uiLanguages: "界面语言",
       asOfPrefix: "数据截至",
       asOfSuffix: "",
     },
@@ -529,16 +529,16 @@ export const translations: Record<Lang, Record<string, unknown>> = {
       },
       descriptions: {
         search:
-          "无需复制链接,直接在应用内搜索bilibili。支持带联想的关键词搜索、无限滚动的热门内容流和悬停预览。",
+          "无需复制链接,直接在应用内搜索bilibili。支持带联想的关键词搜索、无限滚动的热门内容流和视频预览。",
         recommend:
-          "登录后,「为你推荐」版块以12张大卡片呈现bilibili真实推荐引擎的结果,每张卡片都标注推荐理由。",
+          "登录后,「为你推荐」版块以12张大卡片呈现bilibili真实推荐引擎的结果。",
         theme:
           "明暗双主题，并内置含tweakcn主题在内的44种预设。点击工具栏的调色板按钮即可切换，字体大小可以调整，还能从Google Fonts（67种字体）中选择界面字体。",
         download: "从Bilibili保存您喜爱的视频和音乐，随时随地离线观看。",
         quality:
-          "从360p到4K画质任您选择。根据您的设备和网络速度选择最佳画质。\n最高可用画质取决于您的Bilibili会员等级。",
+          "从360p到8K画质任您选择。根据您的设备和网络速度选择最佳画质。\n最高可用画质取决于您的Bilibili会员等级。",
         subtitle:
-          "支持最多15种语言的字幕下载。可选择软字幕（独立文件）或硬字幕（嵌入视频）。也支持AI生成字幕。还可以将弹幕烧录进保存的视频。",
+          "支持多语言的字幕下载。可选择软字幕（可切换的字幕轨）或硬字幕（烧录进视频）。也支持AI生成字幕。还可以将弹幕烧录进保存的视频。",
         cdn: "自动选择最快的下载服务器，网络错误时自动重试。告别漫长的等待。",
         batch:
           "系列或合集一次全部下载。粘贴链接，勾选想要的视频或分P，一次性加入下载队列。",
@@ -588,10 +588,10 @@ export const translations: Record<Lang, Record<string, unknown>> = {
     meta: {
       indexTitle: "bilibili 동영상 다운로더【무료·4K·자막】Windows/Mac",
       indexDescription:
-        "무료 오픈소스 bilibili 동영상 다운로더. 앱 내 검색으로 바로 영상을 찾고 최대 4K 화질, 15개 언어 자막 삽입, 애니메이션 일괄 다운로드를 지원합니다. Windows·macOS, 광고 없음.",
+        "무료 오픈소스 bilibili 동영상 다운로더. 앱 내 검색으로 바로 영상을 찾고 최대 8K 화질, 다국어 자막 삽입, 애니메이션 일괄 다운로드를 지원합니다. Windows·macOS, 광고 없음.",
       faqTitle: "자주 묻는 질문 | bilibili 동영상 다운로더",
       faqDescription:
-        "Bilibili Downloader GUI 자주 묻는 질문. 다운로드 실패 대처, 로그인 방식(Firefox 쿠키/QR 코드), 화질 상한, 자막(15개 언어), MP3 저장, 안전성을 안내합니다.",
+        "Bilibili Downloader GUI 자주 묻는 질문. 다운로드 실패 대처, 로그인 방식(Firefox 쿠키/QR 코드/수동 쿠키 입력), 화질 상한, 자막, MP3 추출, 안전성을 안내합니다.",
     },
     nav: {
       guides: "가이드",
@@ -645,7 +645,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
       downloads: "설치 파일 누적 다운로드",
       releases: "릴리스 횟수",
       latestPrefix: "최신 ",
-      subtitleLanguages: "자막 지원 언어(최대)",
+      uiLanguages: "지원 UI 언어",
       asOfPrefix: "",
       asOfSuffix: " 기준",
     },
@@ -678,17 +678,17 @@ export const translations: Record<Lang, Record<string, unknown>> = {
       },
       descriptions: {
         search:
-          "URL을 복사하지 않고 앱 안에서 바로 bilibili를 검색하세요. 자동완성 키워드 검색, 무한 스크롤 인기 피드, 마우스 오버 미리보기를 지원합니다.",
+          "URL을 복사하지 않고 앱 안에서 바로 bilibili를 검색하세요. 자동완성 키워드 검색, 무한 스크롤 인기 피드, 동영상 미리보기를 지원합니다.",
         recommend:
-          "로그인하면 '당신을 위한 추천' 코너가 bilibili 추천 엔진의 결과를 12개의 큰 카드로 보여줍니다. 추천 이유 배지도 함께 표시됩니다.",
+          "로그인하면 '당신을 위한 추천' 코너가 bilibili 추천 엔진의 결과를 12개의 큰 카드로 보여줍니다.",
         theme:
           "라이트/다크 테마와 tweakcn 테마를 포함한 44가지 프리셋을 제공합니다. 툴바의 팔레트 버튼에서 전환할 수 있고, 글자 크기 조절과 Google Fonts(67서체)에서의 UI 글꼴 선택도 가능합니다.",
         download:
           "Bilibili에서 좋아하는 비디오와 음악을 저장하여 언제 어디서나 오프라인으로 시청하세요.",
         quality:
-          "360p부터 4K까지 선택 가능. 기기와 인터넷 속도에 맞는 최적의 화질을 선택하세요.\n이용 가능한 최고 화질은 Bilibili 회원 등급에 따라 다릅니다.",
+          "360p부터 8K까지 선택 가능. 기기와 인터넷 속도에 맞는 최적의 화질을 선택하세요.\n이용 가능한 최고 화질은 Bilibili 회원 등급에 따라 다릅니다.",
         subtitle:
-          "최대 15개 언어 자막을 다운로드하세요. 소프트 자막(별도 파일) 또는 하드 자막(비디오 내장) 선택 가능. AI 생성 자막도 지원합니다. 저장되는 영상에 탄막을 새기는 것도 지원합니다.",
+          "다국어 자막을 다운로드하세요. 소프트 자막(전환 가능한 자막 트랙) 또는 하드 자막(비디오에 새김) 선택 가능. AI 생성 자막도 지원합니다. 저장되는 영상에 탄막을 새기는 것도 지원합니다.",
         cdn: "가장 빠른 서버를 자동으로 선택하며, 네트워크 오류 시 자동으로 재시도합니다. 느린 다운로드로 기다릴 필요가 없습니다.",
         batch:
           "시리즈나 모음을 한 번에 다운로드. 링크를 붙여넣고 원하는 영상이나 파트만 골라 일괄 추가하세요.",
@@ -741,10 +741,10 @@ export const translations: Record<Lang, Record<string, unknown>> = {
       indexTitle:
         "Descargador de vídeos de Bilibili: gratis, 4K y subtítulos | Windows y macOS",
       indexDescription:
-        "Descargador de Bilibili gratuito y de código abierto para Windows y macOS. Busca vídeos dentro de la app, descarga hasta 4K, incrusta subtítulos en 15 idiomas y descarga anime por lotes. Sin anuncios.",
+        "Descargador de Bilibili gratuito y de código abierto para Windows y macOS. Busca vídeos dentro de la app, descarga hasta 8K, incrusta subtítulos en varios idiomas y descarga anime por lotes. Sin anuncios.",
       faqTitle: "Preguntas frecuentes | Descargador de vídeos de Bilibili",
       faqDescription:
-        "Preguntas frecuentes sobre Bilibili Downloader GUI: qué hacer si falla una descarga, métodos de inicio de sesión (cookie de Firefox / código QR), límites de calidad, subtítulos en 15 idiomas, guardado en MP3 y seguridad.",
+        "Preguntas frecuentes sobre Bilibili Downloader GUI: qué hacer si falla una descarga, métodos de inicio de sesión (cookie de Firefox / código QR / cookie manual), límites de calidad, subtítulos, extracción MP3 y seguridad.",
     },
     nav: {
       guides: "Guías",
@@ -799,7 +799,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
       downloads: "Descargas del instalador",
       releases: "Lanzamientos",
       latestPrefix: "Última versión: ",
-      subtitleLanguages: "Idiomas de subtítulos (máximo)",
+      uiLanguages: "Idiomas de la interfaz",
       asOfPrefix: "Datos a fecha de ",
       asOfSuffix: "",
     },
@@ -832,17 +832,17 @@ export const translations: Record<Lang, Record<string, unknown>> = {
       },
       descriptions: {
         search:
-          "Busca en Bilibili directamente en la app: búsqueda por palabra clave con sugerencias, feed popular con desplazamiento infinito y vistas previas al pasar el cursor. Sin copiar URLs.",
+          "Busca en Bilibili directamente en la app: búsqueda por palabra clave con sugerencias, feed popular con desplazamiento infinito y vistas previas de vídeo. Sin copiar URLs.",
         recommend:
-          "Con sesión iniciada, un estante «Para ti» muestra el motor de recomendaciones real de Bilibili en 12 tarjetas grandes, cada una con la razón de la recomendación.",
+          "Con sesión iniciada, un estante «Para ti» muestra el motor de recomendaciones real de Bilibili en 12 tarjetas grandes.",
         theme:
           "Temas claro y oscuro con 44 presets, incluidos temas de tweakcn. Cambia de preset desde el botón de paleta de la barra de herramientas, ajusta el tamaño de la fuente y elige la fuente de la interfaz entre 67 Google Fonts.",
         download:
           "Guarda tus videos y música favoritos de Bilibili para verlos sin conexión en cualquier momento y lugar.",
         quality:
-          "Elige entre calidad de 360p a 4K. Selecciona la mejor calidad para tu dispositivo y velocidad de internet.\nLa calidad máxima disponible depende de tu nivel de membresía en Bilibili.",
+          "Elige entre calidad de 360p a 8K. Selecciona la mejor calidad para tu dispositivo y velocidad de internet.\nLa calidad máxima disponible depende de tu nivel de membresía en Bilibili.",
         subtitle:
-          "Descarga subtítulos en hasta 15 idiomas. Elige entre subtítulos suaves (archivos separados) o duros (incrustados en el video). También se admiten subtítulos generados por IA. El danmaku (comentarios flotantes) también puede incrustarse en el video guardado.",
+          "Descarga subtítulos en varios idiomas. Elige entre subtítulos suaves (pistas conmutables) o duros (incrustados en el video). También se admiten subtítulos generados por IA. El danmaku (comentarios flotantes) también puede incrustarse en el video guardado.",
         cdn: "Selecciona automáticamente el servidor más rápido para ti, con reintento automático ante errores de red. Olvídate de las descargas lentas.",
         batch:
           "Descarga una serie o colección entera de una vez: pega el enlace, elige los vídeos o las partes que quieras y añádelos todos juntos.",
@@ -896,10 +896,10 @@ export const translations: Record<Lang, Record<string, unknown>> = {
       indexTitle:
         "Téléchargeur de vidéos Bilibili : gratuit, 4K et sous-titres | Windows et macOS",
       indexDescription:
-        "Téléchargeur Bilibili gratuit et open source pour Windows et macOS. Cherchez vos vidéos dans l'app, téléchargez jusqu'en 4K, incorporez des sous-titres en 15 langues et téléchargez les animes par lot. Sans pub.",
+        "Téléchargeur Bilibili gratuit et open source pour Windows et macOS. Cherchez vos vidéos dans l'app, téléchargez jusqu'en 8K, incorporez des sous-titres en plusieurs langues et téléchargez les animes par lot. Sans pub.",
       faqTitle: "FAQ | Téléchargeur de vidéos Bilibili",
       faqDescription:
-        "Questions fréquentes sur Bilibili Downloader GUI : que faire en cas d'échec, méthodes de connexion (cookie Firefox / code QR), limites de qualité, sous-titres en 15 langues, enregistrement MP3 et sécurité.",
+        "Questions fréquentes sur Bilibili Downloader GUI : que faire en cas d'échec, méthodes de connexion (cookie Firefox / code QR / cookie manuelle), limites de qualité, sous-titres, extraction MP3 et sécurité.",
     },
     nav: {
       guides: "Guides",
@@ -953,7 +953,7 @@ export const translations: Record<Lang, Record<string, unknown>> = {
       downloads: "Téléchargements de l'installateur",
       releases: "Versions publiées",
       latestPrefix: "Dernière\u00A0: ",
-      subtitleLanguages: "Langues de sous-titres (maximum)",
+      uiLanguages: "Langues de l'interface",
       asOfPrefix: "Données au\u00A0",
       asOfSuffix: "",
     },
@@ -986,17 +986,17 @@ export const translations: Record<Lang, Record<string, unknown>> = {
       },
       descriptions: {
         search:
-          "Cherchez sur Bilibili directement dans l'app : recherche par mot-clé avec suggestions, fil populaire en défilement infini et aperçus au survol. Sans copier d'URL.",
+          "Cherchez sur Bilibili directement dans l'app : recherche par mot-clé avec suggestions, fil populaire en défilement infini et aperçus vidéo. Sans copier d'URL.",
         recommend:
-          "Connecté, une étagère « Pour vous » affiche le vrai moteur de recommandations de Bilibili en 12 grandes cartes, chacune avec la raison de la recommandation.",
+          "Connecté, une étagère « Pour vous » affiche le vrai moteur de recommandations de Bilibili en 12 grandes cartes.",
         theme:
           "Thèmes clair et sombre avec 44 préréglages, dont les thèmes tweakcn. Changez de préréglage depuis le bouton palette de la barre d'outils, ajustez la taille du texte et choisissez la police de l'interface parmi 67 Google Fonts.",
         download:
           "Enregistrez vos vidéos et musiques préférées de Bilibili pour les regarder hors ligne quand vous voulez.",
         quality:
-          "Choisissez parmi des qualités de 360p à 4K. Sélectionnez la meilleure qualité pour votre appareil et votre connexion.\nLa qualité maximale disponible dépend de votre niveau d'abonnement Bilibili.",
+          "Choisissez parmi des qualités de 360p à 8K. Sélectionnez la meilleure qualité pour votre appareil et votre connexion.\nLa qualité maximale disponible dépend de votre niveau d'abonnement Bilibili.",
         subtitle:
-          "Téléchargez des sous-titres dans jusqu'à 15 langues. Choisissez entre sous-titres soft (fichiers séparés) ou hard (incrustés dans la vidéo). Les sous-titres générés par IA sont également pris en charge. Le danmaku (commentaires flottants) peut également être incrusté dans la vidéo enregistrée.",
+          "Téléchargez des sous-titres dans plusieurs langues. Choisissez entre sous-titres soft (pistes commutables) ou hard (incrustés dans la vidéo). Les sous-titres générés par IA sont également pris en charge. Le danmaku (commentaires flottants) peut également être incrusté dans la vidéo enregistrée.",
         cdn: "Sélectionne automatiquement le serveur le plus rapide pour vous, avec réessai automatique en cas d'erreurs réseau. Finis les téléchargements lents.",
         batch:
           "Téléchargez une série ou une collection entière en une fois : collez le lien, choisissez les vidéos ou les parties voulues et ajoutez-les toutes ensemble.",

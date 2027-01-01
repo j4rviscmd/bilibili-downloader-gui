@@ -92,9 +92,13 @@ const note = "text-muted-foreground min-h-4 text-xs";
         <p class={label}>{t("hero.githubStars")}</p>
         <p class={note}></p>
       </li>
-      <li data-stat="subtitleLanguages" class={tile}>
-        <p class={value}>15</p>
-        <p class={label}>{t("stats.subtitleLanguages")}</p>
+      {
+        /* Why: subtitle languages vary per video (guides/download-with-subtitles.md),
+        so this tile shows the fixed UI locale count from docs/src/i18n/ui.ts */
+      }
+      <li data-stat="uiLanguages" class={tile}>
+        <p class={value}>6</p>
+        <p class={label}>{t("stats.uiLanguages")}</p>
         <p class={note}></p>
       </li>
     </ul>
